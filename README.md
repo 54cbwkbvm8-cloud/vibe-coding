@@ -1,0 +1,44 @@
+# 奶蛙的荣光 × 奶蛙桌宠：融合工作树
+
+本仓库是「搜题软件 + 桌宠」融合项目的唯一开发工作树。两个上游仓库只作为只读基线，不在本仓库中改写历史。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `app/` | 项目 A「奶蛙的荣光」v1.0.0 源码（Python 3.11 + PySide6） |
+| `pet-src/` | 项目 B「奶蛙桌宠」v2.5.1 源码（C# / .NET Framework 4.0） |
+| `tools/` | 构建、素材、虚拟机脚本 |
+| `docs/` | 设计、基线报告、验收记录 |
+| `vendor/` | 发布包与体积较大的素材（**不进入 git**） |
+
+## 基线
+
+- 项目 A：commit `1a84312`，77 个 Python 文件、19,038 行、277 项自动测试
+- 项目 B：commit `55e005b`（= `origin/main`），19 个 C# 文件、5,738 行、81 条 `--self-test` 断言
+- 桌宠素材：Release `v2.5.1` 的 `naiwa-pet-v2.5.1-portable.zip`
+  - SHA-256 `4529f445e6b75f3f39a50c338ef54e6bbddb620db9772ca025fd88597e10b13b`
+
+## 阶段
+
+P0 基线 → P1 桥接骨架 → P2 桌宠改造 → P3 设计规范 → P4 界面重做 → P5 人设与对话 → P6 整合 → P7 打包验收
+
+## Windows 基线命令
+
+```powershell
+# Python 自动测试
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+# C# 构建
+dotnet build pet-src\源码\奶蛙桌宠.csproj -c Release
+
+# 桌宠自检
+.\pet-src\奶蛙桌宠.exe --self-test .\docs\baseline\pet-self-test
+```
+
+## 约束
+
+- 不修改两个上游仓库，不向任何 GitHub 仓库推送。
+- 自动测试只使用假数据、本地模拟和临时目录。
+- 日志只记录事件名与状态码，不记录问题、回答、图片、音频、转写文本或完整网址。
+- `vendor/` 与 180 MB 素材永不进入 git；提交前用 `tools/check_large_files.sh` 检查。

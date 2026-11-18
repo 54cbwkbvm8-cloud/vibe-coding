@@ -1,0 +1,30 @@
+# P0 基线报告
+
+本目录保存融合前的三份基线结果，用于后续对比「是否退化」。
+
+| 文件 | 内容 | 生成方式 |
+| --- | --- | --- |
+| `tool-versions.txt` | 虚拟机、git、.NET SDK、Python、venv 版本 | `tools/vm/report-versions.ps1` |
+| `python-tests.log` | 277 项 Python 自动测试的完整输出 | `tools/vm/run-baseline.ps1` |
+| `dotnet-build.log` | 桌宠 C# 构建输出 | 同上 |
+| `pet-self-test.log` | `--self-test` 输出 | 同上 |
+| `pet-self-test/` | 自检生成的 PNG、ICO 与日志 | 同上 |
+
+## 复现
+
+```powershell
+# 1. 安装工具（仅首次）
+powershell -ExecutionPolicy Bypass -File \\Mac\Home\Documents\naiwarongheban\merged\tools\vm\install-tools.ps1
+
+# 2. 复制代码、解出素材、创建 venv
+powershell -ExecutionPolicy Bypass -File \\Mac\Home\Documents\naiwarongheban\merged\tools\vm\prepare-work.ps1
+
+# 3. 跑三份基线
+powershell -ExecutionPolicy Bypass -File \\Mac\Home\Documents\naiwarongheban\merged\tools\vm\run-baseline.ps1
+```
+
+## 标注规则
+
+- 「自动测试」= 使用模拟 API、合成图片、合成音频、假 Key。
+- 「虚拟机人工测试」= 在 Parallels Windows 11 中由人操作键盘鼠标。
+- 「物理真机」= 真实 Windows 硬件、双屏、混合缩放；本阶段未覆盖。

@@ -1,0 +1,36 @@
+# 发布包与体积较大的素材：不进入 git
+vendor/
+*.zip
+*.7z
+*.7z.exe
+
+# 桌宠的四个大素材（约 180 MB），从 Release 压缩包获取
+pet-src/素材.nwp
+pet-src/idle_gif.nwp
+pet-src/drag.nwp
+pet-src/dance.mp3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+*.egg-info/
+dist/
+outputs/
+.pytest_cache/
+
+# C# / dotnet
+_build/
+bin/
+obj/
+*.user
+
+# 运行与日志
+*.log
+*.tmp
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
