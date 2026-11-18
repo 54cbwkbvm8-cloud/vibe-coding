@@ -9,6 +9,10 @@
 | `dotnet-build.log` | 桌宠 C# 构建输出 | 同上 |
 | `pet-self-test.log` | `--self-test` 输出 | 同上 |
 | `pet-self-test/` | 自检生成的 PNG、ICO 与日志 | 同上 |
+| `p1/python-tests.log` | P1 全部 Python 测试（296 项） | `tools/vm/run-p1.ps1` |
+| `p1/pet-self-test/` | P1 回归的桌宠自检（93 条） | 同上 |
+| `p1/bridge-self-test/` | 桥接自检（47 条 + 5000 次模糊测试） | 同上 |
+| `p1/security-tests.txt` | 跨用户、网络登录、抢注结果 | 手动执行并记录 |
 
 ## 复现
 

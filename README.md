@@ -12,6 +12,22 @@
 | `docs/` | 设计、基线报告、验收记录 |
 | `vendor/` | 发布包与体积较大的素材（**不进入 git**） |
 
+## 工具链
+
+| 工具 | 版本 | 说明 |
+| --- | --- | --- |
+| Git | 2.56.1（PortableGit） | 便携版，装在用户目录，不改系统 PATH |
+| .NET SDK | **10.0.404** | 桌宠工程 `LangVersion 14.0` 需要 C# 14 编译器 |
+| .NET SDK | 8.0.428 | 仅用于复现原始环境，不作为默认编译 |
+| Python | 3.11.9 x64 | 主程序运行时 |
+| 运行时依赖 | `app/requirements.lock` + `requirements-hashes.txt` | 安装时使用 `--require-hashes` |
+
+安装依赖：
+
+```powershell
+python -m pip install --require-hashes -r requirements-hashes.txt
+```
+
 ## 基线
 
 - 项目 A：commit `1a84312`，77 个 Python 文件、19,038 行、277 项自动测试

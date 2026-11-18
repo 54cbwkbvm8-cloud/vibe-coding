@@ -14,6 +14,11 @@ internal static class Program
 		Native.SetProcessDPIAware();
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
+		if (args.Length >= 3 && args[0] == "--bridge-self-test")
+		{
+			Environment.ExitCode = BridgeSelfTest.Run(args[1], args[2]) ? 0 : 1;
+			return;
+		}
 		if (args.Length >= 2 && args[0] == "--self-test")
 		{
 			Tests.Run(args[1]);
@@ -55,6 +60,19 @@ internal static class Program
 				return;
 			}
 		}
+		bool bridge = false;
+		int parentPid = 0;
+		for (int i = 0; i < args.Length; i++)
+		{
+			if (args[i] == "--bridge")
+			{
+				bridge = true;
+			}
+			else if (args[i] == "--parent-pid" && i + 1 < args.Length)
+			{
+				int.TryParse(args[i + 1], out parentPid);
+			}
+		}
 		bool createdNew;
 		using (new Mutex(initiallyOwned: true, "Local\\NaiwaDesktop.Source.v1", out createdNew))
 		{
@@ -68,15 +86,36 @@ internal static class Program
 				Report(e2.Exception);
 				Application.Exit();
 			};
+			BridgeServer server = null;
 			try
 			{
 				using Assets a = new Assets(AppDomain.CurrentDomain.BaseDirectory);
 				using PetWindow mainForm = new PetWindow(a, test: false);
+				if (bridge)
+				{
+					try
+					{
+						server = new BridgeServer(BridgeIdentity.PipeName, parentPid);
+						server.Start();
+					}
+					catch (BridgeProtocolException)
+					{
+						// Silent mode: keep running standalone, the failure is in bridge.log.
+						server = null;
+					}
+				}
 				Application.Run(mainForm);
 			}
 			catch (Exception e)
 			{
 				Report(e);
+			}
+			finally
+			{
+				if (server != null)
+				{
+					server.Dispose();
+				}
 			}
 		}
 	}

@@ -14,6 +14,8 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 # 代码复制到虚拟机本地磁盘（虚拟环境不放在共享目录）
 robocopy (Join-Path $Src 'app') (Join-Path $Work 'app') /MIR /XD .venv __pycache__ .git /NFL /NDL /NJH /NJS /NP | Out-Null
 robocopy (Join-Path $Src 'pet-src') (Join-Path $Work 'pet-src') /MIR /XD .git __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy (Join-Path $Src 'protocol') (Join-Path $Work 'protocol') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+Copy-Item (Join-Path $Src 'requirements-hashes.txt') (Join-Path $Work 'requirements-hashes.txt') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $Work 'docs\baseline') | Out-Null
 
 # 解出桌宠大素材
@@ -44,9 +46,9 @@ Write-Output 'INSTALL requirements.lock'
 $WheelHouse = '\\Mac\Home\Documents\naiwarongheban\merged\vendor\wheels'
 if (Test-Path $WheelHouse) {
     Write-Output "OFFLINE $WheelHouse"
-    & $VenvPy -m pip install --no-index --find-links $WheelHouse --only-binary=:all: --disable-pip-version-check -r (Join-Path $Work 'app\requirements.lock')
+    & $VenvPy -m pip install --no-index --find-links $WheelHouse --require-hashes --only-binary=:all: --disable-pip-version-check -r (Join-Path $Work 'requirements-hashes.txt')
 } else {
-    & $VenvPy -m pip install --only-binary=:all: --disable-pip-version-check -r (Join-Path $Work 'app\requirements.lock')
+    & $VenvPy -m pip install --require-hashes --only-binary=:all: --disable-pip-version-check -r (Join-Path $Work 'requirements-hashes.txt')
 }
 if ($LASTEXITCODE -ne 0) { throw 'requirements install failed' }
 

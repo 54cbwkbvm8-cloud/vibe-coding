@@ -159,4 +159,140 @@ internal static class Native
 
 	[DllImport("user32.dll")]
 	internal static extern int GetGuiResources(IntPtr process, int flags);
+
+	// ---- bridge support -------------------------------------------------
+
+	internal const int TokenUserClass = 1;
+	internal const uint TokenQuery = 0x0008;
+	internal const uint ProcessQueryLimitedInformation = 0x1000;
+	internal const uint ProcessQueryInformation = 0x0400;
+
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct SidAndAttributes
+	{
+		internal IntPtr Sid;
+
+		internal uint Attributes;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct TokenUserInfo
+	{
+		internal SidAndAttributes User;
+	}
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	internal static extern bool CloseHandle(IntPtr h);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	internal static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+
+	[DllImport("advapi32.dll", SetLastError = true)]
+	internal static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+	[DllImport("advapi32.dll", SetLastError = true)]
+	internal static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int needed);
+
+	[DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	internal static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr text);
+
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	internal static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref int size);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	internal static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint pid);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	internal static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint pid);
+
+	[DllImport("kernel32.dll")]
+	internal static extern IntPtr LocalFree(IntPtr memory);
+
+	internal static string TokenUserSid(IntPtr token)
+	{
+		int size;
+		GetTokenInformation(token, TokenUserClass, IntPtr.Zero, 0, out size);
+		if (size <= 0)
+		{
+			return "";
+		}
+		IntPtr buffer = Marshal.AllocHGlobal(size);
+		try
+		{
+			if (!GetTokenInformation(token, TokenUserClass, buffer, size, out size))
+			{
+				return "";
+			}
+			var info = (TokenUserInfo)Marshal.PtrToStructure(buffer, typeof(TokenUserInfo));
+			IntPtr text;
+			if (!ConvertSidToStringSidW(info.User.Sid, out text))
+			{
+				return "";
+			}
+			try
+			{
+				return Marshal.PtrToStringUni(text) ?? "";
+			}
+			finally
+			{
+				LocalFree(text);
+			}
+		}
+		finally
+		{
+			Marshal.FreeHGlobal(buffer);
+		}
+	}
+
+	internal static string ProcessUserSid(uint processId)
+	{
+		IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+		if (process == IntPtr.Zero)
+		{
+			return "";
+		}
+		try
+		{
+			IntPtr token;
+			if (!OpenProcessToken(process, TokenQuery, out token))
+			{
+				return "";
+			}
+			try
+			{
+				return TokenUserSid(token);
+			}
+			finally
+			{
+				CloseHandle(token);
+			}
+		}
+		finally
+		{
+			CloseHandle(process);
+		}
+	}
+
+	internal static string ProcessImagePath(uint processId)
+	{
+		IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+		if (process == IntPtr.Zero)
+		{
+			return "";
+		}
+		try
+		{
+			var builder = new StringBuilder(1024);
+			int size = builder.Capacity;
+			if (!QueryFullProcessImageNameW(process, 0, builder, ref size))
+			{
+				return "";
+			}
+			return builder.ToString(0, size);
+		}
+		finally
+		{
+			CloseHandle(process);
+		}
+	}
 }
