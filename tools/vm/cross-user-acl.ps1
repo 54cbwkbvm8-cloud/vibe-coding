@@ -3,7 +3,10 @@ $Public = 'C:\Users\LOCAL_USER'
 $PipeFile = Join-Path $Public 'naiwa-pipe.txt'
 $StopFile = Join-Path $Public 'naiwa-stop.txt'
 $UserName = 'NaiwaTmpUser'
-$Password = 'REDACTED_LEGACY_TEST_PASSWORD'
+# Random per run; never hard-coded or logged.
+$bytes = New-Object byte[] 24
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$Password = -join ($bytes | ForEach-Object { $_.ToString('x2') })
 $Script = Join-Path $Public 'cross-user-acl.ps1'
 
 for ($i = 0; $i -lt 30; $i++) {

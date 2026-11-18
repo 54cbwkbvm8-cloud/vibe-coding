@@ -33,7 +33,7 @@
 | 威胁 | 措施 | 验证 |
 | --- | --- | --- |
 | 其他 Windows 用户连接管道 | 管道名带当前用户 SID 哈希；ACL 只给当前用户完全控制、SYSTEM 只读、显式拒绝 Network | 跨用户测试；ACL 检查 |
-| 网络客户端（SMB 命名管道） | 拒绝 `Network` SID（`S-1-5-2`） | `\\127.0.0.1\pipe\...` 测试 |
+| 网络客户端（SMB 命名管道） | 拒绝 `Network` SID（`S-1-5-2`） | 用 `LOGON32_LOGON_NETWORK` 令牌连接，结果 `0x80070005` |
 | 其他进程抢注同名管道 | `maxNumberOfServerInstances=1`；创建失败返回明确错误，不回退到别的名字 | C# `--bridge-self-test` 同名抢注用例 |
 | 冒充桌宠服务端 | Python 连接后先核验服务端 PID（自己启动的）或可执行文件路径 + 令牌 SID（用户先启动的）；不符立即断开且**不发送任何字节** | `test_pid_mismatch_sends_nothing`、路径不符测试 |
 | 冒充 Python 客户端 | 桌宠核验客户端 PID（`--parent-pid`）、令牌 SID | 桌宠侧代码 + 跨用户测试 |
@@ -43,6 +43,16 @@
 | 消息洪泛 | 令牌桶：100 条/秒，突发 200；超限回 `rate_limited` 并断开 | C# 洪泛用例 |
 | id 重复 | 最近 256 个 id 去重，重复即断开 | C# 用例 |
 | 日志泄露内容 | 只记录事件名和错误码 | 标记字符串测试 |
+
+### 关于回环地址的说明
+
+`NamedPipeClientStream('127.0.0.1', name)` 在测试中显示 `CONNECTED`，**这不能说明网络防护失效**：
+
+- Windows 的 SMB 回环连接使用本地登录令牌，令牌里没有 `NT AUTHORITY\NETWORK`（`S-1-5-2`）；
+- 它绕过的不是 ACL，而是「网络登录」这个条件本身；
+- 真正的网络客户端会拿到网络登录令牌。用 `LogonUser(..., LOGON32_LOGON_NETWORK)` 模拟该令牌后连接，结果是 `0x80070005`。
+
+因此，**网络防护只由两件事证明**：ACL 里的 Network 拒绝 ACE，以及网络登录令牌的实际测试。回环测试不作为证据。
 
 ## 4. 防不住什么（如实说明）
 

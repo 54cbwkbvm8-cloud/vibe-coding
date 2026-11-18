@@ -5,7 +5,10 @@ $StopFile = Join-Path $Public 'naiwa-stop.txt'
 $GuestOut = Join-Path $Public 'naiwa-guest-result.txt'
 $Client = Join-Path $Public 'naiwa-crossuser-client.ps1'
 $UserName = 'NaiwaTmpUser'
-$Password = 'REDACTED_LEGACY_TEST_PASSWORD'
+# Random per run; never hard-coded or logged.
+$bytes = New-Object byte[] 24
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$Password = -join ($bytes | ForEach-Object { $_.ToString('x2') })
 
 Remove-Item $GuestOut, $Client -Force -ErrorAction SilentlyContinue
 
