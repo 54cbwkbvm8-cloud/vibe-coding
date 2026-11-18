@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace NaiwaDesktop;
 
@@ -41,20 +43,41 @@ internal sealed class Settings
 
 	internal long HungerStamp;
 
+	internal bool ClickChat = true;
+
+	internal bool DoubleClickActions = true;
+
+	internal int ClickDelayMs = 350;
+
+	private Timer saveTimer;
+
+	private bool dirty;
+
 	internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NaiwaDesktopPet");
 
 	internal static Settings Load()
 	{
-		Settings settings = new Settings();
 		try
 		{
 			string path = Path.Combine(Folder, "settings.ini");
 			if (!File.Exists(path))
 			{
-				return settings;
+				return new Settings();
 			}
-			string[] array = File.ReadAllLines(path);
-			foreach (string text in array)
+			return Parse(File.ReadAllLines(path));
+		}
+		catch
+		{
+			return new Settings();
+		}
+	}
+
+	internal static Settings Parse(IEnumerable<string> lines)
+	{
+		Settings settings = new Settings();
+		try
+		{
+			foreach (string text in lines)
 			{
 				string[] array2 = text.Split('=');
 				if (array2.Length == 2)
@@ -128,6 +151,18 @@ internal sealed class Settings
 					{
 						settings.HungerStamp = result2;
 					}
+					if (array2[0] == "clickChat")
+					{
+						settings.ClickChat = array2[1] != "False";
+					}
+					if (array2[0] == "doubleClickActions")
+					{
+						settings.DoubleClickActions = array2[1] != "False";
+					}
+					if (array2[0] == "clickDelayMs" && int.TryParse(array2[1], out result))
+					{
+						settings.ClickDelayMs = Math.Max(250, Math.Min(600, result));
+					}
 				}
 			}
 		}
@@ -137,34 +172,119 @@ internal sealed class Settings
 		return settings;
 	}
 
+	internal string[] ToLines()
+	{
+		return new string[20]
+		{
+			"scale=" + Scale,
+			"x=" + X,
+			"y=" + Y,
+			"sound=" + Sound,
+			"top=" + OnTop,
+			"fullscreen=" + AutoHide,
+			"alpha=" + Alpha,
+			"mirror=" + Mirror,
+			"reminder=" + ReminderMinutes,
+			"chime=" + Chime,
+			"autorun=" + AutoRun,
+			"edge=" + Edge,
+			"recycle=" + Recycle,
+			"edgeInset=" + EdgeInset,
+			"hunger=" + Hunger,
+			"hungerStamp=" + HungerStamp,
+			"volume=" + Volume,
+			"clickChat=" + ClickChat,
+			"doubleClickActions=" + DoubleClickActions,
+			"clickDelayMs=" + ClickDelayMs
+		};
+	}
+
+	internal void CopyFrom(Settings other)
+	{
+		Scale = other.Scale;
+		X = other.X;
+		Y = other.Y;
+		Position = other.Position;
+		Sound = other.Sound;
+		OnTop = other.OnTop;
+		AutoHide = other.AutoHide;
+		Volume = other.Volume;
+		Alpha = other.Alpha;
+		ReminderMinutes = other.ReminderMinutes;
+		Mirror = other.Mirror;
+		Chime = other.Chime;
+		AutoRun = other.AutoRun;
+		Edge = other.Edge;
+		Recycle = other.Recycle;
+		EdgeInset = other.EdgeInset;
+		Hunger = other.Hunger;
+		HungerStamp = other.HungerStamp;
+		ClickChat = other.ClickChat;
+		DoubleClickActions = other.DoubleClickActions;
+		ClickDelayMs = other.ClickDelayMs;
+	}
+
 	internal void Save()
 	{
+		dirty = true;
+		if (saveTimer == null)
+		{
+			saveTimer = new Timer(delegate { Flush(); }, null, 500, Timeout.Infinite);
+		}
+		else
+		{
+			saveTimer.Change(500, Timeout.Infinite);
+		}
+	}
+
+	internal void Flush()
+	{
+		lock (this)
+		{
+			if (!dirty)
+			{
+				return;
+			}
+			dirty = false;
+			WriteNow();
+			if (saveTimer != null)
+			{
+				saveTimer.Dispose();
+				saveTimer = null;
+			}
+		}
+	}
+
+	private void WriteNow()
+	{
+		string path = Path.Combine(Folder, "settings.ini");
+		string temp = path + ".tmp";
 		try
 		{
 			Directory.CreateDirectory(Folder);
-			File.WriteAllLines(Path.Combine(Folder, "settings.ini"), new string[17]
+			File.WriteAllLines(temp, ToLines());
+			if (File.Exists(path))
 			{
-				"scale=" + Scale,
-				"x=" + X,
-				"y=" + Y,
-				"sound=" + Sound,
-				"top=" + OnTop,
-				"fullscreen=" + AutoHide,
-				"alpha=" + Alpha,
-				"mirror=" + Mirror,
-				"reminder=" + ReminderMinutes,
-				"chime=" + Chime,
-				"autorun=" + AutoRun,
-				"edge=" + Edge,
-				"recycle=" + Recycle,
-				"edgeInset=" + EdgeInset,
-				"hunger=" + Hunger,
-				"hungerStamp=" + HungerStamp,
-				"volume=" + Volume
-			});
+				File.Replace(temp, path, null);
+			}
+			else
+			{
+				File.Move(temp, path);
+			}
 		}
 		catch
 		{
+			try
+			{
+				if (File.Exists(temp))
+				{
+					File.Copy(temp, path, true);
+					File.Delete(temp);
+				}
+			}
+			catch
+			{
+			}
 		}
 	}
 }

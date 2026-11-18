@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -14,6 +15,20 @@ internal static class Program
 		Native.SetProcessDPIAware();
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
+		if (args.Length >= 2 && args[0] == "--token-probe")
+		{
+			string line = null;
+			try
+			{
+				line = Console.In.ReadLine();
+			}
+			catch
+			{
+			}
+			File.WriteAllText(args[1], line == null ? "EMPTY" : "OK " + line.Length,
+				new UTF8Encoding(false));
+			return;
+		}
 		if (args.Length >= 3 && args[0] == "--bridge-self-test")
 		{
 			Environment.ExitCode = BridgeSelfTest.Run(args[1], args[2]) ? 0 : 1;
@@ -61,6 +76,7 @@ internal static class Program
 			}
 		}
 		bool bridge = false;
+		bool bridgeTokenStdin = false;
 		int parentPid = 0;
 		for (int i = 0; i < args.Length; i++)
 		{
@@ -68,9 +84,29 @@ internal static class Program
 			{
 				bridge = true;
 			}
+			else if (args[i] == "--bridge-token-stdin")
+			{
+				bridgeTokenStdin = true;
+			}
 			else if (args[i] == "--parent-pid" && i + 1 < args.Length)
 			{
 				int.TryParse(args[i + 1], out parentPid);
+			}
+		}
+		string token = null;
+		if (bridge && bridgeTokenStdin)
+		{
+			try
+			{
+				token = Console.In.ReadLine();
+				if (token != null)
+				{
+					token = token.Trim();
+				}
+			}
+			catch
+			{
+				token = null;
 			}
 		}
 		bool createdNew;
@@ -95,8 +131,17 @@ internal static class Program
 				{
 					try
 					{
-						server = new BridgeServer(BridgeIdentity.PipeName, parentPid);
-						server.Start();
+						BridgeServer created = new BridgeServer(
+							BridgeIdentity.PipeName, parentPid, token, DateTime.UtcNow);
+						created.AttachHost(mainForm);
+						created.ConnectionChanged += mainForm.SetBridgeConnected;
+						mainForm.SetBridgeMode(true);
+						mainForm.SetEventSink(delegate(string name, Dictionary<string, object> payload)
+						{
+							created.EmitEvent(name, payload);
+						});
+						created.Start();
+						server = created;
 					}
 					catch (BridgeProtocolException)
 					{

@@ -51,6 +51,8 @@ internal static class BridgeSelfTest
 		TestSamples(samplesDir);
 		TestFrames();
 		TestJsonLimits();
+		TestTokenLogic();
+		TestSettingsCompatibility();
 		TestFuzz();
 		TestPipe();
 		TestLogging(outDir);
@@ -197,6 +199,66 @@ internal static class BridgeSelfTest
 			actual = ex.Code;
 		}
 		Check(actual == expected, name);
+	}
+
+	private static void TestTokenLogic()
+	{
+		var server = new BridgeServer("x", 0, "secret-token", DateTime.UtcNow);
+		Check(server.TestToken(null, 100) == BridgeError.TokenRequired, "missing token rejected");
+		Check(server.TestToken("wrong", 100) == BridgeError.TokenMismatch, "wrong token rejected");
+		Check(server.TestToken("secret-token", 100) == null, "correct token accepted");
+		Check(server.TestToken("secret-token", 200) == BridgeError.TokenConsumed, "replayed token rejected");
+		Check(server.TestToken("secret-token", 100) == null, "same process may reconnect");
+		var expired = new BridgeServer("x", 0, "secret-token", DateTime.UtcNow.AddSeconds(-11));
+		Check(expired.TestToken("secret-token", 100) == BridgeError.TokenExpired, "expired token rejected");
+		using (var pipe = new BridgeServer("NaiwaGlory.PetBridge.v1.selftest." + Guid.NewGuid().ToString("N").Substring(0, 8), 0, "pipe-token", DateTime.UtcNow))
+		{
+			pipe.Start();
+			using (NamedPipeClientStream client = Connect(pipe.PipeName))
+			{
+				Send(client, "{\"v\":1,\"id\":1,\"kind\":\"cmd\",\"name\":\"hello\",\"payload\":{\"protocol\":1}}");
+				BridgeMessage err = Read(client);
+				Check(err.Kind == "err" && err.Code == BridgeError.TokenRequired, "pipe hello without token rejected");
+			}
+			using (NamedPipeClientStream client = Connect(pipe.PipeName))
+			{
+				Send(client, "{\"v\":1,\"id\":2,\"kind\":\"cmd\",\"name\":\"hello\",\"payload\":{\"protocol\":1,\"token\":\"pipe-token\"}}");
+				BridgeMessage ack = Read(client);
+				Check(ack.Kind == "ack" && ack.Payload["trusted"] is bool && (bool)ack.Payload["trusted"],
+					"pipe hello with token is trusted");
+			}
+		}
+	}
+
+	private static void TestSettingsCompatibility()
+	{
+		string[] legacy =
+		{
+			"scale=80", "x=1", "y=2", "sound=True", "top=True",
+			"fullscreen=True", "alpha=100", "mirror=False", "reminder=0",
+			"chime=False", "autorun=False", "edge=False", "recycle=True",
+			"edgeInset=80", "hunger=5", "hungerStamp=0", "volume=100"
+		};
+		Settings parsed = Settings.Parse(legacy);
+		Check(parsed.Scale == 80 && parsed.Volume == 100, "legacy ini parses");
+		Check(parsed.ClickChat && parsed.DoubleClickActions && parsed.ClickDelayMs == 350,
+			"legacy ini gets new defaults");
+		string[] lines = new Settings().ToLines();
+		Check(lines.Length == 20, "new ini has 20 keys");
+		string[] legacyKeys =
+		{
+			"scale=", "x=", "y=", "sound=", "top=", "fullscreen=", "alpha=",
+			"mirror=", "reminder=", "chime=", "autorun=", "edge=", "recycle=",
+			"edgeInset=", "hunger=", "hungerStamp=", "volume="
+		};
+		foreach (string key in legacyKeys)
+		{
+			Check(Array.Exists(lines, line => line.StartsWith(key, StringComparison.Ordinal)),
+				"new ini keeps " + key.TrimEnd('='));
+		}
+		Settings roundtrip = Settings.Parse(lines);
+		Check(roundtrip.ClickChat && roundtrip.DoubleClickActions && roundtrip.ClickDelayMs == 350,
+			"new ini roundtrip keeps defaults");
 	}
 
 	private static void TestFuzz()

@@ -111,6 +111,14 @@ class BridgeClientTests(unittest.TestCase):
         self.assertNotIn(marker, str(caught.exception))
         self.assertLessEqual(len(caught.exception.code), 64)
 
+    def test_handshake_sends_token(self) -> None:
+        path = self.start()
+        client = PetBridgeClient(expected_pid=os.getpid(), path=path)
+        client.connect()
+        client.handshake(token="secret-token")
+        client.close()
+        self.assertIn(b'"token":"secret-token"', self.fake.received[0])
+
     def test_call_without_connect_fails(self) -> None:
         client = PetBridgeClient(expected_pid=os.getpid(), path=pipe_for_test())
         with self.assertRaises(ConnectionError):

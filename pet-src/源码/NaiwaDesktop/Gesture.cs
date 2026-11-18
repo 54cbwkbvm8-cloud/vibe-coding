@@ -33,6 +33,12 @@ internal sealed class Gesture
 
 	internal bool Up(Point p, double now)
 	{
+		return Up(p, now, (double)SystemInformation.DoubleClickTime / 1000.0,
+			SystemInformation.DoubleClickSize);
+	}
+
+	internal bool Up(Point p, double now, double windowSeconds, Size windowSize)
+	{
 		if (!Pressed)
 		{
 			return false;
@@ -43,7 +49,9 @@ internal sealed class Gesture
 			lastClick = -100.0;
 			return false;
 		}
-		bool flag = now - lastClick <= (double)SystemInformation.DoubleClickTime / 1000.0 && Math.Abs(p.X - lastClickPoint.X) <= SystemInformation.DoubleClickSize.Width && Math.Abs(p.Y - lastClickPoint.Y) <= SystemInformation.DoubleClickSize.Height;
+		bool flag = now - lastClick <= windowSeconds &&
+			Math.Abs(p.X - lastClickPoint.X) <= windowSize.Width &&
+			Math.Abs(p.Y - lastClickPoint.Y) <= windowSize.Height;
 		lastClick = (flag ? (-100.0) : now);
 		lastClickPoint = p;
 		return flag;

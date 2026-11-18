@@ -189,12 +189,16 @@ class PetBridgeClient:
             self.handle.close()
             self.handle = None
 
-    def handshake(self, client: str = "naiwa-glory", timeout_ms: int = 5000) -> dict:
-        response = self.call(
-            "hello",
-            {"protocol": PROTOCOL_VERSION, "client": client},
-            timeout_ms=timeout_ms,
-        )
+    def handshake(
+        self,
+        client: str = "naiwa-glory",
+        timeout_ms: int = 5000,
+        token: str | None = None,
+    ) -> dict:
+        payload: dict = {"protocol": PROTOCOL_VERSION, "client": client}
+        if token is not None:
+            payload["token"] = token
+        response = self.call("hello", payload, timeout_ms=timeout_ms)
         payload = response.get("payload", {})
         if payload.get("protocol") != PROTOCOL_VERSION:
             raise ProtocolError("version_mismatch")

@@ -94,3 +94,13 @@
 43. 运行时依赖使用**带哈希的锁文件** `requirements-hashes.txt` 固定；安装一律 `--require-hashes` 校验。
 44. 轮子优先从 PyPI 官方 CDN 获取；网络过慢时使用清华镜像，但 SHA-256 一律取自 **PyPI 官方 JSON**，镜像只提供字节、不能决定哈希。信任模型见 [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md)。
 45. 工具链安装包只从官方地址获取，保存到 `vendor/tools/`（不进入 git），安装前在访客内再次校验哈希与签名。
+
+## P2a
+
+46. 一次性令牌走**标准输入**（已验证 WinExe 可靠），256 位随机、64 位十六进制；一次性、10 秒过期、恒定时间比较、不进日志。
+47. 令牌使用后，同一 PID 允许重连；其他 PID 重放回 `token_consumed`。
+48. 用户自己启动的桌宠为**降低信任**：禁用 `quit`、`pet.set.autorun`，P2b 再禁用截图相关命令。
+49. 手势：单击发 `pet.clicked`；双击保持原动作；拖动保持举起；睡觉单击唤醒并发事件；右缘贴边单击先拖出、不发事件；6 只小奶蛙不触发对话。
+50. 双击判定：桥接模式用 `clickDelayMs`（默认 350，范围 250~600）；独立运行用系统 `DoubleClickTime`；DPI 阈值 `max(4, round(6*dpi/96))`。
+51. 设置新增 `clickChat`、`doubleClickActions`、`clickDelayMs`；写入改为防抖 500ms + 临时文件原子替换；旧 ini 可读，新 ini 保留全部旧键。
+52. AI 状态优先级：拖动 > 三阶段表演/舞群 > 睡觉 > 喂食/饥饿 > AI 状态 > 待机；思考/聆听/回答/出错用程序化叠加，出错用 sad 定格 1.2 秒且不播音效。

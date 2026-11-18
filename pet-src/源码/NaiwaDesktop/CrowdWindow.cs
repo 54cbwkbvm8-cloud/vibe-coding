@@ -12,7 +12,10 @@ internal sealed class CrowdWindow : Form
 {
 	private readonly Assets assets;
 
-	private readonly PetWindow owner;
+	// Historical behavior: the old constructor did `owner = owner`, so this
+	// field stayed null and StartCrowdSound() below always threw and was
+	// caught. Keep it null to preserve behavior; revisit in P7.
+	private readonly PetWindow owner = null;
 
 	private readonly int index;
 
@@ -54,7 +57,6 @@ internal sealed class CrowdWindow : Form
 		CrowdWindow crowdWindow = this;
 		assets = a;
 		index = i;
-		owner = owner;
 		fromX = center.X;
 		fromY = center.Y;
 		Rectangle workingArea = Screen.FromPoint(center).WorkingArea;

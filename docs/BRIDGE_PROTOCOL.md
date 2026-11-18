@@ -53,23 +53,48 @@
 - 令牌桶：100 条/秒，突发 200；超限回 `rate_limited` 并断开。
 - 最近 256 个 id 去重；重复回 `duplicate_id` 并断开。
 
-## 6. 一次性握手令牌：评估与建议
+## 6. 一次性握手令牌（P2a 已实现）
 
-**方案**：Python 启动桌宠时生成 32 字节随机数，通过继承句柄（或 stdin）传给子进程，不放在命令行；`hello` 里带上令牌，桌宠比对。
+**传输**：Python 生成 32 字节（256 位）随机数，转为 64 位十六进制字符串，通过**标准输入**写入子进程；不出现在命令行或环境变量。桌宠以 `--bridge --bridge-token-stdin` 启动，启动时读取一行。
 
-| 优点 | 缺点 |
+**已验证**：WinExe 的标准输入重定向可靠。`--token-probe` 在虚拟机里读入 13 个字符，输出 `OK 13`；Python 测试 `test_pet_token_stdin.py` 覆盖正常与空输入。
+
+**规则**：
+
+| 规则 | 实现 |
 | --- | --- |
-| 同用户下其他进程即使知道管道名，也无法完成握手 | 需要改 `CreateProcess` 调用，增加句柄继承与生命周期管理 |
-| 不依赖 PID / 路径，能抵抗「先启动同名管道」的竞态 | 桌宠独立启动时没有令牌，仍需 PID/路径核验 |
-| 实现量小（约 60 行 C# + 30 行 Python） | 若令牌被同用户进程通过调试器/内存读取，仍然失效 |
+| 一次性 | 首次成功握手后令牌作废 |
+| 10 秒过期 | 令牌创建后 10 秒内未使用即拒绝（`token_expired`） |
+| 恒定时间比较 | 逐字节 XOR 累积，长度不同也走完整比较 |
+| 重放 | 已使用后，只有**同一 PID** 可以重连；其他 PID 回 `token_consumed` |
+| 缺失 | 需要令牌但 `hello` 没带 → `token_required` |
+| 错误 | 不匹配 → `token_mismatch` |
+| 日志 | 令牌不进日志，只记 `bridge_token_rejected <code>` |
 
-**建议**：值得做，放在 P2 与命令扩展一起做；P1 不实现，先靠 PID + 路径 + SID 核验。理由：
+**降低信任状态**：用户自己启动的桌宠没有令牌，只能靠 PID/路径/SID 核验，`hello_ack` 返回 `trusted=false`。该状态下禁用：
 
-- P1 只开放 `hello` / `ping` / `quit`，同用户恶意客户端的收益很低；
-- P2 会开放气泡、状态、截图隐藏、显示/隐藏等命令，届时令牌的价值明显上升；
-- 令牌不能替代 PID/SID 核验，只能叠加。
+- `quit`（防止任意同用户进程关掉桌宠）；
+- `pet.set` 中的 `autorun`（防止偷偷改开机自启）；
+- P2b 的 `capture.hide` / `capture.restore`（防止恶意进程借截图流程隐藏桌宠）；
+- 后续任何会改系统状态或读取屏幕内容的命令。
 
-## 7. 兼容与演进
+`ping`、`pet.query`、`settings.reload`、`state.set`、`event.subscribe` 仍允许。
+
+## 7. P2a 命令与事件
+
+命令：
+
+| 名称 | payload | 说明 |
+| --- | --- | --- |
+| `state.set` | `{"state":"idle|thinking|listening|responding|error"}` | 未知状态回 `bad_state` |
+| `pet.query` | — | 返回位置、尺寸、可见性、状态、饥饿、缩放、声音、音量、睡眠、贴边 |
+| `pet.set` | `{"values":{...}}` | 支持 `scale/sound/volume/alpha/top/autorun`；ack 返回实际生效值 |
+| `settings.reload` | — | 重新读取 settings.ini |
+| `event.subscribe` | `{"events":["pet.clicked",...]}` | 只推送订阅的事件；`pet.error` 始终推送 |
+
+事件：`pet.clicked`、`pet.double_clicked`、`pet.drag_started`、`pet.drag_ended`、`pet.moved`（≤20Hz）、`pet.visibility`（reason: `fullscreen` / `edge` / `edge-exit`）、`pet.fullscreen`、`pet.crowd`、`pet.hunger`、`pet.sleeping`、`pet.menu`、`pet.error`。事件只带坐标、尺寸、布尔值和菜单 id，不带任何文本内容。
+
+## 8. 兼容与演进
 
 - 当前只接受 `v=1`；不匹配回 `version_mismatch` 并断开。
 - 新增命令不需要升版本；新增必填字段需要升版本。

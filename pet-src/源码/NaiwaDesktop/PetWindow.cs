@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace NaiwaDesktop;
 
-internal sealed class PetWindow : Form
+internal sealed class PetWindow : Form, IPetHost
 {
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 	private struct SHFILEOPSTRUCT
@@ -95,6 +95,10 @@ internal sealed class PetWindow : Form
 
 	private ToolStripMenuItem volumeItem;
 
+	private ToolStripMenuItem clickChatItem;
+
+	private ToolStripMenuItem doubleClickItem;
+
 	private ToolStripMenuItem volumeMuteItem;
 
 	private TrackBar volumeBarControl;
@@ -118,6 +122,8 @@ internal sealed class PetWindow : Form
 	private bool ready;
 
 	private List<CrowdWindow> crowdWindows;
+
+	private readonly List<ToolStripMenuItem> bridgeMenuItems = new List<ToolStripMenuItem>();
 
 	private bool gravityFalling;
 
@@ -143,7 +149,29 @@ internal sealed class PetWindow : Form
 
 	private double nextIdleRoll = 60.0;
 
-	private double nextSleepRoll = 360.0;
+	private Timer clickTimer;
+
+	private Point? pendingClick;
+
+	private string pendingZone = "";
+
+	private bool bridgeMode;
+
+	private int lastHunger = -1;
+
+	private bool lastSleeping;
+
+	private bool lastCrowd;
+
+	private Point lastMovePoint;
+
+	private double lastMoveAt = -100.0;
+
+	internal Action<string, Dictionary<string, object>> EventSink;
+
+	internal string AiState { get; private set; } = "";
+
+	private double aiSince = -1.0;
 
 	private double reminderNext = -1.0;
 
@@ -361,6 +389,18 @@ internal sealed class PetWindow : Form
 		}
 	}
 
+	private void AddBridgeItem(ContextMenuStrip target, string text, string id)
+	{
+		var item = new ToolStripMenuItem(text);
+		item.Enabled = false;
+		item.Click += delegate
+		{
+			Emit("pet.menu", M("item", id));
+		};
+		bridgeMenuItems.Add(item);
+		target.Items.Add(item);
+	}
+
 	private ContextMenuStrip BuildMenu()
 	{
 		ContextMenuStrip contextMenuStrip = new ContextMenuStrip();
@@ -376,6 +416,14 @@ internal sealed class PetWindow : Form
 				UseShellExecute = true
 			});
 		});
+		contextMenuStrip2.Items.Add(new ToolStripSeparator());
+		AddBridgeItem(contextMenuStrip2, "打开对话", "chat");
+		AddBridgeItem(contextMenuStrip2, "打开设置", "settings");
+		AddBridgeItem(contextMenuStrip2, "区域截图", "screenshot");
+		AddBridgeItem(contextMenuStrip2, "屏幕识别", "screen_recognition");
+		AddBridgeItem(contextMenuStrip2, "复制上一条回答", "copy_answer");
+		AddBridgeItem(contextMenuStrip2, "在主窗口查看完整回答", "show_answer");
+		AddBridgeItem(contextMenuStrip2, "关于", "about");
 		contextMenuStrip2.Items.Add(new ToolStripSeparator());
 		ToolStripMenuItem toolStripMenuItem = new ToolStripMenuItem("设置");
 		ToolStripMenuItem toolStripMenuItem2 = new ToolStripMenuItem("查看动作");
@@ -501,6 +549,38 @@ internal sealed class PetWindow : Form
 		{
 			Close();
 		});
+		toolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+		clickChatItem = new ToolStripMenuItem("点击打开对话", null, (object param0, EventArgs param1) =>
+		{
+			settings.ClickChat = !settings.ClickChat;
+			Save();
+			UpdateMenu();
+			RenderNow(force: true);
+		});
+		toolStripMenuItem.DropDownItems.Add(clickChatItem);
+		doubleClickItem = new ToolStripMenuItem("双击动作", null, (object param0, EventArgs param1) =>
+		{
+			settings.DoubleClickActions = !settings.DoubleClickActions;
+			CancelPendingClick();
+			Save();
+			UpdateMenu();
+		});
+		toolStripMenuItem.DropDownItems.Add(doubleClickItem);
+		ToolStripMenuItem delayItem = new ToolStripMenuItem("单击延迟");
+		foreach (int delay in new int[] { 250, 300, 350, 400, 500, 600 })
+		{
+			int delayValue = delay;
+			ToolStripMenuItem delayOption = new ToolStripMenuItem(delayValue + " ms", null,
+				(object param0, EventArgs param1) =>
+				{
+					settings.ClickDelayMs = delayValue;
+					Save();
+					UpdateMenu();
+				});
+			delayOption.Tag = delayValue;
+			delayItem.DropDownItems.Add(delayOption);
+		}
+		toolStripMenuItem.DropDownItems.Add(delayItem);
 		contextMenuStrip2.Items.Add(toolStripMenuItem);
 		contextMenuStrip2.Opening += (object param0, CancelEventArgs param1) =>
 		{
@@ -594,6 +674,8 @@ internal sealed class PetWindow : Form
 		{
 			volumeMuteItem.Text = ((settings.Volume <= 0) ? "取消静音" : "静音");
 		}
+		SetToggleMark(clickChatItem, settings.ClickChat);
+		SetToggleMark(doubleClickItem, settings.DoubleClickActions);
 		if (hungerItem != null)
 		{
 			string text = "";
@@ -618,6 +700,78 @@ internal sealed class PetWindow : Form
 				}
 			}
 		}
+	}
+
+	private Bitmap ApplyAiOverlay(Bitmap source)
+	{
+		string state = ActiveAi;
+		if (state.Length == 0)
+		{
+			return source;
+		}
+		if (state == "error")
+		{
+			if (Now - aiSince >= 1.2)
+			{
+				return source;
+			}
+			var sad = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
+			using (Graphics graphics = Graphics.FromImage(sad))
+			{
+				graphics.Clear(Color.Transparent);
+				Bitmap art = assets.Sad.Frame(0);
+				if (art != null)
+				{
+					float scale = Math.Min((float)source.Width / art.Width, (float)source.Height / art.Height);
+					int width = Math.Max(1, (int)(art.Width * scale));
+					int height = Math.Max(1, (int)(art.Height * scale));
+					graphics.DrawImage(art, (source.Width - width) / 2, source.Height - height, width, height);
+				}
+				else
+				{
+					graphics.DrawImage(source, 0, 0);
+				}
+			}
+			return sad;
+		}
+		if (state == "responding")
+		{
+			var bob = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
+			using (Graphics graphics = Graphics.FromImage(bob))
+			{
+				graphics.Clear(Color.Transparent);
+				int offset = (int)Math.Round(Math.Sin((Now - aiSince) * 6.0) * 2.0);
+				graphics.DrawImage(source, 0, offset, source.Width, source.Height);
+			}
+			return bob;
+		}
+		using (Graphics graphics = Graphics.FromImage(source))
+		{
+			if (state == "thinking")
+			{
+				double phase = (Now - aiSince) * 3.0;
+				for (int i = 0; i < 3; i++)
+				{
+					int alpha = (int)(90 + 120 * (0.5 + 0.5 * Math.Sin(phase - i * 0.6)));
+					using (var brush = new SolidBrush(Color.FromArgb(alpha, 20, 20, 20)))
+					{
+						graphics.FillEllipse(brush, source.Width / 2 - 20 + i * 16, source.Height / 6, 8, 8);
+					}
+				}
+			}
+			else if (state == "listening")
+			{
+				using (var pen = new Pen(Color.FromArgb(170, 20, 20, 20), 2f))
+				{
+					for (int i = 1; i <= 3; i++)
+					{
+						graphics.DrawArc(pen, source.Width - 42 - i * 9, source.Height / 3 - i * 9,
+							i * 18, i * 18, -60, 120);
+					}
+				}
+			}
+		}
+		return source;
 	}
 
 	private static void SetToggleMark(ToolStripMenuItem item, bool selected)
@@ -1247,7 +1401,253 @@ internal sealed class PetWindow : Form
 		{
 			timer.Interval = num9;
 		}
+		PumpBridgeEvents();
 		RenderNow(force: false);
+	}
+
+	internal void SetEventSink(Action<string, Dictionary<string, object>> sink)
+	{
+		EventSink = sink;
+	}
+
+	internal void SetBridgeMode(bool value)
+	{
+		bridgeMode = value;
+	}
+
+	internal void SetBridgeConnected(bool connected)
+	{
+		if (InvokeRequired)
+		{
+			try
+			{
+				BeginInvoke(new Action<bool>(SetBridgeConnected), connected);
+			}
+			catch
+			{
+			}
+			return;
+		}
+		foreach (ToolStripMenuItem item in bridgeMenuItems)
+		{
+			item.Enabled = connected;
+		}
+	}
+
+	public void SetAiState(string state)
+	{
+		SetAiState(state, Now);
+	}
+
+	public Dictionary<string, object> QueryPet()
+	{
+		return M(
+			"x", Left,
+			"y", Top,
+			"w", Width,
+			"h", Height,
+			"visible", Visible,
+			"state", AiState,
+			"hunger", settings.Hunger,
+			"scale", settings.Scale,
+			"sound", settings.Sound,
+			"volume", settings.Volume,
+			"sleeping", Motion.Sleeping || Motion.Resting,
+			"edge", edgeRight);
+	}
+
+	public Dictionary<string, object> ApplyPetSet(Dictionary<string, object> values)
+	{
+		var applied = new Dictionary<string, object>();
+		foreach (KeyValuePair<string, object> pair in values)
+		{
+			switch (pair.Key)
+			{
+			case "scale":
+				if (pair.Value is long)
+				{
+					SetSize((int)(long)pair.Value);
+					applied["scale"] = settings.Scale;
+				}
+				break;
+			case "sound":
+				if (pair.Value is bool)
+				{
+					SetSound((bool)pair.Value);
+					applied["sound"] = settings.Sound;
+				}
+				break;
+			case "volume":
+				if (pair.Value is long)
+				{
+					SetVolume((int)(long)pair.Value);
+					applied["volume"] = settings.Volume;
+				}
+				break;
+			case "alpha":
+				if (pair.Value is long)
+				{
+					SetAlpha((int)(long)pair.Value);
+					applied["alpha"] = settings.Alpha;
+				}
+				break;
+			case "top":
+				if (pair.Value is bool)
+				{
+					settings.OnTop = (bool)pair.Value;
+					TopMost = settings.OnTop;
+					applied["top"] = settings.OnTop;
+				}
+				break;
+			case "autorun":
+				if (pair.Value is bool)
+				{
+					SetAutoRun((bool)pair.Value);
+					applied["autorun"] = settings.AutoRun;
+				}
+				break;
+			}
+		}
+		Save();
+		UpdateMenu();
+		return applied;
+	}
+
+	public void ReloadSettings()
+	{
+		Settings loaded = Settings.Load();
+		settings.CopyFrom(loaded);
+		SetSize(settings.Scale);
+		SetSound(settings.Sound);
+		SetVolume(settings.Volume);
+		SetAlpha(settings.Alpha);
+		TopMost = settings.OnTop;
+		UpdateMenu();
+		RenderNow(force: true);
+	}
+
+	internal void SetAiState(string state, double now)
+	{
+		string next = state ?? "";
+		if (next != "idle" && next != "thinking" && next != "listening" &&
+			next != "responding" && next != "error")
+		{
+			next = "";
+		}
+		AiState = next;
+		aiSince = now;
+		lastVisual = "";
+		RenderNow(force: true);
+	}
+
+	private string ActiveAi
+	{
+		get
+		{
+			if (AiState.Length == 0 || Motion.Holding || Motion.Dragging ||
+				Motion.HeadSequencing || Motion.Dancing || Motion.Feeding ||
+				Motion.Hungry || Motion.Sleeping || Motion.Resting)
+			{
+				return "";
+			}
+			return AiState;
+		}
+	}
+
+	private static Dictionary<string, object> M(params object[] pairs)
+	{
+		var map = new Dictionary<string, object>();
+		for (int i = 0; i + 1 < pairs.Length; i += 2)
+		{
+			map[(string)pairs[i]] = pairs[i + 1];
+		}
+		return map;
+	}
+
+	private void Emit(string name, Dictionary<string, object> payload)
+	{
+		Action<string, Dictionary<string, object>> sink = EventSink;
+		if (sink == null)
+		{
+			return;
+		}
+		try
+		{
+			sink(name, payload);
+		}
+		catch
+		{
+		}
+	}
+
+	private void EmitClicked(Point screen, string zone)
+	{
+		Emit("pet.clicked", M("x", screen.X, "y", screen.Y, "zone", zone));
+	}
+
+	private void ScheduleClick(Point screen, string zone, int delayMs)
+	{
+		pendingClick = screen;
+		pendingZone = zone;
+		if (clickTimer == null)
+		{
+			clickTimer = new Timer();
+			clickTimer.Tick += delegate
+			{
+				clickTimer.Stop();
+				Point? point = pendingClick;
+				string zoneName = pendingZone;
+				pendingClick = null;
+				pendingZone = "";
+				if (point.HasValue)
+				{
+					EmitClicked(point.Value, zoneName);
+				}
+			};
+		}
+		clickTimer.Interval = Math.Max(1, delayMs);
+		clickTimer.Start();
+	}
+
+	private void CancelPendingClick()
+	{
+		pendingClick = null;
+		pendingZone = "";
+		if (clickTimer != null)
+		{
+			clickTimer.Stop();
+		}
+	}
+
+	private void PumpBridgeEvents()
+	{
+		if (EventSink == null)
+		{
+			return;
+		}
+		if (settings.Hunger != lastHunger)
+		{
+			lastHunger = settings.Hunger;
+			Emit("pet.hunger", M("value", settings.Hunger));
+		}
+		bool sleeping = Motion.Sleeping || Motion.Resting;
+		if (sleeping != lastSleeping)
+		{
+			lastSleeping = sleeping;
+			Emit("pet.sleeping", M("sleeping", sleeping));
+		}
+		bool crowd = crowdWindows != null;
+		if (crowd != lastCrowd)
+		{
+			lastCrowd = crowd;
+			Emit("pet.crowd", M("active", crowd));
+		}
+		if (Location != lastMovePoint && Now - lastMoveAt >= 0.05)
+		{
+			lastMovePoint = Location;
+			lastMoveAt = Now;
+			Emit("pet.moved", M("x", Left, "y", Top, "w", Width, "h", Height, "visible", Visible));
+		}
 	}
 
 	internal void FinishDragIfDone()
@@ -1616,6 +2016,11 @@ internal sealed class PetWindow : Form
 		}
 		object obj = text2;
 		text2 = string.Concat(obj, "/", settings.Scale, "/", settings.Alpha, settings.Mirror ? "/F" : "");
+		string ai = ActiveAi;
+		if (ai.Length > 0)
+		{
+			text2 = text2 + "/AI" + ai + ((ai == "error") ? "" : ((int)((Now - aiSince) * 10.0)).ToString());
+		}
 		if (force || !(text2 == lastVisual))
 		{
 			string bubble;
@@ -1629,7 +2034,18 @@ internal sealed class PetWindow : Form
 			}
 			using (Bitmap image = Renderer.Render(assets, Motion, settings.Scale, settings.Mirror, settings.Alpha, bubble, edgeRight))
 			{
-				surface.Update(Handle, image, Location, settings.Alpha * 255 / 100);
+				Bitmap composed = ApplyAiOverlay(image);
+				try
+				{
+					surface.Update(Handle, composed, Location, settings.Alpha * 255 / 100);
+				}
+				finally
+				{
+					if (!ReferenceEquals(composed, image))
+					{
+						composed.Dispose();
+					}
+				}
 			}
 			lastVisual = text2;
 		}
@@ -1762,6 +2178,10 @@ internal sealed class PetWindow : Form
 			ClientSize = new Size(SizeFor(settings.Scale).Width, SizeFor(settings.Scale).Height + 58);
 		}
 		RenderNow(force: true);
+		if (bridgeMode)
+		{
+			Emit("pet.visibility", M("visible", true, "reason", value ? "edge" : "edge-exit"));
+		}
 	}
 
 	private void EdgeDockRight()
@@ -1824,6 +2244,11 @@ internal sealed class PetWindow : Form
 			timer.Interval = 16;
 			Show();
 			RenderNow(force: true);
+		}
+		if (bridgeMode)
+		{
+			Emit("pet.fullscreen", M("hidden", hidden));
+			Emit("pet.visibility", M("visible", !hidden, "reason", "fullscreen"));
 		}
 	}
 
@@ -1999,6 +2424,11 @@ internal sealed class PetWindow : Form
 		if (!Motion.Holding)
 		{
 			Motion.BeginDrag(Now);
+			CancelPendingClick();
+			if (bridgeMode)
+			{
+				Emit("pet.drag_started", M("x", Left, "y", Top));
+			}
 			try
 			{
 				if (laughSound != null)
@@ -2028,10 +2458,15 @@ internal sealed class PetWindow : Form
 			return;
 		}
 		bool dragged = gesture.Dragged;
-		bool flag = gesture.Up(PointToScreen(e.Location), Now);
+		double window = bridgeMode
+			? (double)settings.ClickDelayMs / 1000.0
+			: (double)SystemInformation.DoubleClickTime / 1000.0;
+		bool flag = gesture.Up(PointToScreen(e.Location), Now, window,
+			SystemInformation.DoubleClickSize);
 		Capture = false;
 		if (dragged)
 		{
+			CancelPendingClick();
 			Motion.EndDrag(Now);
 			Rectangle workingArea = Screen.FromPoint(Cursor.Position).WorkingArea;
 			if (!settings.Edge && Left + Width >= workingArea.Right - 24)
@@ -2049,66 +2484,96 @@ internal sealed class PetWindow : Form
 			}
 			RenderNow(force: true);
 			Save();
+			if (bridgeMode)
+			{
+				Emit("pet.drag_ended", M("x", Left, "y", Top, "w", Width, "h", Height));
+			}
 		}
 		else
 		{
 			if (edgeRight)
 			{
+				CancelPendingClick();
 				return;
 			}
+			double petX = PetX(e.X);
+			double petY = PetY(e.Y);
+			string zone = Motion.InBelly(petX, petY)
+				? "belly"
+				: (Motion.InHead(petX, petY) ? "head" : "body");
+			Point screen = PointToScreen(e.Location);
 			if (flag)
 			{
-				double num = PetX(e.X);
-				double num2 = PetY(e.Y);
-				if (Motion.HeadSequencing)
+				CancelPendingClick();
+				if (settings.DoubleClickActions)
 				{
-					double num3 = (double)settings.Scale / 100.0;
-					double num4 = ((double)Width - (double)assets.Seq.Width * num3) / 2.0;
-					double num5 = (double)(58 + PetHeight) - (double)assets.Seq.Height * num3;
-					double num6 = (double)assets.Seq.Width * num3;
-					double num7 = (double)assets.Seq.Height * num3;
-					if (!((double)e.X >= num4) || !((double)e.X < num4 + num6) || !((double)e.Y >= num5) || !((double)e.Y < num5 + num7))
+					if (Motion.HeadSequencing)
 					{
-						return;
-					}
-					Bitmap bitmap = assets.Seq.Frame(Motion.HeadSeq - 1);
-					if (bitmap != null)
-					{
-						int num8 = (int)(((double)e.X - num4) / num6 * (double)bitmap.Width);
-						int num9 = (int)(((double)e.Y - num5) / num7 * (double)bitmap.Height);
-						if (num8 >= 0 && num9 >= 0 && num8 < bitmap.Width && num9 < bitmap.Height && bitmap.GetPixel(num8, num9).A > 16)
+						double num3 = (double)settings.Scale / 100.0;
+						double num4 = ((double)Width - (double)assets.Seq.Width * num3) / 2.0;
+						double num5 = (double)(58 + PetHeight) - (double)assets.Seq.Height * num3;
+						double num6 = (double)assets.Seq.Width * num3;
+						double num7 = (double)assets.Seq.Height * num3;
+						if (!((double)e.X >= num4) || !((double)e.X < num4 + num6) || !((double)e.Y >= num5) || !((double)e.Y < num5 + num7))
 						{
-							Motion.StartHeadSeq(Now);
-							RenderNow(force: true);
+							return;
+						}
+						Bitmap bitmap = assets.Seq.Frame(Motion.HeadSeq - 1);
+						if (bitmap != null)
+						{
+							int num8 = (int)(((double)e.X - num4) / num6 * (double)bitmap.Width);
+							int num9 = (int)(((double)e.Y - num5) / num7 * (double)bitmap.Height);
+							if (num8 >= 0 && num9 >= 0 && num8 < bitmap.Width && num9 < bitmap.Height && bitmap.GetPixel(num8, num9).A > 16)
+							{
+								Motion.StartHeadSeq(Now);
+								RenderNow(force: true);
+							}
 						}
 					}
-				}
-				else if (Motion.InBelly(num, num2))
-				{
-					Laugh();
-				}
-				else if (Motion.InHead(num, num2))
-				{
-					Motion.StartHeadSeq(Now);
-					RenderNow(force: true);
+					else if (Motion.InBelly(petX, petY))
+					{
+						Laugh();
+					}
+					else if (Motion.InHead(petX, petY))
+					{
+						Motion.StartHeadSeq(Now);
+						RenderNow(force: true);
+					}
+					if (bridgeMode)
+					{
+						Emit("pet.double_clicked", M("zone", zone));
+					}
 				}
 			}
 			else if (Motion.Resting)
 			{
 				Motion.Stand(Now);
 				RenderNow(force: true);
+				if (bridgeMode && settings.ClickChat)
+				{
+					EmitClicked(screen, zone);
+				}
 			}
 			else if (!Motion.HeadSequencing)
 			{
-				double num10 = PetX(e.X);
-				double num11 = PetY(e.Y);
-				if (Motion.Poke(Now, num10, num11))
+				if (Motion.Poke(Now, petX, petY))
 				{
 					RenderNow(force: true);
 				}
-				else if (Motion.InHead(num10, num11) && Motion.HeadPoke(Now))
+				else if (Motion.InHead(petX, petY) && Motion.HeadPoke(Now))
 				{
 					RenderNow(force: true);
+				}
+				if (bridgeMode && settings.ClickChat)
+				{
+					if (settings.DoubleClickActions && zone != "body")
+					{
+						ScheduleClick(screen, zone, settings.ClickDelayMs);
+					}
+					else
+					{
+						EmitClicked(screen, zone);
+					}
 				}
 			}
 		}

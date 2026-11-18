@@ -13,6 +13,10 @@
 | `p1/pet-self-test/` | P1 回归的桌宠自检（93 条） | 同上 |
 | `p1/bridge-self-test/` | 桥接自检（47 条 + 5000 次模糊测试） | 同上 |
 | `p1/security-tests.txt` | 跨用户、网络登录、抢注结果 | 手动执行并记录 |
+| `p2a/python-tests.log` | P2a 全部 Python 测试（299 项） | `tools/vm/run-p2a.ps1` |
+| `p2a/pet-self-test/` | 手势改造后的原版自检（93 条） | 同上 |
+| `p2a/bridge-self-test/` | 令牌、设置兼容、帧、限流等（76 条） | 同上 |
+| `p2a/visual/` | 纯色背景的前后对比图 | `tools/vm/visual-compare.ps1` |
 
 ## 复现
 

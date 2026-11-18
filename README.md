@@ -37,7 +37,16 @@ python -m pip install --require-hashes -r requirements-hashes.txt
 
 ## 阶段
 
-P0 基线 → P1 桥接骨架 → P2 桌宠改造 → P3 设计规范 → P4 界面重做 → P5 人设与对话 → P6 整合 → P7 打包验收
+P0 基线 → P1 桥接骨架 → P2a 手势/事件/状态/令牌 → P2b 气泡与截图隐藏 → P3 设计规范 → P4 界面重做 → P5 人设与对话 → P6 整合 → P7 打包验收
+
+| 阶段 | 状态 |
+| --- | --- |
+| P0 基线 | 完成 |
+| P1 桥接 | 完成 |
+| P2a | 完成，等待手动测试 |
+| P2b | 未开始 |
+
+P2a 的令牌经标准输入传入：桌宠以 `--bridge --bridge-token-stdin` 启动，Python 写入一行 64 位十六进制令牌。WinExe 的标准输入重定向已在虚拟机验证（`--token-probe` 输出 `OK 13`）。
 
 ## Windows 基线命令
 

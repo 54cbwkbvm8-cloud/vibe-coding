@@ -37,6 +37,12 @@ internal static class BridgeError
 	internal const string IdentityMismatch = "identity_mismatch";
 	internal const string HelloRequired = "hello_required";
 	internal const string PipeUnavailable = "pipe_unavailable";
+	internal const string TokenRequired = "token_required";
+	internal const string TokenMismatch = "token_mismatch";
+	internal const string TokenExpired = "token_expired";
+	internal const string TokenConsumed = "token_consumed";
+	internal const string CommandForbidden = "command_forbidden";
+	internal const string BadState = "bad_state";
 }
 
 internal sealed class BridgeProtocolException : Exception
@@ -394,6 +400,69 @@ internal static class BridgeJson
 		return value;
 	}
 
+	internal static string Serialize(object value)
+	{
+		if (value == null)
+		{
+			return "null";
+		}
+		if (value is string)
+		{
+			return Quote((string)value);
+		}
+		if (value is bool)
+		{
+			return ((bool)value) ? "true" : "false";
+		}
+		if (value is int || value is long || value is uint)
+		{
+			return Convert.ToInt64(value, CultureInfo.InvariantCulture)
+				.ToString(CultureInfo.InvariantCulture);
+		}
+		if (value is double)
+		{
+			double number = (double)value;
+			if (double.IsNaN(number) || double.IsInfinity(number))
+			{
+				return "null";
+			}
+			return number.ToString("R", CultureInfo.InvariantCulture);
+		}
+		var map = value as Dictionary<string, object>;
+		if (map != null)
+		{
+			var builder = new StringBuilder("{");
+			bool first = true;
+			foreach (KeyValuePair<string, object> pair in map)
+			{
+				if (!first)
+				{
+					builder.Append(',');
+				}
+				first = false;
+				builder.Append(Quote(pair.Key)).Append(':').Append(Serialize(pair.Value));
+			}
+			return builder.Append('}').ToString();
+		}
+		var list = value as System.Collections.IEnumerable;
+		if (list != null)
+		{
+			var builder = new StringBuilder("[");
+			bool first = true;
+			foreach (object item in list)
+			{
+				if (!first)
+				{
+					builder.Append(',');
+				}
+				first = false;
+				builder.Append(Serialize(item));
+			}
+			return builder.Append(']').ToString();
+		}
+		return Quote(value.ToString());
+	}
+
 	internal static string Quote(string value)
 	{
 		var builder = new StringBuilder(value.Length + 2);
@@ -598,7 +667,7 @@ internal sealed class BridgeMessage
 		{
 			builder.Append(",\"code\":").Append(BridgeJson.Quote(Code));
 		}
-		builder.Append(",\"payload\":{}}");
+		builder.Append(",\"payload\":").Append(BridgeJson.Serialize(Payload)).Append('}');
 		return Encoding.UTF8.GetBytes(builder.ToString());
 	}
 

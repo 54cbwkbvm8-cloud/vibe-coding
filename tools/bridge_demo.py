@@ -31,8 +31,11 @@ def main() -> int:
     parser.add_argument("--pipe", default=None, help="override pipe name (tests only)")
     parser.add_argument("--loop", action="store_true", help="ping every 5 seconds")
     parser.add_argument("--watch", action="store_true", help="reconnect forever")
+    parser.add_argument("--events", action="store_true", help="subscribe and print events")
     parser.add_argument("--retry-delay", type=float, default=1.0)
     parser.add_argument("--send", default=None, help="send one command after ping")
+    parser.add_argument("--token", default=None, help="one-time bridge token")
+    parser.add_argument("--state", default=None, help="set AI state before listening")
     args = parser.parse_args()
 
     while True:
@@ -60,8 +63,33 @@ def run_session(args: argparse.Namespace) -> int:
 
     print(f"server_pid={client.server_pid}")
     try:
-        ack = client.handshake()
+        ack = client.handshake(token=args.token)
         print(f"hello_ack={ack.get('payload')}")
+        if args.state:
+            print("state", client.call("state.set", {"state": args.state}))
+        if args.events:
+            client.call(
+                "event.subscribe",
+                {
+                    "events": [
+                        "pet.clicked",
+                        "pet.double_clicked",
+                        "pet.drag_started",
+                        "pet.drag_ended",
+                        "pet.visibility",
+                        "pet.fullscreen",
+                        "pet.crowd",
+                        "pet.hunger",
+                        "pet.sleeping",
+                        "pet.menu",
+                    ]
+                },
+            )
+            print("subscribed")
+            while True:
+                message = client.receive(60000)
+                if message.get("kind") == "evt":
+                    print("EVENT", message.get("name"), message.get("payload"))
         while True:
             client.call("ping", {})
             print("pong")

@@ -4,9 +4,18 @@ using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using System.Threading;
 
 namespace NaiwaDesktop;
+
+internal interface IPetHost
+{
+	Dictionary<string, object> QueryPet();
+	Dictionary<string, object> ApplyPetSet(Dictionary<string, object> values);
+	void ReloadSettings();
+	void SetAiState(string state);
+}
 
 internal sealed class BridgeServer : IDisposable
 {
@@ -20,18 +29,43 @@ internal sealed class BridgeServer : IDisposable
 
 	private readonly string pipeName;
 	private readonly int parentPid;
+	private readonly string token;
+	private readonly DateTime tokenCreatedAt;
 	private readonly object sync = new object();
+	private readonly object sendLock = new object();
+	private readonly HashSet<string> subscriptions = new HashSet<string>();
 	private NamedPipeServerStream pipe;
+	private NamedPipeServerStream clientPipe;
 	private Thread thread;
 	private volatile bool stopping;
 	private bool started;
+	private bool tokenUsed;
+	private bool trusted;
+	private uint trustedPid;
+	private IPetHost host;
 
 	internal static bool AnyStarted { get; private set; }
 
+	internal bool HasClient => clientPipe != null;
+
+	internal event Action<bool> ConnectionChanged;
+
 	internal BridgeServer(string pipeName, int parentPid)
+		: this(pipeName, parentPid, null, DateTime.UtcNow)
+	{
+	}
+
+	internal BridgeServer(string pipeName, int parentPid, string token, DateTime tokenCreatedAt)
 	{
 		this.pipeName = pipeName;
 		this.parentPid = parentPid;
+		this.token = token;
+		this.tokenCreatedAt = tokenCreatedAt;
+	}
+
+	internal void AttachHost(IPetHost value)
+	{
+		host = value;
 	}
 
 	internal string PipeName => pipeName;
@@ -156,6 +190,43 @@ internal sealed class BridgeServer : IDisposable
 		}
 		BridgeLog.Event("bridge_client_connected", "");
 
+		clientPipe = stream;
+		trusted = false;
+		subscriptions.Clear();
+		Action<bool> changed = ConnectionChanged;
+		if (changed != null)
+		{
+			try
+			{
+				changed(true);
+			}
+			catch
+			{
+			}
+		}
+		try
+		{
+			ServeLoop(stream, clientPid);
+		}
+		finally
+		{
+			clientPipe = null;
+			subscriptions.Clear();
+			if (changed != null)
+			{
+				try
+				{
+					changed(false);
+				}
+				catch
+				{
+				}
+			}
+		}
+	}
+
+	private void ServeLoop(NamedPipeServerStream stream, uint clientPid)
+	{
 		bool hello = false;
 		var limiter = new RateLimiter(RatePerSecond, RateBurst);
 		var recent = new HashSet<uint>();
@@ -201,18 +272,15 @@ internal sealed class BridgeServer : IDisposable
 				BridgeLog.Event("bridge_rate_limited", "");
 				return;
 			}
-			if (message.Kind != "evt")
+			if (message.Kind != "evt" && !recent.Add(message.Id))
 			{
-				if (!recent.Add(message.Id))
-				{
-					SendError(stream, message.Id, BridgeError.DuplicateId);
-					BridgeLog.Event("bridge_duplicate_id", "");
-					return;
-				}
-				if (recent.Count > RecentIdLimit)
-				{
-					recent.Clear();
-				}
+				SendError(stream, message.Id, BridgeError.DuplicateId);
+				BridgeLog.Event("bridge_duplicate_id", "");
+				return;
+			}
+			if (recent.Count > RecentIdLimit)
+			{
+				recent.Clear();
 			}
 
 			if (!hello)
@@ -236,13 +304,21 @@ internal sealed class BridgeServer : IDisposable
 					BridgeLog.Event("bridge_version_mismatch", "");
 					return;
 				}
+				string tokenError = CheckToken(message, clientPid);
+				if (tokenError != null)
+				{
+					SendError(stream, message.Id, tokenError);
+					BridgeLog.Event("bridge_token_rejected", tokenError);
+					return;
+				}
 				hello = true;
 				BridgeMessage ack = BridgeMessage.Ack(message.Id, "hello");
 				ack.Payload["protocol"] = (long)ProtocolVersion;
 				ack.Payload["pet"] = "naiwa-desktop-pet";
 				ack.Payload["bridge"] = "1";
+				ack.Payload["trusted"] = trusted;
 				Send(stream, ack);
-				BridgeLog.Event("bridge_hello", "");
+				BridgeLog.Event("bridge_hello", trusted ? "trusted" : "reduced");
 				continue;
 			}
 
@@ -264,9 +340,33 @@ internal sealed class BridgeServer : IDisposable
 				SendError(stream, message.Id, BridgeError.AlreadyHello);
 				break;
 			case "quit":
+				if (!trusted)
+				{
+					SendError(stream, message.Id, BridgeError.CommandForbidden);
+					break;
+				}
 				Send(stream, BridgeMessage.Ack(message.Id, "quit"));
 				BridgeLog.Event("bridge_quit_requested", "");
 				return;
+			case "state.set":
+				HandleStateSet(stream, message);
+				break;
+			case "pet.query":
+				HandleQuery(stream, message);
+				break;
+			case "pet.set":
+				HandlePetSet(stream, message);
+				break;
+			case "settings.reload":
+				if (host != null)
+				{
+					host.ReloadSettings();
+				}
+				Send(stream, BridgeMessage.Ack(message.Id, "settings.reload"));
+				break;
+			case "event.subscribe":
+				HandleSubscribe(stream, message);
+				break;
 			default:
 				SendError(stream, message.Id, BridgeError.UnknownCommand);
 				break;
@@ -274,20 +374,188 @@ internal sealed class BridgeServer : IDisposable
 		}
 	}
 
-	private static void Send(NamedPipeServerStream stream, BridgeMessage message)
+	internal string TestToken(string presented, uint clientPid)
+	{
+		var message = new BridgeMessage();
+		if (presented != null)
+		{
+			message.Payload["token"] = presented;
+		}
+		return CheckToken(message, clientPid);
+	}
+
+	private string CheckToken(BridgeMessage message, uint clientPid)
+	{
+		if (token == null)
+		{
+			trusted = false;
+			return null;
+		}
+		if (tokenUsed)
+		{
+			if (clientPid == trustedPid)
+			{
+				trusted = true;
+				return null;
+			}
+			return BridgeError.TokenConsumed;
+		}
+		if ((DateTime.UtcNow - tokenCreatedAt).TotalSeconds > 10.0)
+		{
+			return BridgeError.TokenExpired;
+		}
+		object value;
+		string presented = message.Payload.TryGetValue("token", out value)
+			? value as string
+			: null;
+		if (presented == null)
+		{
+			return BridgeError.TokenRequired;
+		}
+		if (!FixedEquals(presented, token))
+		{
+			return BridgeError.TokenMismatch;
+		}
+		tokenUsed = true;
+		trustedPid = clientPid;
+		trusted = true;
+		return null;
+	}
+
+	private static bool FixedEquals(string left, string right)
+	{
+		byte[] a = Encoding.UTF8.GetBytes(left ?? "");
+		byte[] b = Encoding.UTF8.GetBytes(right ?? "");
+		int diff = a.Length ^ b.Length;
+		int count = Math.Max(a.Length, b.Length);
+		for (int i = 0; i < count; i++)
+		{
+			byte x = i < a.Length ? a[i] : (byte)0;
+			byte y = i < b.Length ? b[i] : (byte)0;
+			diff |= x ^ y;
+		}
+		return diff == 0;
+	}
+
+	private void HandleStateSet(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		string state = message.Payload.TryGetValue("state", out value)
+			? value as string
+			: null;
+		if (state != "idle" && state != "thinking" && state != "listening" &&
+			state != "responding" && state != "error")
+		{
+			SendError(stream, message.Id, BridgeError.BadState);
+			return;
+		}
+		if (host != null)
+		{
+			host.SetAiState(state);
+		}
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "state.set");
+		ack.Payload["state"] = state;
+		Send(stream, ack);
+	}
+
+	private void HandleQuery(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "pet.query");
+		if (host != null)
+		{
+			ack.Payload = host.QueryPet();
+		}
+		Send(stream, ack);
+	}
+
+	private void HandlePetSet(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		var values = message.Payload.TryGetValue("values", out value)
+			? value as Dictionary<string, object>
+			: null;
+		if (values == null)
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		if (!trusted && values.ContainsKey("autorun"))
+		{
+			SendError(stream, message.Id, BridgeError.CommandForbidden);
+			return;
+		}
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "pet.set");
+		if (host != null)
+		{
+			ack.Payload = host.ApplyPetSet(values);
+		}
+		Send(stream, ack);
+	}
+
+	private void HandleSubscribe(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		var items = message.Payload.TryGetValue("events", out value)
+			? value as List<object>
+			: null;
+		var next = new HashSet<string>();
+		if (items != null)
+		{
+			foreach (object item in items)
+			{
+				string name = item as string;
+				if (!string.IsNullOrEmpty(name) && name.Length <= 64)
+				{
+					next.Add(name);
+				}
+			}
+		}
+		subscriptions.Clear();
+		foreach (string name in next)
+		{
+			subscriptions.Add(name);
+		}
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "event.subscribe");
+		ack.Payload["count"] = (long)subscriptions.Count;
+		Send(stream, ack);
+	}
+
+	internal void EmitEvent(string name, Dictionary<string, object> payload)
+	{
+		NamedPipeServerStream stream = clientPipe;
+		if (stream == null)
+		{
+			return;
+		}
+		if (name != "pet.error" && !subscriptions.Contains(name))
+		{
+			return;
+		}
+		BridgeMessage message = BridgeMessage.Event(name);
+		if (payload != null)
+		{
+			message.Payload = payload;
+		}
+		Send(stream, message);
+	}
+
+	private void Send(NamedPipeServerStream stream, BridgeMessage message)
 	{
 		try
 		{
 			byte[] frame = BridgeFrame.Encode(message.ToBytes());
-			stream.Write(frame, 0, frame.Length);
-			stream.Flush();
+			lock (sendLock)
+			{
+				stream.Write(frame, 0, frame.Length);
+				stream.Flush();
+			}
 		}
 		catch (IOException)
 		{
 		}
 	}
 
-	private static void SendError(NamedPipeServerStream stream, uint id, string code)
+	private void SendError(NamedPipeServerStream stream, uint id, string code)
 	{
 		Send(stream, BridgeMessage.Error(id, code));
 	}

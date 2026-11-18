@@ -146,6 +146,25 @@ internal static class Tests
 				Check(!gesture.Up(p, 2.1), "drag resets double-click sequence", list);
 				gesture.Cancel();
 				Check(!gesture.Pressed, "cancelled pointer capture releases drag", list);
+				foreach (int interval in new int[] { 120, 200, 300, 349 })
+				{
+					Gesture timing = new Gesture();
+					Point clickPoint = new Point(10, 10);
+					timing.Down(clickPoint);
+					timing.Up(clickPoint, 1.0, 0.35, new Size(4, 4));
+					timing.Down(clickPoint);
+					Check(timing.Up(clickPoint, 1.0 + interval / 1000.0, 0.35, new Size(4, 4)),
+						"double click within " + interval + " ms", list);
+				}
+				{
+					Gesture timing = new Gesture();
+					Point clickPoint = new Point(10, 10);
+					timing.Down(clickPoint);
+					timing.Up(clickPoint, 1.0, 0.35, new Size(4, 4));
+					timing.Down(clickPoint);
+					Check(!timing.Up(clickPoint, 1.351, 0.35, new Size(4, 4)),
+						"double click outside 350 ms rejected", list);
+				}
 				Point point = PetWindow.Clamp(new Point(-3000, -50), new Size(245, 312), new Rectangle(-1920, 0, 1920, 1040), 10);
 				Check(point.X == -1920 && point.Y == 0, "negative-coordinate monitor bounds", list);
 				Rectangle rectangle = new Rectangle(0, 0, 1920, 1080);
