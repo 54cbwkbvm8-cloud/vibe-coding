@@ -288,14 +288,6 @@ class AssistantBall(QWidget):
             if not self.isVisible():
                 self.stop_animation()
                 return
-            if self.windowOpacity() <= 0.01:
-                # Already fully transparent (e.g. the fade-in never ran).
-                # Animating 0 -> 0 can leave the window visible if the
-                # animation never finishes; hide immediately instead.
-                self._hide_after_fade = False
-                self.stop_animation()
-                self.hide()
-                return
             start_opacity = self.windowOpacity()
             end_opacity = 0.0
             self._hide_after_fade = True
