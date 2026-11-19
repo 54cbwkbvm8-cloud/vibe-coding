@@ -27,8 +27,8 @@
 | 4 | 桥接待机性能 | 已完成 | 无客户端 7–9%、有客户端 5.6%、240s 长测 4.6%、无响应 0；与原版/P2a 同量级。见 `docs/baseline/p2b/perf/README.md` |
 | 5 | 气泡字体缓存与 GDI 压力 | 已完成 | 修复桥接线程直接操作 WinForms（stream 断管根因）；缓存 5 个 Font 并释放；15 分钟压力 GDI 46、句柄稳定。见 `docs/baseline/p2b/gdi/README.md` |
 | 6 | capture 看门狗自动化测试 | 已完成 | `--capture-watchdog-ms` 测试钩子；300 ms 超时 359 ms 触发、断线恢复、默认 10 秒均通过。见 `docs/baseline/p2b/watchdog3/README.md` |
-| 7 | 气泡场景截图 | **未验证（环境阻塞）** | 工具已就绪；桌宠/气泡窗口可见但所有截图方式都拍不到分层窗口（P2a 旧版同样）。见 `docs/baseline/p2b/SHOTS-BLOCKED.md` |
-| 8 | capture.hide 对比图 | **未验证（同一环境阻塞）** | `tools/vm/hide_compare.py` 已就绪，待显示恢复后运行 |
+| 7 | 气泡场景截图 | **部分完成**：离线渲染 5 张已看并修复 4 个排版问题；屏幕像素未验证 | `docs/baseline/p2b/bubbles/README.md`；屏幕抓取问题见 `SHOTS-BLOCKED.md` |
+| 8 | capture.hide 对比图 | **未验证（屏幕抓取阻塞）** | `tools/vm/hide_compare.py` 已就绪，待显示恢复后运行 |
 | 9 | 气泡 CPU 数据 | 已完成 | 气泡静止 9.58%、流式 18.71%（60 秒各一组）。见 `docs/baseline/p2b/cpu/README.md` |
 
 ## 防回归保护（第 5 项）

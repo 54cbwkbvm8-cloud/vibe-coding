@@ -137,9 +137,16 @@
    禁止用“等够一段时间”再断言。动画时长本身可以用常量断言（例如
    `DEFAULT_FADE_MS <= 200`），但不作为等待手段。
 66. `--test-hooks` 是仅用于自动化测试的启动参数，启用后桥接允许 `bubble.query`
-   （返回气泡纯文本，用于流式回归测试）。未启用时该命令回 `unknown_command`，
-   不写入共享协议样例；`test_bridge_streaming.py` 与 `test_bridge_ui_threading.py`
-   覆盖高频 show/append/hide 与“桥接只能经 Ui* 调度访问控件”的静态检查。
+   （返回气泡纯文本）、`bubble.export`（把气泡渲染结果存 PNG，可选 `dim` 应用
+   睡眠透明度）、`bubble.dim`（切换睡眠透明状态）。未启用时这些命令回
+   `unknown_command`，不写入共享协议样例；`test_bridge_streaming.py` 与
+   `test_bridge_ui_threading.py` 覆盖高频 show/append/hide 与“桥接只能经 Ui*
+   调度访问控件”的静态检查。
+67. 气泡排版修正（P2b 收尾）：内容首行从 `Pad + 24` 开始，避免被复制/关闭按钮的
+   裁剪区切掉；文字按“连续同字体片段”整体绘制，测量与绘制统一使用
+   `StringFormat.GenericTypographic`；换行判断留 16px 右侧余量，代码字号 9pt。
+   离线导出（`bubble.export`）使用与屏幕相同的 `RenderBubble` 位图，睡眠透明
+   应用同一 `178/255`（70%）系数。
 
 ## 验收状态（2026-11-19）
 

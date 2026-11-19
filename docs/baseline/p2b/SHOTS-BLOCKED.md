@@ -19,7 +19,8 @@
 | --- | --- |
 | `prlctl capture`（Mac 侧，DWM 输出） | 有桌面、无桌宠/气泡；偶尔全黑（VM 显示 IO 停止，重开 Parallels 后恢复） |
 | GDI `BitBlt` 屏幕截图，含 `CAPTUREBLT` | 有桌面，无分层窗口内容 |
-| `PrintWindow` 对桌宠窗口 | 返回 85×153 的纯灰位图，抓不到 `UpdateLayeredWindow` 内容 |
+| `PrintWindow` 对桌宠窗口（flag 0 / `PW_RENDERFULLCONTENT`=2） | 都返回 85×153 的纯灰位图，抓不到 `UpdateLayeredWindow` 内容 |
+| `DwmRegisterThumbnail` + 宿主窗口 | 注册与更新均返回 `hr=0`，但宿主窗口用 `CopyFromScreen` 截图仍是全黑（GDI 拿不到 DWM 合成结果） |
 | 计划任务 `/IT` 在交互桌面启动 | 同样不可见 |
 | 窗口站检查 | `WinSta0\Default`，Session 1，与 explorer 相同 |
 | 屏幕分辨率 / DWM | `DISPLAY1 1800×1130`，dwm 与 explorer 均在 Session 1 |
