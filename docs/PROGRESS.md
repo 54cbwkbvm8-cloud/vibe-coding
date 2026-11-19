@@ -58,6 +58,27 @@
 | 透明度规则与可访问性测试 | 已完成 | `transparency/*.png`、`test_design_accessibility.py`（4 项） |
 | 全套测试 | 318 项 0 失败 0 跳过 | `docs/baseline/p3/suite/suite-01.txt` |
 
+## P3 收尾：圆角统一
+
+- 参考图实测：窗口圆角 54 px（2x）= 27 pt；工具栏按钮为胶囊/圆形，半径 = 高度一半。
+- 令牌：`window 27 / container 14 / control 16 / bubble 14 / checkbox 4 / scrollbar 4`。
+- 证据：`docs/baseline/p3/previews/radius-before-after-{light,dark}.png`；
+  测试 `test_radius_tokens.py`（5 项）、`test_corner_radius.py`（2 项，1x/2x）。
+- 全套：**325 项 0 失败 0 跳过**（`docs/baseline/p3/suite-radius/suite-01.txt`）。
+- 已知局限：圆角测量受抗锯齿影响，1x/2x 误差 2–3.5 px（方法误差，非形状不一致）。
+
+## P4 计划（下一会话从这里继续）
+
+1. **按界面的迁移顺序**（每迁移一个界面：提交代码 → 更新本文件 → 出浅/深 × 100/200 图并审阅）：
+   搜题主窗口（会话列表 + 输入区）→ 设置 7 页 → 屏幕识别预览 → 区域截图遮罩 →
+   同意弹窗 ×2 → 语音模型下载 → 个性化裁剪 → 官网浏览器壳 → 紧凑模式 → 托盘菜单。
+2. 每个界面用 `ui/design/components.py` 与 `ThemeManager` 重做，保留原有信号/槽与
+   业务逻辑；旧界面绑定的测试改写，功能覆盖不下降；窗口圆角用 `radius.window` 的
+   路径裁剪 + 区域/命中测试，复测四边缩放。
+3. P2 遗留（P4 结束前补齐，不依赖屏幕）：右键菜单置灰/可用的自动验证、拖文件喂食
+   （一次性测试文件 → 回收站 + 饥饿值变化）。屏幕像素验收待虚拟机显示恢复或真机。
+4. 每完成一个界面运行 `tools/vm/run_suite_n.ps1`，全绿才提交；长日志写文件。
+
 ## 最新全量结果
 
 `docs/baseline/p3/suite/suite-01.txt`：**318 项 0 失败 0 跳过**（P2b 的 305 项 +
