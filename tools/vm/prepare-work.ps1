@@ -15,6 +15,8 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 robocopy (Join-Path $Src 'app') (Join-Path $Work 'app') /MIR /XD .venv __pycache__ .git /NFL /NDL /NJH /NJS /NP | Out-Null
 robocopy (Join-Path $Src 'pet-src') (Join-Path $Work 'pet-src') /MIR /XD .git __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
 robocopy (Join-Path $Src 'protocol') (Join-Path $Work 'protocol') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $Work 'tools') | Out-Null
+Copy-Item (Join-Path $Src 'tools\bridge_demo.py') (Join-Path $Work 'tools\bridge_demo.py') -Force
 Copy-Item (Join-Path $Src 'requirements-hashes.txt') (Join-Path $Work 'requirements-hashes.txt') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $Work 'docs\baseline') | Out-Null
 
