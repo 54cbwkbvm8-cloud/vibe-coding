@@ -118,6 +118,10 @@
    涉及淡出、淡入、输入条宽度动画的断言统一改为条件轮询 `AssistantUITests.wait_until`
    （20 ms 步进、2 秒上限），超时仍然失败，不放宽断言。根因与证据见
    `docs/baseline/p2b/race/README.md`。生产代码不需要改：真实运行中事件循环持续运转。
+61. 桥接自检基线：P2a（`0259137`）**79** 条，P2b **81** 条；差异只有 P2b 新增的
+   2 条气泡清洗断言，没有断言消失。历史 72 条输出是 P2b 代码在
+   `empty frame gets error code` 处异常中止的部分结果，不是删除；两侧各连跑 10 次均全过。
+   详见 `docs/baseline/p2b/bridge-diff.md`。
 
 ## 验收状态（2026-11-19）
 
