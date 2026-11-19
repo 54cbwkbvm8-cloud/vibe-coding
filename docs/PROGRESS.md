@@ -1,0 +1,56 @@
+# 融合项目进度
+
+更新：2026-11-19。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
+
+## 真实基线（2026-11-19 13:20，虚拟机实测）
+
+| 套件 | 命令 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| Python 全套 | `.venv\Scripts\python.exe -m unittest discover -s tests -v` | **300 tests，0 失败 0 跳过** | `docs/baseline/p2b/baseline/python-tests.log` |
+| 桌宠自检 | `奶蛙桌宠.exe --self-test` | **98 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p2b/baseline/pet-self-test/self-test.txt` |
+| 桥接自检 | `奶蛙桌宠.exe --bridge-self-test` | **81 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p2b/baseline/bridge-self-test/bridge-self-test.txt` |
+| C# 构建 | `dotnet build -c Release -t:Rebuild` | 0 退出码 | `docs/baseline/p2b/baseline/dotnet-build.log` |
+
+运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
+同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `C:\Users\LOCAL_USER\work\merged`）。
+
+说明：本次 Python 套件中两个 `test_pet_token_stdin` 用例**实际运行**（exe 在测试前已复制到
+`pet-src\奶蛙桌宠.exe`），不再跳过。此前 P2a 日志的 2 个 skip 是“先跑测试后构建”的顺序造成的。
+
+## P2b 阻塞项
+
+| # | 任务 | 状态 | 证据 / 下一步 |
+| --- | --- | --- | --- |
+| 1 | 悬浮球用例竞态 | 进行中 | 基线一次运行全绿；需在 0259137 / c8de41b / fecd083 各连续跑 10 次定位 |
+| 2 | `tools/run_all_tests.ps1` | 已完成（基线已用它跑通） | `tools/vm/run_all_tests.ps1`；0 失败 0 跳过时退出码 0 |
+| 3 | 桥接自检 76→72 差异 | 待办 | P2a 旧输出在 `empty frame gets error code` 处抛异常，仅 72 条；需从 0259137 重新构建运行得到完整清单再比对 |
+| 4 | 桥接待机性能 | 待办 | 分段测：无客户端 60s / 有客户端空闲 60s / 与原版和 P2a 对比 |
+| 5 | 气泡字体缓存与 GDI 压力 | 待办 | 缓存 Font 并释放；GetGuiResources 前后对比；10 分钟流式追加 |
+| 6 | capture 看门狗自动化测试 | 待办 | 可配置 300ms 超时的测试钩子；断线恢复 / 超时恢复两条路径 |
+| 7 | 气泡场景截图 | 待办 | 上方/下方/贴边翻转/睡觉/缩放/超长/流式，纯色背景，逐张描述 |
+| 8 | capture.hide 对比图 | 待办 | ack 后立即截图，像素级确认桌宠、气泡、6 只小奶蛙均不在图内 |
+| 9 | 气泡 CPU 数据 | 待办 | 显示时 / 流式输出时，虚拟机数据 |
+
+## 自动验收工具（第三步）
+
+| 任务 | 状态 |
+| --- | --- |
+| `tools/vm/acceptance/` 一条命令复跑 | 待办 |
+
+## P3 设计规范与主题（第四步）
+
+| 任务 | 状态 |
+| --- | --- |
+| DESIGN_SYSTEM.md + 令牌唯一源 + 对比度测试 | 待办 |
+| 主题切换（浅/深/跟随系统 + bubble.theme 同步） | 待办 |
+| 窗口控制改为黑白单色 | 待办 |
+| 图标与组件库 + 组件画廊 | 待办 |
+| 关键界面静态预览（浅深 × 100%/200%） | 待办 |
+| 透明度规则与可访问性测试 | 待办 |
+
+## 下一步（按顺序）
+
+1. 悬浮球用例：加临时诊断，在 0259137 / c8de41b / fecd083 各连续跑 10 次，定位变红改动；
+   修竞态后连续 30 次全过，删除诊断。
+2. 桥接自检差异：构建 0259137 得到完整输出，与当前 81 条逐条比对。
+3. 其余 P2b 项按上表顺序完成，每项单独提交。
