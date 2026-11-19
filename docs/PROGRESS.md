@@ -48,14 +48,15 @@
 
 ## P3 设计规范与主题（第四步）
 
-| 任务 | 状态 |
-| --- | --- |
-| DESIGN_SYSTEM.md + 令牌唯一源 + 对比度测试 | 待办 |
-| 主题切换（浅/深/跟随系统 + bubble.theme 同步） | 待办 |
-| 窗口控制改为黑白单色 | 待办 |
-| 图标与组件库 + 组件画廊 | 待办 |
-| 关键界面静态预览（浅深 × 100%/200%） | 待办 |
-| 透明度规则与可访问性测试 | 待办 |
+| 任务 | 状态 | 证据 |
+| --- | --- | --- |
+| DESIGN_SYSTEM.md + 令牌唯一源 + 对比度测试 | 已完成 | `docs/DESIGN_SYSTEM.md`、`ui/design/tokens.json`、`tools/gen_tokens.py`、`app/tests/test_design_tokens.py`（5 项） |
+| 主题切换（浅/深/跟随系统） | 已完成（模块 + 测试；主窗口接入在 P4） | `ui/design/theme_manager.py`、`test_theme_manager.py`（4 项） |
+| 窗口控制黑白单色 | 已完成（组件 + 预览） | `LineIconButton`、预览标题栏 |
+| 图标与组件库 + 画廊 | 已完成 | `ui/design/components.py`、`gallery.py`、`previews/gallery-*.png` |
+| 关键界面静态预览（18 界面 × 浅深 × 100/200%） | 已完成 | `docs/baseline/p3/previews/1x|2x`、4 张总览 |
+| 透明度规则与可访问性测试 | 已完成 | `transparency/*.png`、`test_design_accessibility.py`（4 项） |
+| 全套测试 | 318 项 0 失败 0 跳过 | `docs/baseline/p3/suite/suite-01.txt` |
 
 ## 最新全量结果
 

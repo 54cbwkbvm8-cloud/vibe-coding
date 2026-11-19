@@ -169,3 +169,20 @@
 - 该守卫（透明状态直接 hide）经实测**没有**修复 `test_returning_to_assistant_mode_resets_manual_visibility`，
   已回退，不在代码中保留无证据的改动。
 - 自本条起：套件未全绿时，提交到 `feat/naiwa-fusion` 必须以 `WIP:` 开头；代码改动与文档记录分开提交。
+
+## P3 设计系统
+
+68. **令牌唯一源**：`app/src/ai_quiz_overlay/ui/design/tokens.json` 是唯一数据源；
+   `tools/gen_tokens.py` 生成 Python `theme.py` 与桌宠 `BubbleColors.generated.cs`；
+   `test_design_tokens.py` 强制生成文件与源一致，并校验所有正文配对 ≥4.5:1、
+   焦点环 ≥3:1、点击目标 ≥32。
+69. 主题三档（浅/深/跟随系统），监听 `QStyleHints.colorSchemeChanged` 即时生效；
+   气泡颜色由生成的常量控制，`bubble.show` 的 `theme` 字段同步（主窗口接入在 P4）。
+70. 窗口外框改为黑白单色四控制（紧凑/展开、最小化、隐藏到托盘、置顶），保留四边
+   四角缩放与圆形 logo；理由是彩色交通灯是 macOS 语义，四个动作都是本项目真实
+   需要的。桌面宠右键菜单保持原样（GDI 绘制），不纳入设计系统。
+71. 窗口背景层透明度 20%–100% 只作用于背景；文字/图标/按钮始终不透明；低于 60%
+   加可读性衬底。示意见 `docs/baseline/p3/previews/transparency/`。
+72. P3 的静态预览与气泡验证使用 **Qt 离屏渲染**（`widget.grab()`、`QT_SCALE_FACTOR=2`），
+   不依赖虚拟机屏幕抓取；它与屏幕实际布局可能有 1–2px 差异，作为设计预览证据，
+   不能替代 `capture.hide` 的屏幕像素验证。
