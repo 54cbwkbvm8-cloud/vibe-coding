@@ -122,6 +122,16 @@
    2 条气泡清洗断言，没有断言消失。历史 72 条输出是 P2b 代码在
    `empty frame gets error code` 处异常中止的部分结果，不是删除；两侧各连跑 10 次均全过。
    详见 `docs/baseline/p2b/bridge-diff.md`。
+62. 桥接的管道线程**不得**直接操作 WinForms。`IPetHost` 的实现统一经
+   `UiPost`（BeginInvoke）/ `UiRun`（同步 Invoke）/ `UiCall` 调度到 UI 线程；
+   `capture.hide/restore` 必须同步完成后再 ack；启动桥接线程前强制创建窗口句柄。
+   这是「stream 追加时管道断开」的根因，证据见 `docs/baseline/p2b/gdi/README.md`。
+63. 气泡字体按类型缓存（正文、正文粗体、代码、代码粗体、标题），并在
+   `Dispose(bool)` / `CloseAndDispose` 中释放；位图缓存、`LayeredSurface`、
+   右键菜单一并释放，重复调用安全。不得依赖 GC finalizer 回收 GDI 句柄。
+64. `--capture-watchdog-ms` 是仅用于自动化测试的启动参数（默认 10000，最小 100），
+   生产运行不传入该参数。看门狗的三条路径（超时、断线、默认 10 秒）由
+   `tools/vm/run_watchdog.ps1` 覆盖，见 `docs/baseline/p2b/watchdog3/README.md`。
 
 ## 验收状态（2026-11-19）
 

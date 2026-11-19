@@ -25,8 +25,8 @@
 | 2 | `tools/run_all_tests.ps1` | 已完成（基线已用它跑通） | `tools/vm/run_all_tests.ps1`；0 失败 0 跳过时退出码 0 |
 | 3 | 桥接自检 76→72 差异 | 已完成 | 实测 P2a 79、P2b 81，无断言消失，仅新增 2 条气泡断言；72 条旧日志是异常中止。见 `docs/baseline/p2b/bridge-diff.md` |
 | 4 | 桥接待机性能 | 已完成 | 无客户端 7–9%、有客户端 5.6%、240s 长测 4.6%、无响应 0；与原版/P2a 同量级。见 `docs/baseline/p2b/perf/README.md` |
-| 5 | 气泡字体缓存与 GDI 压力 | 待办 | 缓存 Font 并释放；GetGuiResources 前后对比；10 分钟流式追加 |
-| 6 | capture 看门狗自动化测试 | 待办 | 可配置 300ms 超时的测试钩子；断线恢复 / 超时恢复两条路径 |
+| 5 | 气泡字体缓存与 GDI 压力 | 已完成 | 修复桥接线程直接操作 WinForms（stream 断管根因）；缓存 5 个 Font 并释放；15 分钟压力 GDI 46、句柄稳定。见 `docs/baseline/p2b/gdi/README.md` |
+| 6 | capture 看门狗自动化测试 | 已完成 | `--capture-watchdog-ms` 测试钩子；300 ms 超时 359 ms 触发、断线恢复、默认 10 秒均通过。见 `docs/baseline/p2b/watchdog3/README.md` |
 | 7 | 气泡场景截图 | 待办 | 上方/下方/贴边翻转/睡觉/缩放/超长/流式，纯色背景，逐张描述 |
 | 8 | capture.hide 对比图 | 待办 | ack 后立即截图，像素级确认桌宠、气泡、6 只小奶蛙均不在图内 |
 | 9 | 气泡 CPU 数据 | 待办 | 显示时 / 流式输出时，虚拟机数据 |
