@@ -21,6 +21,8 @@ internal interface IPetHost
 	void HideForCapture();
 	void RestoreAfterCapture();
 	string BubbleText();
+	bool BubbleExport(string path, bool dim);
+	void SetBubbleDimmed(bool value);
 }
 
 internal sealed class BridgeServer : IDisposable
@@ -410,6 +412,12 @@ internal sealed class BridgeServer : IDisposable
 			case "bubble.query":
 				HandleBubbleQuery(stream, message);
 				break;
+			case "bubble.export":
+				HandleBubbleExport(stream, message);
+				break;
+			case "bubble.dim":
+				HandleBubbleDim(stream, message);
+				break;
 			case "capture.hide":
 				HandleCaptureHide(stream, message);
 				break;
@@ -623,6 +631,44 @@ internal sealed class BridgeServer : IDisposable
 		BridgeMessage ack = BridgeMessage.Ack(message.Id, "bubble.query");
 		ack.Payload["text"] = host != null ? host.BubbleText() : "";
 		Send(stream, ack);
+	}
+
+	private void HandleBubbleExport(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		if (!testHooks)
+		{
+			SendError(stream, message.Id, BridgeError.UnknownCommand);
+			return;
+		}
+		object value;
+		string path = message.Payload.TryGetValue("path", out value) ? value as string : null;
+		if (string.IsNullOrEmpty(path) || path.Length > 512 || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		object dimValue;
+		bool dim = message.Payload.TryGetValue("dim", out dimValue) && dimValue is bool && (bool)dimValue;
+		bool ok = host != null && host.BubbleExport(path, dim);
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "bubble.export");
+		ack.Payload["ok"] = ok;
+		Send(stream, ack);
+	}
+
+	private void HandleBubbleDim(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		if (!testHooks)
+		{
+			SendError(stream, message.Id, BridgeError.UnknownCommand);
+			return;
+		}
+		object value;
+		bool dim = message.Payload.TryGetValue("value", out value) && value is bool && (bool)value;
+		if (host != null)
+		{
+			host.SetBubbleDimmed(dim);
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "bubble.dim"));
 	}
 
 	private void HandleCaptureHide(NamedPipeServerStream stream, BridgeMessage message)

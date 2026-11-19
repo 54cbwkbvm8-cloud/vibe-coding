@@ -381,7 +381,7 @@ internal sealed class BubbleWindow : Form
 		{
 			graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 			float x = Pad;
-			float y = Pad;
+			float y = Pad + 24;
 			float maxWidth = width - Pad * 2;
 			foreach (BubbleBlock block in blocks)
 			{
@@ -401,7 +401,7 @@ internal sealed class BubbleWindow : Form
 					continue;
 				}
 				Font font = FontFor(block);
-				float lineHeight = font.GetHeight(graphics) + 2;
+				float lineHeight = font.GetHeight(graphics) + 6;
 				float startX = (block.Type == "list") ? Pad + 12 : Pad;
 				if (block.Type == "quote")
 				{
@@ -412,11 +412,21 @@ internal sealed class BubbleWindow : Form
 				foreach (BubbleRun run in block.Runs)
 				{
 					Font runFont = run.Code ? CodeFont(run.Bold) : font;
+					float runWidth;
+					using (StringFormat typographic = StringFormat.GenericTypographic)
+					{
+						runWidth = graphics.MeasureString(run.Text, runFont, PointF.Empty, typographic).Width;
+					}
+					bool wholeRun = !run.Code && runWidth <= width - Pad - currentX - 12;
 					foreach (char c in run.Text)
 					{
 						string piece = c.ToString();
-						float w = graphics.MeasureString(piece, runFont).Width;
-						if (currentX + w > width - Pad && currentX > startX)
+						float w;
+						using (StringFormat typographic = StringFormat.GenericTypographic)
+						{
+							w = graphics.MeasureString(piece, runFont, PointF.Empty, typographic).Width;
+						}
+						if (!wholeRun && currentX + w > width - Pad - 16 && currentX > startX)
 						{
 							lines.Add(line);
 							y += line.Height;
@@ -481,13 +491,13 @@ internal sealed class BubbleWindow : Form
 		{
 			if (codeBoldFont == null)
 			{
-				codeBoldFont = new Font("Consolas", 9.5f, FontStyle.Bold);
+				codeBoldFont = new Font("Consolas", 9f, FontStyle.Bold);
 			}
 			return codeBoldFont;
 		}
 		if (codeFont == null)
 		{
-			codeFont = new Font("Consolas", 9.5f, FontStyle.Regular);
+			codeFont = new Font("Consolas", 9f, FontStyle.Regular);
 		}
 		return codeFont;
 	}
@@ -554,19 +564,40 @@ internal sealed class BubbleWindow : Form
 						graphics.FillRectangle(brush, Pad - 4, y, width - Pad * 2 + 8, line.Height);
 					}
 				}
-				foreach (BubblePiece piece in line.Pieces)
+				int pieceIndex = 0;
+				while (pieceIndex < line.Pieces.Count)
 				{
+					BubblePiece piece = line.Pieces[pieceIndex];
 					if (piece.Text == "")
 					{
 						using (var pen = new Pen(LineColor(), 1f))
 						{
 							graphics.DrawLine(pen, Pad, y + 4, width - Pad, y + 4);
 						}
+						pieceIndex++;
 						continue;
 					}
-					using (var brush = new SolidBrush(piece.Color))
+					var run = new StringBuilder();
+					float startX = piece.X;
+					float expectedX = piece.X;
+					Font runFont = piece.Font;
+					Color runColor = piece.Color;
+					while (pieceIndex < line.Pieces.Count)
 					{
-						graphics.DrawString(piece.Text, piece.Font, brush, piece.X, y);
+						BubblePiece current = line.Pieces[pieceIndex];
+						if (current.Text == "" || !ReferenceEquals(current.Font, runFont) ||
+							current.Color != runColor || Math.Abs(current.X - expectedX) > 0.6f)
+						{
+							break;
+						}
+						run.Append(current.Text);
+						expectedX = current.X + current.Width;
+						pieceIndex++;
+					}
+					using (var brush = new SolidBrush(runColor))
+					using (StringFormat typographic = StringFormat.GenericTypographic)
+					{
+						graphics.DrawString(run.ToString(), runFont, brush, startX, y, typographic);
 					}
 				}
 			}
@@ -755,6 +786,49 @@ internal sealed class BubbleWindow : Form
 			ShowBubbleWindow();
 		}
 		CaptureHidden = false;
+	}
+
+	internal bool ExportPng(string path, bool forceDim)
+	{
+		try
+		{
+			if (cache == null || dirty)
+			{
+				RenderBubble();
+			}
+			if (cache == null)
+			{
+				return false;
+			}
+			int dim = (dimmed || forceDim) ? 178 : 255;
+			using (var copy = new Bitmap(cache.Width, cache.Height, PixelFormat.Format32bppArgb))
+			{
+				using (Graphics graphics = Graphics.FromImage(copy))
+				{
+					graphics.DrawImageUnscaled(cache, 0, 0);
+				}
+				if (dim != 255)
+				{
+					for (int y = 0; y < copy.Height; y++)
+					{
+						for (int x = 0; x < copy.Width; x++)
+						{
+							Color pixel = copy.GetPixel(x, y);
+							if (pixel.A > 0)
+							{
+								copy.SetPixel(x, y, Color.FromArgb(pixel.A * dim / 255, pixel.R, pixel.G, pixel.B));
+							}
+						}
+					}
+				}
+				copy.Save(path, ImageFormat.Png);
+			}
+			return true;
+		}
+		catch (Exception)
+		{
+			return false;
+		}
 	}
 
 	internal void CloseAndDispose()

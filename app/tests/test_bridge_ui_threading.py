@@ -23,6 +23,8 @@ IPET_HOST_METHODS = {
     "HideForCapture",
     "RestoreAfterCapture",
     "BubbleText",
+    "BubbleExport",
+    "SetBubbleDimmed",
 }
 
 
