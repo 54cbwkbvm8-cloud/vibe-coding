@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+import time
 import unittest
 from unittest.mock import PropertyMock, patch
 
@@ -46,6 +47,21 @@ class AssistantUITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
+
+    def wait_until(self, predicate, timeout_ms: int = 2000) -> bool:
+        """Poll a condition while pumping Qt events.
+
+        Wall-clock sleeps are unreliable here: on the ARM64 Windows VM the
+        animation clock can lag real time by 3x, so a fixed
+        ``DEFAULT_FADE_MS + 80`` wait sometimes returns while the fade is
+        still running.  Wait for the actual state, with a hard cap.
+        """
+        deadline = time.monotonic() + timeout_ms / 1000.0
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            QTest.qWait(20)
+        return predicate()
 
     def test_ball_states_animation_and_transparent_corners(self) -> None:
         ball = AssistantBall()
@@ -124,11 +140,16 @@ class AssistantUITests(unittest.TestCase):
         ball.show_without_activation()
         self.app.processEvents()
         ball.set_visible_animated(False, DEFAULT_FADE_MS)
-        QTest.qWait(DEFAULT_FADE_MS + 80)
-        self.assertFalse(ball.isVisible())
+        self.assertTrue(
+            self.wait_until(lambda: not ball.isVisible()),
+            "ball still visible after fade-out",
+        )
         self.assertFalse(ball._timer.isActive())
         ball.set_visible_animated(True, DEFAULT_FADE_MS)
-        QTest.qWait(DEFAULT_FADE_MS + 80)
+        self.assertTrue(
+            self.wait_until(lambda: ball.windowOpacity() >= 0.999),
+            "ball opacity did not reach 1.0 after fade-in",
+        )
         self.assertTrue(ball.isVisible())
         self.assertAlmostEqual(ball.windowOpacity(), 1.0, places=2)
         ball.hide()
@@ -308,7 +329,10 @@ class AssistantUITests(unittest.TestCase):
         )
         controller.activate()
         controller.set_ball_visible(False)
-        QTest.qWait(DEFAULT_FADE_MS + 80)
+        self.assertTrue(
+            self.wait_until(lambda: not controller.ball.isVisible()),
+            "ball still visible after fade-out",
+        )
         self.assertFalse(controller.ball.isVisible())
         controller.show_input()
         self.app.processEvents()
@@ -340,7 +364,10 @@ class AssistantUITests(unittest.TestCase):
         coordinator = ModeCoordinator(assistant_mode)
         coordinator.activate()
         assistant.set_ball_visible(False)
-        QTest.qWait(DEFAULT_FADE_MS + 80)
+        self.assertTrue(
+            self.wait_until(lambda: not assistant.ball.isVisible()),
+            "ball still visible after fade-out",
+        )
         self.assertFalse(assistant.ball.isVisible())
 
         coordinator.transition_to(quiz_mode, cancel_request=False)
@@ -376,7 +403,10 @@ class AssistantUITests(unittest.TestCase):
 
         bar = AssistantInputBar()
         bar.show_focused(anchor)
-        QTest.qWait(220)
+        self.assertTrue(
+            self.wait_until(lambda: bar.width() == 600),
+            "input bar width animation did not reach 600",
+        )
         self.assertEqual(bar.width(), 600)
         self.assertTrue(screen.contains(bar.geometry()))
 
@@ -428,7 +458,10 @@ class AssistantUITests(unittest.TestCase):
         )
         controller.activate()
         controller.set_ball_visible(False)
-        QTest.qWait(DEFAULT_FADE_MS + 80)
+        self.assertTrue(
+            self.wait_until(lambda: not controller.ball.isVisible()),
+            "ball still visible after fade-out",
+        )
         snapshot = controller.capture_visibility_snapshot()
         self.assertFalse(snapshot.ball_visible)
         self.assertFalse(snapshot.ball_should_show)
