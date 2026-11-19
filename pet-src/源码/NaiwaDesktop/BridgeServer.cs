@@ -20,6 +20,7 @@ internal interface IPetHost
 	void HideBubble();
 	void HideForCapture();
 	void RestoreAfterCapture();
+	string BubbleText();
 }
 
 internal sealed class BridgeServer : IDisposable
@@ -52,6 +53,7 @@ internal sealed class BridgeServer : IDisposable
 	private long captureLastMs;
 	private Timer captureTimer;
 	private readonly int captureWatchdogMs;
+	private readonly bool testHooks;
 
 	internal static bool AnyStarted { get; private set; }
 
@@ -66,13 +68,14 @@ internal sealed class BridgeServer : IDisposable
 
 	internal BridgeServer(
 		string pipeName, int parentPid, string token, DateTime tokenCreatedAt,
-		int captureWatchdogMs = 10000)
+		int captureWatchdogMs = 10000, bool testHooks = false)
 	{
 		this.pipeName = pipeName;
 		this.parentPid = parentPid;
 		this.token = token;
 		this.tokenCreatedAt = tokenCreatedAt;
 		this.captureWatchdogMs = captureWatchdogMs < 100 ? 100 : captureWatchdogMs;
+		this.testHooks = testHooks;
 	}
 
 	internal void AttachHost(IPetHost value)
@@ -404,6 +407,9 @@ internal sealed class BridgeServer : IDisposable
 				}
 				Send(stream, BridgeMessage.Ack(message.Id, "bubble.hide"));
 				break;
+			case "bubble.query":
+				HandleBubbleQuery(stream, message);
+				break;
 			case "capture.hide":
 				HandleCaptureHide(stream, message);
 				break;
@@ -605,6 +611,18 @@ internal sealed class BridgeServer : IDisposable
 			host.AppendBubble(blocks);
 		}
 		Send(stream, BridgeMessage.Ack(message.Id, "bubble.append"));
+	}
+
+	private void HandleBubbleQuery(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		if (!testHooks)
+		{
+			SendError(stream, message.Id, BridgeError.UnknownCommand);
+			return;
+		}
+		BridgeMessage ack = BridgeMessage.Ack(message.Id, "bubble.query");
+		ack.Payload["text"] = host != null ? host.BubbleText() : "";
+		Send(stream, ack);
 	}
 
 	private void HandleCaptureHide(NamedPipeServerStream stream, BridgeMessage message)

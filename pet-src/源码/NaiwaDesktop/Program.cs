@@ -79,6 +79,7 @@ internal static class Program
 		bool bridgeTokenStdin = false;
 		int parentPid = 0;
 		int captureWatchdogMs = 10000;
+		bool testHooks = false;
 		for (int i = 0; i < args.Length; i++)
 		{
 			if (args[i] == "--bridge")
@@ -96,6 +97,10 @@ internal static class Program
 			else if (args[i] == "--capture-watchdog-ms" && i + 1 < args.Length)
 			{
 				int.TryParse(args[i + 1], out captureWatchdogMs);
+			}
+			else if (args[i] == "--test-hooks")
+			{
+				testHooks = true;
 			}
 		}
 		string token = null;
@@ -137,7 +142,8 @@ internal static class Program
 					try
 					{
 						BridgeServer created = new BridgeServer(
-							BridgeIdentity.PipeName, parentPid, token, DateTime.UtcNow, captureWatchdogMs);
+							BridgeIdentity.PipeName, parentPid, token, DateTime.UtcNow,
+							captureWatchdogMs, testHooks);
 						created.AttachHost(mainForm);
 						created.ConnectionChanged += mainForm.SetBridgeConnected;
 						mainForm.SetBridgeMode(true);

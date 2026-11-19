@@ -1578,6 +1578,11 @@ internal sealed class PetWindow : Form, IPetHost
 		});
 	}
 
+	public string BubbleText()
+	{
+		return UiCall(delegate { return bubble == null ? "" : bubble.PlainText(); }, "");
+	}
+
 	public void HideForCapture()
 	{
 		UiRun(delegate { HideForCaptureOnUi(); });
