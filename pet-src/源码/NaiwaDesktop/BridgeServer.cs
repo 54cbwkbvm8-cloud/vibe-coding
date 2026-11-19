@@ -51,6 +51,7 @@ internal sealed class BridgeServer : IDisposable
 	private bool captureActive;
 	private long captureLastMs;
 	private Timer captureTimer;
+	private readonly int captureWatchdogMs;
 
 	internal static bool AnyStarted { get; private set; }
 
@@ -63,12 +64,15 @@ internal sealed class BridgeServer : IDisposable
 	{
 	}
 
-	internal BridgeServer(string pipeName, int parentPid, string token, DateTime tokenCreatedAt)
+	internal BridgeServer(
+		string pipeName, int parentPid, string token, DateTime tokenCreatedAt,
+		int captureWatchdogMs = 10000)
 	{
 		this.pipeName = pipeName;
 		this.parentPid = parentPid;
 		this.token = token;
 		this.tokenCreatedAt = tokenCreatedAt;
+		this.captureWatchdogMs = captureWatchdogMs < 100 ? 100 : captureWatchdogMs;
 	}
 
 	internal void AttachHost(IPetHost value)
@@ -153,9 +157,9 @@ internal sealed class BridgeServer : IDisposable
 			{
 				BridgeLog.Event("bridge_error", ex.Code);
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
-				BridgeLog.Event("bridge_error", "io");
+				BridgeLog.Event("bridge_error", "io_" + ex.GetType().Name);
 			}
 			finally
 			{
@@ -653,7 +657,7 @@ internal sealed class BridgeServer : IDisposable
 			}
 			EmitEvent("pet.error", ErrorPayload("capture_watchdog"));
 			BridgeLog.Event("capture_watchdog", "timeout");
-		}, null, 10000, Timeout.Infinite);
+		}, null, captureWatchdogMs, Timeout.Infinite);
 	}
 
 	private void StopCaptureWatchdog()

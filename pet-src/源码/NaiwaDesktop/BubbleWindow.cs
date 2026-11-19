@@ -57,6 +57,12 @@ internal sealed class BubbleWindow : Form
 	private readonly ContextMenuStrip menu;
 
 	private Bitmap cache;
+	private Font bodyFont;
+	private Font bodyBoldFont;
+	private Font codeFont;
+	private Font codeBoldFont;
+	private Font headingFont;
+	private bool resourcesDisposed;
 	private bool dirty = true;
 	private bool streaming;
 	private bool hovering;
@@ -439,7 +445,11 @@ internal sealed class BubbleWindow : Form
 	{
 		if (block.Type == "h")
 		{
-			return new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
+			if (headingFont == null)
+			{
+				headingFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
+			}
+			return headingFont;
 		}
 		if (block.Type == "code")
 		{
@@ -448,14 +458,38 @@ internal sealed class BubbleWindow : Form
 		return BodyFont(false);
 	}
 
-	private static Font BodyFont(bool bold)
+	private Font BodyFont(bool bold)
 	{
-		return new Font("Microsoft YaHei UI", 10f, bold ? FontStyle.Bold : FontStyle.Regular);
+		if (bold)
+		{
+			if (bodyBoldFont == null)
+			{
+				bodyBoldFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+			}
+			return bodyBoldFont;
+		}
+		if (bodyFont == null)
+		{
+			bodyFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Regular);
+		}
+		return bodyFont;
 	}
 
-	private static Font CodeFont(bool bold)
+	private Font CodeFont(bool bold)
 	{
-		return new Font("Consolas", 9.5f, bold ? FontStyle.Bold : FontStyle.Regular);
+		if (bold)
+		{
+			if (codeBoldFont == null)
+			{
+				codeBoldFont = new Font("Consolas", 9.5f, FontStyle.Bold);
+			}
+			return codeBoldFont;
+		}
+		if (codeFont == null)
+		{
+			codeFont = new Font("Consolas", 9.5f, FontStyle.Regular);
+		}
+		return codeFont;
 	}
 
 	private Color InkColor()
@@ -728,5 +762,38 @@ internal sealed class BubbleWindow : Form
 		followTimer.Stop();
 		hideTimer.Stop();
 		Close();
+		Dispose();
+	}
+
+	private static void ReleaseFont(ref Font font)
+	{
+		if (font != null)
+		{
+			font.Dispose();
+			font = null;
+		}
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing && !resourcesDisposed)
+		{
+			resourcesDisposed = true;
+			followTimer.Stop();
+			hideTimer.Stop();
+			if (cache != null)
+			{
+				cache.Dispose();
+				cache = null;
+			}
+			ReleaseFont(ref bodyFont);
+			ReleaseFont(ref bodyBoldFont);
+			ReleaseFont(ref codeFont);
+			ReleaseFont(ref codeBoldFont);
+			ReleaseFont(ref headingFont);
+			surface.Dispose();
+			menu.Dispose();
+		}
+		base.Dispose(disposing);
 	}
 }

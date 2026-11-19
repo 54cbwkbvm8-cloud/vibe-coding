@@ -78,6 +78,7 @@ internal static class Program
 		bool bridge = false;
 		bool bridgeTokenStdin = false;
 		int parentPid = 0;
+		int captureWatchdogMs = 10000;
 		for (int i = 0; i < args.Length; i++)
 		{
 			if (args[i] == "--bridge")
@@ -91,6 +92,10 @@ internal static class Program
 			else if (args[i] == "--parent-pid" && i + 1 < args.Length)
 			{
 				int.TryParse(args[i + 1], out parentPid);
+			}
+			else if (args[i] == "--capture-watchdog-ms" && i + 1 < args.Length)
+			{
+				int.TryParse(args[i + 1], out captureWatchdogMs);
 			}
 		}
 		string token = null;
@@ -132,7 +137,7 @@ internal static class Program
 					try
 					{
 						BridgeServer created = new BridgeServer(
-							BridgeIdentity.PipeName, parentPid, token, DateTime.UtcNow);
+							BridgeIdentity.PipeName, parentPid, token, DateTime.UtcNow, captureWatchdogMs);
 						created.AttachHost(mainForm);
 						created.ConnectionChanged += mainForm.SetBridgeConnected;
 						mainForm.SetBridgeMode(true);
@@ -140,6 +145,8 @@ internal static class Program
 						{
 							created.EmitEvent(name, payload);
 						});
+						// Create the window handle before the bridge thread can post UI work.
+						IntPtr readyHandle = mainForm.Handle;
 						created.Start();
 						server = created;
 					}

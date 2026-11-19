@@ -1461,9 +1461,73 @@ internal sealed class PetWindow : Form, IPetHost
 		}
 	}
 
+	private void UiPost(Action action)
+	{
+		if (IsDisposed || !IsHandleCreated || action == null)
+		{
+			return;
+		}
+		if (InvokeRequired)
+		{
+			try
+			{
+				BeginInvoke(action);
+			}
+			catch (InvalidOperationException)
+			{
+			}
+		}
+		else
+		{
+			action();
+		}
+	}
+
+	private void UiRun(Action action)
+	{
+		if (IsDisposed || !IsHandleCreated || action == null)
+		{
+			return;
+		}
+		if (InvokeRequired)
+		{
+			try
+			{
+				Invoke(action);
+			}
+			catch (InvalidOperationException)
+			{
+			}
+		}
+		else
+		{
+			action();
+		}
+	}
+
+	private T UiCall<T>(Func<T> func, T fallback)
+	{
+		if (IsDisposed || !IsHandleCreated || func == null)
+		{
+			return fallback;
+		}
+		if (InvokeRequired)
+		{
+			try
+			{
+				return (T)Invoke(func);
+			}
+			catch (InvalidOperationException)
+			{
+				return fallback;
+			}
+		}
+		return func();
+	}
+
 	public void SetAiState(string state)
 	{
-		SetAiState(state, Now);
+		UiPost(delegate { SetAiState(state, Now); });
 	}
 
 	private BubbleWindow EnsureBubble()
@@ -1481,31 +1545,45 @@ internal sealed class PetWindow : Form, IPetHost
 
 	public void ShowBubble(List<object> blocks, string theme)
 	{
-		if (!bridgeMode)
+		UiPost(delegate
 		{
-			return;
-		}
-		EnsureBubble().ShowBlocks(blocks, theme, Bounds);
+			if (!bridgeMode)
+			{
+				return;
+			}
+			EnsureBubble().ShowBlocks(blocks, theme, Bounds);
+		});
 	}
 
 	public void AppendBubble(List<object> blocks)
 	{
-		if (!bridgeMode || bubble == null)
+		UiPost(delegate
 		{
-			return;
-		}
-		bubble.Append(blocks);
+			if (!bridgeMode || bubble == null)
+			{
+				return;
+			}
+			bubble.Append(blocks);
+		});
 	}
 
 	public void HideBubble()
 	{
-		if (bubble != null)
+		UiPost(delegate
 		{
-			bubble.Hide();
-		}
+			if (bubble != null)
+			{
+				bubble.Hide();
+			}
+		});
 	}
 
 	public void HideForCapture()
+	{
+		UiRun(delegate { HideForCaptureOnUi(); });
+	}
+
+	private void HideForCaptureOnUi()
 	{
 		if (captureHidden)
 		{
@@ -1532,6 +1610,11 @@ internal sealed class PetWindow : Form, IPetHost
 
 	public void RestoreAfterCapture()
 	{
+		UiRun(delegate { RestoreAfterCaptureOnUi(); });
+	}
+
+	private void RestoreAfterCaptureOnUi()
+	{
 		if (!captureHidden)
 		{
 			return;
@@ -1546,6 +1629,11 @@ internal sealed class PetWindow : Form, IPetHost
 	}
 
 	public Dictionary<string, object> QueryPet()
+	{
+		return UiCall(delegate { return QueryPetOnUi(); }, new Dictionary<string, object>());
+	}
+
+	private Dictionary<string, object> QueryPetOnUi()
 	{
 		return M(
 			"x", Left,
@@ -1563,6 +1651,11 @@ internal sealed class PetWindow : Form, IPetHost
 	}
 
 	public Dictionary<string, object> ApplyPetSet(Dictionary<string, object> values)
+	{
+		return UiCall(delegate { return ApplyPetSetOnUi(values); }, new Dictionary<string, object>());
+	}
+
+	private Dictionary<string, object> ApplyPetSetOnUi(Dictionary<string, object> values)
 	{
 		var applied = new Dictionary<string, object>();
 		foreach (KeyValuePair<string, object> pair in values)
@@ -1620,6 +1713,11 @@ internal sealed class PetWindow : Form, IPetHost
 	}
 
 	public void ReloadSettings()
+	{
+		UiRun(delegate { ReloadSettingsOnUi(); });
+	}
+
+	private void ReloadSettingsOnUi()
 	{
 		Settings loaded = Settings.Load();
 		settings.CopyFrom(loaded);
