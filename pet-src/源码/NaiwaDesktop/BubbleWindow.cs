@@ -504,29 +504,29 @@ internal sealed class BubbleWindow : Form
 
 	private Color InkColor()
 	{
-		return theme == "dark" ? Color.FromArgb(245, 245, 245) : Color.FromArgb(10, 10, 10);
+		return theme == "dark" ? BubbleColors.DarkInk : BubbleColors.LightInk;
 	}
 
 	private Color BackgroundColor()
 	{
-		return theme == "dark" ? Color.FromArgb(20, 20, 20) : Color.White;
+		return theme == "dark" ? BubbleColors.DarkBackground : BubbleColors.LightBackground;
 	}
 
 	private Color LineColor()
 	{
-		return theme == "dark" ? Color.FromArgb(58, 58, 58) : Color.FromArgb(220, 220, 220);
+		return theme == "dark" ? BubbleColors.DarkLine : BubbleColors.LightLine;
 	}
 
 	private Color CodeBackground()
 	{
-		return theme == "dark" ? Color.FromArgb(30, 30, 30) : Color.FromArgb(242, 242, 242);
+		return theme == "dark" ? BubbleColors.DarkCodeBackground : BubbleColors.LightCodeBackground;
 	}
 
 	private void RenderBubble()
 	{
 		if (cache != null && cache.Width == width && cache.Height == height && !dirty)
 		{
-			surface.Update(Handle, cache, Location, dimmed ? 178 : 255);
+			surface.Update(Handle, cache, Location, dimmed ? BubbleColors.SleepAlpha : 255);
 			return;
 		}
 		if (cache != null)
@@ -604,7 +604,7 @@ internal sealed class BubbleWindow : Form
 			graphics.ResetClip();
 			DrawScrollbar(graphics, rect);
 		}
-		surface.Update(Handle, cache, Location, dimmed ? 178 : 255);
+		surface.Update(Handle, cache, Location, dimmed ? BubbleColors.SleepAlpha : 255);
 	}
 
 	private static GraphicsPath RoundedRect(Rectangle rect, int radius)
@@ -800,7 +800,7 @@ internal sealed class BubbleWindow : Form
 			{
 				return false;
 			}
-			int dim = (dimmed || forceDim) ? 178 : 255;
+			int dim = (dimmed || forceDim) ? BubbleColors.SleepAlpha : 255;
 			using (var copy = new Bitmap(cache.Width, cache.Height, PixelFormat.Format32bppArgb))
 			{
 				using (Graphics graphics = Graphics.FromImage(copy))
