@@ -119,6 +119,22 @@ class BridgeClientTests(unittest.TestCase):
         client.close()
         self.assertIn(b'"token":"secret-token"', self.fake.received[0])
 
+    def test_bubble_and_capture_commands(self) -> None:
+        path = self.start()
+        client = PetBridgeClient(expected_pid=os.getpid(), path=path)
+        client.connect()
+        client.handshake()
+        client.show_bubble([{"type": "p", "text": "hi"}], "dark")
+        client.append_bubble([{"type": "p", "text": "more"}])
+        client.hide_bubble()
+        client.capture_hide()
+        client.capture_restore()
+        client.close()
+        joined = b"".join(self.fake.received)
+        for name in (b"bubble.show", b"bubble.append", b"bubble.hide",
+                     b"capture.hide", b"capture.restore"):
+            self.assertIn(name, joined)
+
     def test_call_without_connect_fails(self) -> None:
         client = PetBridgeClient(expected_pid=os.getpid(), path=pipe_for_test())
         with self.assertRaises(ConnectionError):

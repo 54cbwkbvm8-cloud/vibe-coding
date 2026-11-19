@@ -65,6 +65,12 @@ class FakePet:
                 "ok": True,
                 "payload": {"protocol": 1},
             }
+        if name in ("bubble.show", "bubble.append", "bubble.hide",
+                    "capture.hide", "capture.restore"):
+            return {
+                "v": 1, "id": message["id"], "kind": "ack", "name": name,
+                "ok": True, "payload": {},
+            }
         if name == "ping":
             return {
                 "v": 1,

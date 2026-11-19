@@ -104,3 +104,12 @@
 50. 双击判定：桥接模式用 `clickDelayMs`（默认 350，范围 250~600）；独立运行用系统 `DoubleClickTime`；DPI 阈值 `max(4, round(6*dpi/96))`。
 51. 设置新增 `clickChat`、`doubleClickActions`、`clickDelayMs`；写入改为防抖 500ms + 临时文件原子替换；旧 ini 可读，新 ini 保留全部旧键。
 52. AI 状态优先级：拖动 > 三阶段表演/舞群 > 睡觉 > 喂食/饥饿 > AI 状态 > 待机；思考/聆听/回答/出错用程序化叠加，出错用 sad 定格 1.2 秒且不播音效。
+## P2b
+
+53. 气泡归桌宠进程，`WS_EX_LAYERED | TOOLWINDOW | NOACTIVATE`；透明像素 `HTTRANSPARENT`；默认不整体点击穿透。
+54. 气泡块：段落、标题、代码、列表、引用、分隔线；行内粗体/斜体/行内代码；无链接、HTML、图片。
+55. 清洗：去控制字符与双向控制字符；块 ≤200、单块 ≤8 KiB、总文本 ≤64 KiB；超限截断并显示提示。
+56. 交互：关闭、复制、悬停滚轮 + 细滚动条、8 秒自动收起（流式与悬停期间不收）、右键菜单；动作以 `bubble.event` 通知 Python，事件不带内容。
+57. 布局：优先上方，空间不足下方，右缘左侧；最大 520px、屏高 60%；按所在屏工作区；睡眠 70% 透明、全屏/舞群隐藏；缩放时字号不变。
+58. `capture.hide` 隐藏桌宠、气泡、舞群并 `DwmFlush` 后 ack；`capture.restore` 恢复；10 秒看门狗；断线自动恢复。
+59. 降低信任下 `capture.*` 允许但限流；`quit` 与 `pet.set.autorun` 仍禁用。

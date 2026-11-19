@@ -1,0 +1,732 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Text;
+using System.Windows.Forms;
+
+namespace NaiwaDesktop;
+
+internal sealed class BubbleBlock
+{
+	internal string Type = "p";
+	internal List<BubbleRun> Runs = new List<BubbleRun>();
+}
+
+internal sealed class BubbleRun
+{
+	internal string Text = "";
+	internal bool Bold;
+	internal bool Italic;
+	internal bool Code;
+}
+
+internal sealed class BubbleLine
+{
+	internal float Y;
+	internal float Height;
+	internal List<BubblePiece> Pieces = new List<BubblePiece>();
+	internal bool Code;
+}
+
+internal sealed class BubblePiece
+{
+	internal string Text = "";
+	internal Font Font;
+	internal Color Color;
+	internal float X;
+	internal float Width;
+}
+
+internal sealed class BubbleWindow : Form
+{
+	private const int MaxWidth = 520;
+	private const int MinWidth = 280;
+	private const int Pad = 14;
+	private const int Arrow = 10;
+	private const int MaxBlocks = 200;
+	private const int MaxText = 65536;
+	private const int MaxBlock = 8192;
+
+	private readonly LayeredSurface surface = new LayeredSurface();
+	private readonly Timer followTimer = new Timer();
+	private readonly Timer hideTimer = new Timer();
+	private readonly List<BubbleBlock> blocks = new List<BubbleBlock>();
+	private readonly List<BubbleLine> lines = new List<BubbleLine>();
+	private readonly ContextMenuStrip menu;
+
+	private Bitmap cache;
+	private bool dirty = true;
+	private bool streaming;
+	private bool hovering;
+	private long lastAppend;
+	private int scroll;
+	private int contentHeight;
+	private int width = 380;
+	private int height = 80;
+	private string placement = "above";
+	private Rectangle petBounds = Rectangle.Empty;
+	private string theme = "light";
+	private bool dimmed;
+
+	private static long NowMs()
+	{
+		return DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+	}
+	private Rectangle copyRect;
+	private Rectangle closeRect;
+
+	internal event Action<string> ActionRequested;
+
+	internal bool HasContent => blocks.Count > 0;
+	internal bool CaptureHidden { get; private set; }
+
+	protected override CreateParams CreateParams
+	{
+		get
+		{
+			CreateParams createParams = base.CreateParams;
+			createParams.ExStyle |= 134742144;
+			createParams.ClassStyle |= 8;
+			return createParams;
+		}
+	}
+
+	internal BubbleWindow()
+	{
+		FormBorderStyle = FormBorderStyle.None;
+		ShowInTaskbar = false;
+		StartPosition = FormStartPosition.Manual;
+		TopMost = true;
+		AutoScaleMode = AutoScaleMode.None;
+		SetStyle(ControlStyles.UserPaint, true);
+		menu = new ContextMenuStrip();
+		menu.Items.Add("复制本条", null, delegate { Copy(); });
+		menu.Items.Add("在主窗口查看完整回答", null, delegate { ActionRequested?.Invoke("show"); });
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("关闭", null, delegate { CloseByUser(); });
+		followTimer.Interval = 50;
+		followTimer.Tick += delegate { Follow(); };
+		hideTimer.Interval = 500;
+		hideTimer.Tick += delegate { AutoHideTick(); };
+	}
+
+	internal void SetTheme(string value)
+	{
+		theme = (value == "dark") ? "dark" : "light";
+		dirty = true;
+	}
+
+	internal string PlainText()
+	{
+		var builder = new StringBuilder();
+		foreach (BubbleBlock block in blocks)
+		{
+			foreach (BubbleRun run in block.Runs)
+			{
+				builder.Append(run.Text);
+			}
+			builder.AppendLine();
+		}
+		return builder.ToString().TrimEnd();
+	}
+
+	internal void ShowBlocks(List<object> raw, string newTheme, Rectangle pet)
+	{
+		blocks.Clear();
+		scroll = 0;
+		if (!string.IsNullOrEmpty(newTheme))
+		{
+			theme = (newTheme == "dark") ? "dark" : "light";
+		}
+		AppendParsed(raw);
+		petBounds = pet;
+		streaming = true;
+		lastAppend = NowMs();
+		dirty = true;
+		ShowBubbleWindow();
+		followTimer.Start();
+		hideTimer.Start();
+		Follow();
+	}
+
+	internal void Append(List<object> raw)
+	{
+		AppendParsed(raw);
+		streaming = true;
+		lastAppend = NowMs();
+		dirty = true;
+		Follow();
+	}
+
+	private void AppendParsed(List<object> raw)
+	{
+		if (raw == null)
+		{
+			return;
+		}
+		foreach (object item in raw)
+		{
+			if (blocks.Count >= MaxBlocks)
+			{
+				break;
+			}
+			var map = item as Dictionary<string, object>;
+			if (map == null)
+			{
+				continue;
+			}
+			string type = map.ContainsKey("type") ? map["type"] as string : "p";
+			if (type != "p" && type != "h" && type != "code" && type != "list" &&
+				type != "quote" && type != "divider")
+			{
+				type = "p";
+			}
+			var block = new BubbleBlock { Type = type };
+			object runsValue;
+			if (type == "divider")
+			{
+				blocks.Add(block);
+				continue;
+			}
+			if (map.TryGetValue("runs", out runsValue) && runsValue is List<object> runs)
+			{
+				foreach (object runItem in runs)
+				{
+					var runMap = runItem as Dictionary<string, object>;
+					if (runMap == null)
+					{
+						continue;
+					}
+					string text = runMap.ContainsKey("text") ? Sanitize(runMap["text"] as string) : "";
+					if (text.Length == 0)
+					{
+						continue;
+					}
+					block.Runs.Add(new BubbleRun
+					{
+						Text = Limit(text, MaxBlock),
+						Bold = runMap.ContainsKey("bold") && runMap["bold"] is bool && (bool)runMap["bold"],
+						Italic = runMap.ContainsKey("italic") && runMap["italic"] is bool && (bool)runMap["italic"],
+						Code = runMap.ContainsKey("code") && runMap["code"] is bool && (bool)runMap["code"]
+					});
+				}
+			}
+			else if (map.TryGetValue("text", out object textValue))
+			{
+				string text = Sanitize(textValue as string);
+				if (text.Length > 0)
+				{
+					block.Runs.Add(new BubbleRun { Text = Limit(text, MaxBlock) });
+				}
+			}
+			if (block.Runs.Count > 0)
+			{
+				blocks.Add(block);
+			}
+		}
+		if (TotalText() > MaxText)
+		{
+			TruncateTo(MaxText);
+		}
+	}
+
+	internal static string SanitizeForTest(string value)
+	{
+		return Sanitize(value);
+	}
+
+	internal static string LimitForTest(string value, int max)
+	{
+		return Limit(value, max);
+	}
+
+	private static string Sanitize(string value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return "";
+		}
+		var builder = new StringBuilder(value.Length);
+		foreach (char c in value)
+		{
+			if (c == '\n' || c == '\t')
+			{
+				builder.Append(c);
+				continue;
+			}
+			if (c < ' ')
+			{
+				continue;
+			}
+			if ((c >= '‪' && c <= '‮') || (c >= '⁦' && c <= '⁩') ||
+				c == '‎' || c == '‏')
+			{
+				continue;
+			}
+			builder.Append(c);
+		}
+		return builder.ToString();
+	}
+
+	private static string Limit(string value, int max)
+	{
+		if (value.Length <= max)
+		{
+			return value;
+		}
+		return value.Substring(0, max) + "…（内容过长，已截断）";
+	}
+
+	private int TotalText()
+	{
+		int total = 0;
+		foreach (BubbleBlock block in blocks)
+		{
+			foreach (BubbleRun run in block.Runs)
+			{
+				total += run.Text.Length;
+			}
+		}
+		return total;
+	}
+
+	private void TruncateTo(int max)
+	{
+		int total = 0;
+		foreach (BubbleBlock block in blocks)
+		{
+			for (int i = 0; i < block.Runs.Count; i++)
+			{
+				BubbleRun run = block.Runs[i];
+				if (total + run.Text.Length > max)
+				{
+					run.Text = run.Text.Substring(0, Math.Max(0, max - total)) + "…（内容过长，已截断）";
+					total = max;
+				}
+				else
+				{
+					total += run.Text.Length;
+				}
+			}
+		}
+	}
+
+	internal void ShowBubbleWindow()
+	{
+		if (!Visible)
+		{
+			Show();
+		}
+	}
+
+	internal void Follow(Rectangle pet)
+	{
+		petBounds = pet;
+		Follow();
+	}
+
+	private void Follow()
+	{
+		if (petBounds.IsEmpty)
+		{
+			return;
+		}
+		Screen screen = Screen.FromRectangle(petBounds);
+		Rectangle work = screen.WorkingArea;
+		width = Math.Min(MaxWidth, Math.Max(MinWidth, work.Width / 2));
+		LayoutContent();
+		int maxHeight = (int)(work.Height * 0.6);
+		height = Math.Min(Math.Max(contentHeight + Pad * 2, 64), maxHeight);
+		int x = petBounds.Left + petBounds.Width / 2 - width / 2;
+		int y = petBounds.Top - height - Arrow - 6;
+		placement = "above";
+		if (y < work.Top)
+		{
+			y = petBounds.Bottom + Arrow + 6;
+			placement = "below";
+		}
+		if (petBounds.Right >= work.Right - 8)
+		{
+			x = petBounds.Left - width - Arrow - 6;
+			placement = "left";
+			y = Math.Max(work.Top, Math.Min(y, work.Bottom - height));
+		}
+		x = Math.Max(work.Left, Math.Min(x, work.Right - width));
+		y = Math.Max(work.Top, Math.Min(y, work.Bottom - height));
+		Bounds = new Rectangle(x, y, width, height);
+		if (dirty)
+		{
+			RenderBubble();
+			dirty = false;
+		}
+	}
+
+	private void LayoutContent()
+	{
+		if (!dirty && lines.Count > 0)
+		{
+			return;
+		}
+		lines.Clear();
+		using (var probe = new Bitmap(1, 1))
+		using (Graphics graphics = Graphics.FromImage(probe))
+		{
+			graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+			float x = Pad;
+			float y = Pad;
+			float maxWidth = width - Pad * 2;
+			foreach (BubbleBlock block in blocks)
+			{
+				if (block.Type == "divider")
+				{
+					var dividerLine = new BubbleLine { Y = y, Height = 9 };
+					dividerLine.Pieces.Add(new BubblePiece
+					{
+						Text = "",
+						Font = BodyFont(false),
+						Color = LineColor(),
+						X = x,
+						Width = maxWidth
+					});
+					lines.Add(dividerLine);
+					y += 9;
+					continue;
+				}
+				Font font = FontFor(block);
+				float lineHeight = font.GetHeight(graphics) + 2;
+				float startX = (block.Type == "list") ? Pad + 12 : Pad;
+				if (block.Type == "quote")
+				{
+					startX = Pad + 10;
+				}
+				float currentX = startX;
+				var line = new BubbleLine { Y = y, Height = lineHeight, Code = block.Type == "code" };
+				foreach (BubbleRun run in block.Runs)
+				{
+					Font runFont = run.Code ? CodeFont(run.Bold) : font;
+					foreach (char c in run.Text)
+					{
+						string piece = c.ToString();
+						float w = graphics.MeasureString(piece, runFont).Width;
+						if (currentX + w > width - Pad && currentX > startX)
+						{
+							lines.Add(line);
+							y += line.Height;
+							line = new BubbleLine { Y = y, Height = lineHeight, Code = block.Type == "code" };
+							currentX = startX;
+						}
+						line.Pieces.Add(new BubblePiece
+						{
+							Text = piece,
+							Font = runFont,
+							Color = InkColor(),
+							X = currentX,
+							Width = w
+						});
+						currentX += w;
+					}
+				}
+				lines.Add(line);
+				y += lineHeight + 2;
+			}
+			contentHeight = (int)Math.Ceiling(y);
+		}
+	}
+
+	private Font FontFor(BubbleBlock block)
+	{
+		if (block.Type == "h")
+		{
+			return new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
+		}
+		if (block.Type == "code")
+		{
+			return CodeFont(false);
+		}
+		return BodyFont(false);
+	}
+
+	private static Font BodyFont(bool bold)
+	{
+		return new Font("Microsoft YaHei UI", 10f, bold ? FontStyle.Bold : FontStyle.Regular);
+	}
+
+	private static Font CodeFont(bool bold)
+	{
+		return new Font("Consolas", 9.5f, bold ? FontStyle.Bold : FontStyle.Regular);
+	}
+
+	private Color InkColor()
+	{
+		return theme == "dark" ? Color.FromArgb(245, 245, 245) : Color.FromArgb(10, 10, 10);
+	}
+
+	private Color BackgroundColor()
+	{
+		return theme == "dark" ? Color.FromArgb(20, 20, 20) : Color.White;
+	}
+
+	private Color LineColor()
+	{
+		return theme == "dark" ? Color.FromArgb(58, 58, 58) : Color.FromArgb(220, 220, 220);
+	}
+
+	private Color CodeBackground()
+	{
+		return theme == "dark" ? Color.FromArgb(30, 30, 30) : Color.FromArgb(242, 242, 242);
+	}
+
+	private void RenderBubble()
+	{
+		if (cache != null && cache.Width == width && cache.Height == height && !dirty)
+		{
+			surface.Update(Handle, cache, Location, dimmed ? 178 : 255);
+			return;
+		}
+		if (cache != null)
+		{
+			cache.Dispose();
+		}
+		cache = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+		using (Graphics graphics = Graphics.FromImage(cache))
+		{
+			graphics.Clear(Color.Transparent);
+			graphics.SmoothingMode = SmoothingMode.AntiAlias;
+			graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+			var rect = new Rectangle(1, 1, width - 2, height - 2);
+			using (var path = RoundedRect(rect, 10))
+			using (var brush = new SolidBrush(BackgroundColor()))
+			using (var pen = new Pen(LineColor(), 1f))
+			{
+				graphics.FillPath(brush, path);
+				graphics.DrawPath(pen, path);
+			}
+			DrawArrow(graphics, rect);
+			DrawButtons(graphics, rect);
+			graphics.SetClip(new Rectangle(Pad, Pad + 24, width - Pad * 2, height - Pad * 2 - 30));
+			foreach (BubbleLine line in lines)
+			{
+				int y = (int)(line.Y - scroll);
+				if (y + line.Height < Pad || y > height)
+				{
+					continue;
+				}
+				if (line.Code)
+				{
+					using (var brush = new SolidBrush(CodeBackground()))
+					{
+						graphics.FillRectangle(brush, Pad - 4, y, width - Pad * 2 + 8, line.Height);
+					}
+				}
+				foreach (BubblePiece piece in line.Pieces)
+				{
+					if (piece.Text == "")
+					{
+						using (var pen = new Pen(LineColor(), 1f))
+						{
+							graphics.DrawLine(pen, Pad, y + 4, width - Pad, y + 4);
+						}
+						continue;
+					}
+					using (var brush = new SolidBrush(piece.Color))
+					{
+						graphics.DrawString(piece.Text, piece.Font, brush, piece.X, y);
+					}
+				}
+			}
+			graphics.ResetClip();
+			DrawScrollbar(graphics, rect);
+		}
+		surface.Update(Handle, cache, Location, dimmed ? 178 : 255);
+	}
+
+	private static GraphicsPath RoundedRect(Rectangle rect, int radius)
+	{
+		var path = new GraphicsPath();
+		int d = radius * 2;
+		path.AddArc(rect.Left, rect.Top, d, d, 180, 90);
+		path.AddArc(rect.Right - d, rect.Top, d, d, 270, 90);
+		path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+		path.AddArc(rect.Left, rect.Bottom - d, d, d, 90, 90);
+		path.CloseFigure();
+		return path;
+	}
+
+	private void DrawArrow(Graphics graphics, Rectangle rect)
+	{
+		using (var brush = new SolidBrush(BackgroundColor()))
+		using (var pen = new Pen(LineColor(), 1f))
+		{
+			Point[] points;
+			if (placement == "below")
+			{
+				points = new[] { new Point(width / 2 - 8, 1), new Point(width / 2, -Arrow + 1), new Point(width / 2 + 8, 1) };
+			}
+			else if (placement == "left")
+			{
+				points = new[] { new Point(width - 1, height / 2 - 8), new Point(width + Arrow - 1, height / 2), new Point(width - 1, height / 2 + 8) };
+			}
+			else
+			{
+				points = new[] { new Point(width / 2 - 8, height - 1), new Point(width / 2, height + Arrow - 1), new Point(width / 2 + 8, height - 1) };
+			}
+			graphics.FillPolygon(brush, points);
+			graphics.DrawLines(pen, points);
+		}
+	}
+
+	private void DrawButtons(Graphics graphics, Rectangle rect)
+	{
+		closeRect = new Rectangle(width - 26, 8, 18, 18);
+		copyRect = new Rectangle(width - 62, 8, 30, 18);
+		using (var font = new Font("Microsoft YaHei UI", 9f))
+		using (var brush = new SolidBrush(InkColor()))
+		{
+			graphics.DrawString("×", font, brush, closeRect.X + 3, closeRect.Y - 2);
+			graphics.DrawString("复制", font, brush, copyRect.X, copyRect.Y - 2);
+		}
+	}
+
+	private void DrawScrollbar(Graphics graphics, Rectangle rect)
+	{
+		if (contentHeight <= height - Pad * 2)
+		{
+			return;
+		}
+		int track = height - Pad * 2;
+		int thumb = Math.Max(20, track * track / contentHeight);
+		int maxScroll = Math.Max(1, contentHeight - track);
+		int pos = Pad + (track - thumb) * scroll / maxScroll;
+		using (var brush = new SolidBrush(theme == "dark" ? Color.FromArgb(70, 70, 70) : Color.FromArgb(190, 190, 190)))
+		{
+			graphics.FillRectangle(brush, width - 6, pos, 3, thumb);
+		}
+	}
+
+	protected override void WndProc(ref Message m)
+	{
+		if (m.Msg == 0x84)
+		{
+			int x = (short)((long)m.LParam & 0xFFFF);
+			int y = (short)(((long)m.LParam >> 16) & 0xFFFF);
+			if (cache == null || x < 0 || y < 0 || x >= cache.Width || y >= cache.Height ||
+				cache.GetPixel(x, y).A < 8)
+			{
+				m.Result = (IntPtr)(-1);
+				return;
+			}
+		}
+		base.WndProc(ref m);
+	}
+
+	protected override void OnMouseMove(MouseEventArgs e)
+	{
+		base.OnMouseMove(e);
+		hovering = true;
+	}
+
+	protected override void OnMouseLeave(EventArgs e)
+	{
+		base.OnMouseLeave(e);
+		hovering = false;
+	}
+
+	protected override void OnMouseDown(MouseEventArgs e)
+	{
+		base.OnMouseDown(e);
+		if (e.Button == MouseButtons.Right)
+		{
+			menu.Show(Cursor.Position);
+			return;
+		}
+		if (e.Button != MouseButtons.Left)
+		{
+			return;
+		}
+		if (closeRect.Contains(e.Location))
+		{
+			CloseByUser();
+		}
+		else if (copyRect.Contains(e.Location))
+		{
+			Copy();
+		}
+	}
+
+	protected override void OnMouseWheel(MouseEventArgs e)
+	{
+		base.OnMouseWheel(e);
+		int maxScroll = Math.Max(0, contentHeight - (height - Pad * 2));
+		scroll = Math.Max(0, Math.Min(maxScroll, scroll - e.Delta));
+		RenderBubble();
+	}
+
+	private void Copy()
+	{
+		string text = PlainText();
+		if (text.Length > 0)
+		{
+			try
+			{
+				Clipboard.SetText(text);
+			}
+			catch
+			{
+			}
+		}
+		ActionRequested?.Invoke("copy");
+	}
+
+	private void CloseByUser()
+	{
+		Hide();
+		ActionRequested?.Invoke("close");
+	}
+
+	private void AutoHideTick()
+	{
+		long now = NowMs();
+		if (streaming && now - lastAppend < 700)
+		{
+			return;
+		}
+		streaming = false;
+		if (!hovering && now - lastAppend > 8000)
+		{
+			Hide();
+		}
+	}
+
+	internal void SetDimmed(bool value)
+	{
+		if (dimmed != value)
+		{
+			dimmed = value;
+			RenderBubble();
+		}
+	}
+
+	internal void HideForCapture()
+	{
+		CaptureHidden = Visible;
+		Hide();
+	}
+
+	internal void RestoreAfterCapture()
+	{
+		if (CaptureHidden && HasContent)
+		{
+			ShowBubbleWindow();
+		}
+		CaptureHidden = false;
+	}
+
+	internal void CloseAndDispose()
+	{
+		followTimer.Stop();
+		hideTimer.Stop();
+		Close();
+	}
+}

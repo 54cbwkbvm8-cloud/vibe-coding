@@ -2,7 +2,10 @@
   "protocol": 1,
   "valid": [
     "ack",
+    "bubble_append",
     "bubble_show",
+    "capture_hide",
+    "capture_restore",
     "err",
     "evt",
     "hello",

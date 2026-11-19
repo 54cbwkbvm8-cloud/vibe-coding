@@ -15,6 +15,11 @@ internal interface IPetHost
 	Dictionary<string, object> ApplyPetSet(Dictionary<string, object> values);
 	void ReloadSettings();
 	void SetAiState(string state);
+	void ShowBubble(List<object> blocks, string theme);
+	void AppendBubble(List<object> blocks);
+	void HideBubble();
+	void HideForCapture();
+	void RestoreAfterCapture();
 }
 
 internal sealed class BridgeServer : IDisposable
@@ -43,6 +48,9 @@ internal sealed class BridgeServer : IDisposable
 	private bool trusted;
 	private uint trustedPid;
 	private IPetHost host;
+	private bool captureActive;
+	private long captureLastMs;
+	private Timer captureTimer;
 
 	internal static bool AnyStarted { get; private set; }
 
@@ -210,6 +218,16 @@ internal sealed class BridgeServer : IDisposable
 		}
 		finally
 		{
+			StopCaptureWatchdog();
+			if (captureActive)
+			{
+				captureActive = false;
+				if (host != null)
+				{
+					host.RestoreAfterCapture();
+				}
+				BridgeLog.Event("capture_restored_on_disconnect", "");
+			}
 			clientPipe = null;
 			subscriptions.Clear();
 			if (changed != null)
@@ -240,6 +258,7 @@ internal sealed class BridgeServer : IDisposable
 			catch (BridgeProtocolException ex)
 			{
 				SendError(stream, 0, ex.Code);
+				EmitEvent("pet.error", ErrorPayload(ex.Code));
 				BridgeLog.Event("bridge_protocol_error", ex.Code);
 				return;
 			}
@@ -262,6 +281,7 @@ internal sealed class BridgeServer : IDisposable
 			catch (BridgeProtocolException ex)
 			{
 				SendError(stream, 0, ex.Code);
+				EmitEvent("pet.error", ErrorPayload(ex.Code));
 				BridgeLog.Event("bridge_protocol_error", ex.Code);
 				return;
 			}
@@ -366,6 +386,25 @@ internal sealed class BridgeServer : IDisposable
 				break;
 			case "event.subscribe":
 				HandleSubscribe(stream, message);
+				break;
+			case "bubble.show":
+				HandleBubbleShow(stream, message);
+				break;
+			case "bubble.append":
+				HandleBubbleAppend(stream, message);
+				break;
+			case "bubble.hide":
+				if (host != null)
+				{
+					host.HideBubble();
+				}
+				Send(stream, BridgeMessage.Ack(message.Id, "bubble.hide"));
+				break;
+			case "capture.hide":
+				HandleCaptureHide(stream, message);
+				break;
+			case "capture.restore":
+				HandleCaptureRestore(stream, message);
 				break;
 			default:
 				SendError(stream, message.Id, BridgeError.UnknownCommand);
@@ -518,6 +557,119 @@ internal sealed class BridgeServer : IDisposable
 		BridgeMessage ack = BridgeMessage.Ack(message.Id, "event.subscribe");
 		ack.Payload["count"] = (long)subscriptions.Count;
 		Send(stream, ack);
+	}
+
+	private static long NowMs()
+	{
+		return DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+	}
+
+	private void HandleBubbleShow(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		var blocks = message.Payload.TryGetValue("blocks", out value)
+			? value as List<object>
+			: null;
+		if (blocks == null)
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		string theme = message.Payload.ContainsKey("theme")
+			? message.Payload["theme"] as string
+			: "light";
+		if (host != null)
+		{
+			host.ShowBubble(blocks, theme);
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "bubble.show"));
+	}
+
+	private void HandleBubbleAppend(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		var blocks = message.Payload.TryGetValue("blocks", out value)
+			? value as List<object>
+			: null;
+		if (blocks == null)
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		if (host != null)
+		{
+			host.AppendBubble(blocks);
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "bubble.append"));
+	}
+
+	private void HandleCaptureHide(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		long now = NowMs();
+		if (now - captureLastMs < 2000)
+		{
+			SendError(stream, message.Id, BridgeError.RateLimited);
+			return;
+		}
+		captureLastMs = now;
+		if (host == null)
+		{
+			SendError(stream, message.Id, BridgeError.CommandForbidden);
+			return;
+		}
+		host.HideForCapture();
+		captureActive = true;
+		StartCaptureWatchdog();
+		Send(stream, BridgeMessage.Ack(message.Id, "capture.hide"));
+	}
+
+	private void HandleCaptureRestore(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		StopCaptureWatchdog();
+		if (captureActive)
+		{
+			captureActive = false;
+			if (host != null)
+			{
+				host.RestoreAfterCapture();
+			}
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "capture.restore"));
+	}
+
+	private void StartCaptureWatchdog()
+	{
+		StopCaptureWatchdog();
+		captureTimer = new Timer(delegate
+		{
+			if (!captureActive)
+			{
+				return;
+			}
+			captureActive = false;
+			if (host != null)
+			{
+				host.RestoreAfterCapture();
+			}
+			EmitEvent("pet.error", ErrorPayload("capture_watchdog"));
+			BridgeLog.Event("capture_watchdog", "timeout");
+		}, null, 10000, Timeout.Infinite);
+	}
+
+	private void StopCaptureWatchdog()
+	{
+		if (captureTimer != null)
+		{
+			captureTimer.Dispose();
+			captureTimer = null;
+		}
+	}
+
+	private static Dictionary<string, object> ErrorPayload(string code)
+	{
+		var payload = new Dictionary<string, object>();
+		payload["code"] = code;
+		return payload;
 	}
 
 	internal void EmitEvent(string name, Dictionary<string, object> payload)

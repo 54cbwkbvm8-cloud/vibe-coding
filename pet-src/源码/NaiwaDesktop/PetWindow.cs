@@ -157,6 +157,14 @@ internal sealed class PetWindow : Form, IPetHost
 
 	private bool bridgeMode;
 
+	private BubbleWindow bubble;
+
+	private bool captureHidden;
+
+	private bool bubbleWasVisible;
+
+	private bool captureCrowdActive;
+
 	private int lastHunger = -1;
 
 	private bool lastSleeping;
@@ -1036,6 +1044,7 @@ internal sealed class PetWindow : Form, IPetHost
 		catch (Exception ex)
 		{
 			LogAudio("StartDanceSound 异常: " + ex.Message);
+				Emit("pet.error", M("code", "audio_unavailable"));
 		}
 	}
 
@@ -1121,6 +1130,7 @@ internal sealed class PetWindow : Form, IPetHost
 				catch (Exception ex)
 				{
 					LogAudio("Laugh 播放异常: " + ex.Message);
+					Emit("pet.error", M("code", "audio_unavailable"));
 				}
 			}
 		}
@@ -1157,6 +1167,10 @@ internal sealed class PetWindow : Form, IPetHost
 
 	internal void TickWithForeground(IntPtr foreground)
 	{
+		if (captureHidden)
+		{
+			return;
+		}
 		if (Now >= nextFullscreenCheck)
 		{
 			nextFullscreenCheck = Now + 0.12;
@@ -1289,6 +1303,10 @@ internal sealed class PetWindow : Form, IPetHost
 			Point point2 = PointToScreen(new Point(Width / 2, 58 + PetHeight / 2));
 			Rectangle workingArea = Screen.FromPoint(point2).WorkingArea;
 			crowdWindows = new List<CrowdWindow>();
+			if (bubble != null)
+			{
+				bubble.Hide();
+			}
 			crowdSoundStarted = false;
 			crowdCreatedAt = Now;
 			for (int i = 0; i < 6; i++)
@@ -1304,6 +1322,10 @@ internal sealed class PetWindow : Form, IPetHost
 				crowdWindow.Close();
 			}
 			crowdWindows = null;
+			if (bubble != null && bubble.HasContent)
+			{
+				bubble.ShowBubbleWindow();
+			}
 			if (danceSound != null)
 			{
 				try
@@ -1401,6 +1423,11 @@ internal sealed class PetWindow : Form, IPetHost
 		{
 			timer.Interval = num9;
 		}
+		if (bubble != null && bubble.Visible)
+		{
+			bubble.Follow(Bounds);
+			bubble.SetDimmed(Motion.Sleeping || Motion.Resting);
+		}
 		PumpBridgeEvents();
 		RenderNow(force: false);
 	}
@@ -1437,6 +1464,85 @@ internal sealed class PetWindow : Form, IPetHost
 	public void SetAiState(string state)
 	{
 		SetAiState(state, Now);
+	}
+
+	private BubbleWindow EnsureBubble()
+	{
+		if (bubble == null)
+		{
+			bubble = new BubbleWindow();
+			bubble.ActionRequested += delegate(string action)
+			{
+				Emit("bubble.event", M("action", action));
+			};
+		}
+		return bubble;
+	}
+
+	public void ShowBubble(List<object> blocks, string theme)
+	{
+		if (!bridgeMode)
+		{
+			return;
+		}
+		EnsureBubble().ShowBlocks(blocks, theme, Bounds);
+	}
+
+	public void AppendBubble(List<object> blocks)
+	{
+		if (!bridgeMode || bubble == null)
+		{
+			return;
+		}
+		bubble.Append(blocks);
+	}
+
+	public void HideBubble()
+	{
+		if (bubble != null)
+		{
+			bubble.Hide();
+		}
+	}
+
+	public void HideForCapture()
+	{
+		if (captureHidden)
+		{
+			return;
+		}
+		captureHidden = true;
+		bubbleWasVisible = bubble != null && bubble.Visible;
+		if (bubble != null)
+		{
+			bubble.HideForCapture();
+		}
+		captureCrowdActive = crowdWindows != null;
+		if (crowdWindows != null)
+		{
+			foreach (CrowdWindow window in crowdWindows)
+			{
+				window.Close();
+			}
+			crowdWindows = null;
+		}
+		Hide();
+		Native.DwmFlush();
+	}
+
+	public void RestoreAfterCapture()
+	{
+		if (!captureHidden)
+		{
+			return;
+		}
+		captureHidden = false;
+		Show();
+		if (bubble != null)
+		{
+			bubble.RestoreAfterCapture();
+		}
+		RenderNow(force: true);
 	}
 
 	public Dictionary<string, object> QueryPet()
@@ -2235,6 +2341,10 @@ internal sealed class PetWindow : Form, IPetHost
 			catch
 			{
 			}
+			if (bubble != null)
+			{
+				bubble.Hide();
+			}
 			Hide();
 			timer.Interval = 150;
 		}
@@ -2244,6 +2354,10 @@ internal sealed class PetWindow : Form, IPetHost
 			timer.Interval = 16;
 			Show();
 			RenderNow(force: true);
+			if (bubble != null && bubble.HasContent)
+			{
+				bubble.ShowBubbleWindow();
+			}
 		}
 		if (bridgeMode)
 		{

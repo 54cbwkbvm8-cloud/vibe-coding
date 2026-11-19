@@ -160,6 +160,9 @@ internal static class Native
 	[DllImport("user32.dll")]
 	internal static extern int GetGuiResources(IntPtr process, int flags);
 
+	[DllImport("dwmapi.dll")]
+	internal static extern int DwmFlush();
+
 	// ---- bridge support -------------------------------------------------
 
 	internal const int TokenUserClass = 1;

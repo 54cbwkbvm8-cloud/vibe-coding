@@ -53,6 +53,7 @@ internal static class BridgeSelfTest
 		TestJsonLimits();
 		TestTokenLogic();
 		TestSettingsCompatibility();
+		TestBubbleSanitize();
 		TestFuzz();
 		TestPipe();
 		TestLogging(outDir);
@@ -259,6 +260,14 @@ internal static class BridgeSelfTest
 		Settings roundtrip = Settings.Parse(lines);
 		Check(roundtrip.ClickChat && roundtrip.DoubleClickActions && roundtrip.ClickDelayMs == 350,
 			"new ini roundtrip keeps defaults");
+	}
+
+	private static void TestBubbleSanitize()
+	{
+		string dirty = "a\u0001b\u202Ec\u2066d";
+		Check(BubbleWindow.SanitizeForTest(dirty) == "abcd", "bubble strips control and bidi characters");
+		string limited = BubbleWindow.LimitForTest(new string('x', 9000), 8192);
+		Check(limited.Length > 8192 && limited.Contains("已截断"), "bubble marks truncated content");
 	}
 
 	private static void TestFuzz()

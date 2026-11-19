@@ -234,6 +234,28 @@ class PetBridgeClient:
         body = self.handle.read_exact(length, timeout_ms)
         return decode_message(body)
 
+    def show_bubble(
+        self,
+        blocks: list[dict],
+        theme: str = "light",
+        timeout_ms: int = 5000,
+    ) -> dict:
+        return self.call(
+            "bubble.show", {"blocks": blocks, "theme": theme}, timeout_ms=timeout_ms
+        )
+
+    def append_bubble(self, blocks: list[dict], timeout_ms: int = 5000) -> dict:
+        return self.call("bubble.append", {"blocks": blocks}, timeout_ms=timeout_ms)
+
+    def hide_bubble(self, timeout_ms: int = 5000) -> dict:
+        return self.call("bubble.hide", {}, timeout_ms=timeout_ms)
+
+    def capture_hide(self, timeout_ms: int = 5000) -> dict:
+        return self.call("capture.hide", {}, timeout_ms=timeout_ms)
+
+    def capture_restore(self, timeout_ms: int = 5000) -> dict:
+        return self.call("capture.restore", {}, timeout_ms=timeout_ms)
+
     def call(
         self,
         name: str,
