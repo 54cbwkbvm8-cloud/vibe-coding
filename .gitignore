@@ -34,3 +34,5 @@ obj/
 .DS_Store
 Thumbs.db
 desktop.ini
+# 自检渲染截图：体积大且可由 --self-test 复现，不进 git
+docs/baseline/**/pet-self-test/*.png

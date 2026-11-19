@@ -113,6 +113,11 @@
 57. 布局：优先上方，空间不足下方，右缘左侧；最大 520px、屏高 60%；按所在屏工作区；睡眠 70% 透明、全屏/舞群隐藏；缩放时字号不变。
 58. `capture.hide` 隐藏桌宠、气泡、舞群并 `DwmFlush` 后 ack；`capture.restore` 恢复；10 秒看门狗；断线自动恢复。
 59. 降低信任下 `capture.*` 允许但限流；`quit` 与 `pet.set.autorun` 仍禁用。
+60. 测试不得用固定墙钟等待 Qt 动画。在 ARM64 Windows 虚拟机里，Qt 动画时钟可落后墙钟约 3 倍：
+   160 ms 的 `windowOpacity` 动画在 `QTest.qWait(240)` 后仍未结束（独立探针 100 次中 14 次）。
+   涉及淡出、淡入、输入条宽度动画的断言统一改为条件轮询 `AssistantUITests.wait_until`
+   （20 ms 步进、2 秒上限），超时仍然失败，不放宽断言。根因与证据见
+   `docs/baseline/p2b/race/README.md`。生产代码不需要改：真实运行中事件循环持续运转。
 
 ## 验收状态（2026-11-19）
 
