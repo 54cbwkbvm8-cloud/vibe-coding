@@ -43,7 +43,8 @@
 
 | 任务 | 状态 |
 | --- | --- |
-| `tools/vm/acceptance/` 一条命令复跑 | 进行中 |
+| `tools/vm/acceptance/` 一条命令复跑 | 已完成（9 项 pass；菜单/喂食未覆盖） | `docs/baseline/p2b/acceptance/README.md` |
+| 屏幕视觉类验收 | 待抓取恢复 | 见该 README 的“待屏幕抓取恢复后验收”栏 |
 
 ## P3 设计规范与主题（第四步）
 
