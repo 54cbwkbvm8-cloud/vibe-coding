@@ -53,8 +53,20 @@
 `docs/baseline/p2b/final2/SUMMARY.txt`：BUILD 0、Python 300 项 0 失败 0 跳过、
 桌宠自检 98、桥接自检 81，`RESULT=PASS`。
 
-## 下一步（按顺序）
+## 环境状态（2026-11-19 15:2x）
 
-1. 桥接自检 76→72 差异：从 0259137 构建并运行完整自检，与当前 81 条逐条比对；
-   误删的恢复，有理由的写进 DECISIONS。
-2. 其余 P2b 项按上表顺序完成，每项单独提交。
+- 虚拟机显示链路不稳定：`prlctl capture` 在 15:00 后多次返回全黑，
+  并出现 `PRL_ERR_IO_STOPPED`；重开 Parallels Desktop 后短暂恢复，
+  随后又黑屏。`prlctl exec` 也间歇报 `PrlJob_GetResult: Invalid argument`。
+- Windows 内部状态正常：`WinSta0\Default`、Session 1、DISM 分辨率 1800×1130、
+  dwm/explorer 均在运行。
+- 即使截图正常，桌宠与气泡（`UpdateLayeredWindow` 分层窗口）也不出现在
+  `prlctl capture`、GDI(+CAPTUREBLT)、`PrintWindow` 的结果里；P2a 旧版同样。
+
+## 下一步
+
+1. 恢复虚拟机显示：在 Mac 上关闭并重新打开 `Windows 11.pvm` 窗口，
+   再运行 `prlctl capture` 验证普通窗口可见。
+2. 显示恢复后运行任务 7/8 的现成工具：
+   `tools/vm/run_scenarios.ps1`、`tools/vm/hide_compare.py`。
+3. 之后按第四步进入 P3；P3 的静态预览同样依赖截图，需先解决显示问题。
