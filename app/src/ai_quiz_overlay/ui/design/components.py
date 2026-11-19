@@ -164,7 +164,8 @@ class Switch(QAbstractButton):
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
-            painter.drawRoundedRect(QRectF(0, 0, self.width() - 1, self.height() - 1), 12, 12)
+            focus_radius = (self.height() - 1) / 2
+            painter.drawRoundedRect(QRectF(0, 0, self.width() - 1, self.height() - 1), focus_radius, focus_radius)
 
 
 class Select(QComboBox):
@@ -195,10 +196,7 @@ class Segmented(QWidget):
             self._group.addButton(button, index)
             layout.addWidget(button)
         self._group.idClicked.connect(self.changed.emit)
-        self.setStyleSheet(
-            "QPushButton[role='segment'] { border-radius: 0; border-right-width: 0; }"
-            "QPushButton[role='segment']:first { border-top-left-radius: 8px; }"
-        )
+
 
     def current(self) -> int:
         return self._group.checkedId()

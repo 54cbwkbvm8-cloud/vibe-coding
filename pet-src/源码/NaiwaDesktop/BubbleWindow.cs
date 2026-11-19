@@ -540,7 +540,7 @@ internal sealed class BubbleWindow : Form
 			graphics.SmoothingMode = SmoothingMode.AntiAlias;
 			graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 			var rect = new Rectangle(1, 1, width - 2, height - 2);
-			using (var path = RoundedRect(rect, 10))
+			using (var path = RoundedRect(rect, BubbleColors.Radius))
 			using (var brush = new SolidBrush(BackgroundColor()))
 			using (var pen = new Pen(LineColor(), 1f))
 			{

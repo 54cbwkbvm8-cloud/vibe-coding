@@ -67,10 +67,12 @@ SPACE = {
 }
 
 RADIUS = {
-    "sm": 4,
-    "md": 8,
-    "lg": 12,
-    "bubble": 10,
+    "window": 27,
+    "container": 14,
+    "control": 16,
+    "checkbox": 4,
+    "scrollbar": 4,
+    "bubble": 14,
 }
 
 STROKE = {

@@ -25,7 +25,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from ai_quiz_overlay.ui.design import components as C
-from ai_quiz_overlay.ui.design.theme import BUBBLE, TOKENS
+from ai_quiz_overlay.ui.design.theme import BUBBLE, RADIUS, TOKENS
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager
 
 THEME = "light"
@@ -325,7 +325,7 @@ class BubblePreview(QWidget):
         rect = QRectF(20, 20, 360, 120)
         painter.setBrush(QColor(bubble["background"]))
         painter.setPen(QPen(QColor(bubble["line"]), 1))
-        painter.drawRoundedRect(rect, 10, 10)
+        painter.drawRoundedRect(rect, RADIUS["bubble"], RADIUS["bubble"])
         painter.setPen(QColor(bubble["ink"]))
         painter.drawText(QRectF(40, 36, 320, 90), Qt.TextFlag.TextWordWrap,
                          "奶蛙说：先看判别式，再代入求根公式。\n答案取 x = 2。")

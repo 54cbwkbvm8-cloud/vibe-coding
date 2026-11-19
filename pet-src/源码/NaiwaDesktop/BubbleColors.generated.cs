@@ -14,4 +14,5 @@ internal static class BubbleColors
 	internal static readonly Color DarkLine = Color.FromArgb(255, 58, 58, 58);
 	internal static readonly Color DarkCodeBackground = Color.FromArgb(255, 30, 30, 30);
 	internal const int SleepAlpha = 178;
+	internal const int Radius = 14;
 }

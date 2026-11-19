@@ -108,6 +108,7 @@ def bubble_csharp(tokens: dict) -> str:
         lines.append(f"\tinternal static readonly Color {prefix}CodeBackground = {_argb(data['codeBackground'])};")
     alpha = round(tokens["bubble"]["sleepAlpha"] * 255)
     lines.append(f"\tinternal const int SleepAlpha = {alpha};")
+    lines.append(f"\tinternal const int Radius = {tokens['radius']['bubble']};")
     lines.append("}")
     lines.append("")
     return "\n".join(lines)

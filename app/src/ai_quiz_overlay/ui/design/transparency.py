@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from ai_quiz_overlay.ui.design.theme import TOKENS
+from ai_quiz_overlay.ui.design.theme import RADIUS, TOKENS
 
 
 class TransparencyDemo(QWidget):
@@ -41,7 +41,7 @@ class TransparencyDemo(QWidget):
         background.setAlphaF(0.20)
         painter.setBrush(background)
         painter.setPen(QPen(QColor(colors["border"]), 1))
-        painter.drawRoundedRect(panel, 12, 12)
+        painter.drawRoundedRect(panel, RADIUS["container"], RADIUS["container"])
 
         # Readability backing for text (opaque surface, not affected by opacity)
         text_panel = panel.adjusted(24, 24, -24, -24)
@@ -49,7 +49,7 @@ class TransparencyDemo(QWidget):
         backing.setAlphaF(0.72 if self.dark_desktop else 0.86)
         painter.setBrush(backing)
         painter.setPen(QPen(QColor(colors["border"]), 1))
-        painter.drawRoundedRect(text_panel, 8, 8)
+        painter.drawRoundedRect(text_panel, RADIUS["container"], RADIUS["container"])
 
         painter.setPen(QColor(colors["text"]))
         font = QFont("Microsoft YaHei UI", 14)
