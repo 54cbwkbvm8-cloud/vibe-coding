@@ -31,11 +31,19 @@
 | 8 | capture.hide 对比图 | **未验证（同一环境阻塞）** | `tools/vm/hide_compare.py` 已就绪，待显示恢复后运行 |
 | 9 | 气泡 CPU 数据 | 已完成 | 气泡静止 9.58%、流式 18.71%（60 秒各一组）。见 `docs/baseline/p2b/cpu/README.md` |
 
+## 防回归保护（第 5 项）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| 高频 show/append/hide 回归测试 | 已完成 | `app/tests/test_bridge_streaming.py`；60 轮 × 5 命令，校验无异常、进程存活、`bubble.query` 内容一致 |
+| UI 线程静态检查 | 已完成 | `app/tests/test_bridge_ui_threading.py`；4 条规则含反面样例 |
+| 全套结果 | 305 项 0 失败 0 跳过 | `docs/baseline/p2b/suite-new-tests/suite-01.txt` |
+
 ## 自动验收工具（第三步）
 
 | 任务 | 状态 |
 | --- | --- |
-| `tools/vm/acceptance/` 一条命令复跑 | 待办 |
+| `tools/vm/acceptance/` 一条命令复跑 | 进行中 |
 
 ## P3 设计规范与主题（第四步）
 

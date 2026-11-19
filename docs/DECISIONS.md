@@ -132,6 +132,14 @@
 64. `--capture-watchdog-ms` 是仅用于自动化测试的启动参数（默认 10000，最小 100），
    生产运行不传入该参数。看门狗的三条路径（超时、断线、默认 10 秒）由
    `tools/vm/run_watchdog.ps1` 覆盖，见 `docs/baseline/p2b/watchdog3/README.md`。
+65. **Qt 动画用例一律用条件等待**：等待真实状态（`isVisible()`、`windowOpacity()`
+   达到终值、控件尺寸等于目标值），20 ms 步进、2 秒硬上限，超时仍失败；
+   禁止用“等够一段时间”再断言。动画时长本身可以用常量断言（例如
+   `DEFAULT_FADE_MS <= 200`），但不作为等待手段。
+66. `--test-hooks` 是仅用于自动化测试的启动参数，启用后桥接允许 `bubble.query`
+   （返回气泡纯文本，用于流式回归测试）。未启用时该命令回 `unknown_command`，
+   不写入共享协议样例；`test_bridge_streaming.py` 与 `test_bridge_ui_threading.py`
+   覆盖高频 show/append/hide 与“桥接只能经 Ui* 调度访问控件”的静态检查。
 
 ## 验收状态（2026-11-19）
 

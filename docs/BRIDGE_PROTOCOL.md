@@ -113,6 +113,15 @@
 
 事件：`pet.clicked`、`pet.double_clicked`、`pet.drag_started`、`pet.drag_ended`、`pet.moved`（≤20Hz）、`pet.visibility`（reason: `fullscreen` / `edge` / `edge-exit`）、`pet.fullscreen`、`pet.crowd`、`pet.hunger`、`pet.sleeping`、`pet.menu`、`pet.error`。事件只带坐标、尺寸、布尔值和菜单 id，不带任何文本内容。
 
+### 测试钩子
+
+| 参数/命令 | 说明 |
+| --- | --- |
+| `--capture-watchdog-ms N` | 覆盖看门狗超时，仅测试使用 |
+| `--test-hooks` + `bubble.query` | 返回气泡纯文本，用于流式回归；未启用时 `unknown_command` |
+
+测试钩子不写进 `protocol/samples/`，生产启动不传这些参数。
+
 ## 8. 兼容与演进
 
 - 当前只接受 `v=1`；不匹配回 `version_mismatch` 并断开。
