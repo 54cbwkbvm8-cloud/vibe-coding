@@ -230,10 +230,10 @@ class Banner(QFrame):
 class Dialog(QDialog):
     def __init__(self, title: str, body: str = "", parent=None) -> None:
         super().__init__(parent)
+        self.setObjectName("Root")
         self.setWindowTitle(title)
         self.setModal(True)
         self.setMinimumWidth(420)
-        self.setStyleSheet("QDialog { background: %s; }" % TOKENS["light"]["bg"])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
