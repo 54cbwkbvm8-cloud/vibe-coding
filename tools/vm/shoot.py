@@ -11,7 +11,7 @@ from ctypes import wintypes
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 
-SRCCOPY = 0x00CC0020
+SRCCOPY = 0x00CC0020 | 0x40000000  # CAPTUREBLT keeps layered windows in the capture
 BI_RGB = 0
 DIB_RGB_COLORS = 0
 

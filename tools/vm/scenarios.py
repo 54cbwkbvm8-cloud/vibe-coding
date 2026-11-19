@@ -24,11 +24,24 @@ class RECT(ctypes.Structure):
     _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
                 ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
 
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+user32.EnumWindows.restype = wintypes.BOOL
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+user32.GetWindowRect.restype = wintypes.BOOL
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.SetWindowPos.restype = wintypes.BOOL
+
 
 def main_windows(pid: int) -> list[tuple[int, RECT]]:
     found: list[tuple[int, RECT]] = []
 
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    @WNDENUMPROC
     def callback(hwnd, _):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
@@ -55,6 +68,7 @@ def main() -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--scenario", required=True)
     parser.add_argument("--theme", default="light", choices=["light", "dark"])
+    parser.add_argument("--no-shot", action="store_true", help="only set up the scene")
     parser.add_argument("--src", default=r"C:\Users\LOCAL_USER\work\merged\app\src")
     args = parser.parse_args()
     sys.path.insert(0, args.src)
@@ -150,6 +164,9 @@ def main() -> int:
             return 2
 
         shot = out / f"{args.scenario}-{args.theme}.bmp"
+        if args.no_shot:
+            print("SCENE_READY " + args.scenario, flush=True)
+            return 0
         capture(str(shot))
         # Also record every visible window rect so the analysis can crop.
         meta["windows"] = [
