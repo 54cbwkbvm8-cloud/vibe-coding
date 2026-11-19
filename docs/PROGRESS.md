@@ -60,8 +60,9 @@
 
 ## 最新全量结果
 
-`docs/baseline/p2b/final2/SUMMARY.txt`：BUILD 0、Python 300 项 0 失败 0 跳过、
-桌宠自检 98、桥接自检 81，`RESULT=PASS`。
+`docs/baseline/p3/suite/suite-01.txt`：**318 项 0 失败 0 跳过**（P2b 的 305 项 +
+令牌 5 项 + 主题 4 项 + 可访问性 4 项）。桌宠构建与自检 98、桥接自检 81 通过
+（`docs/baseline/p3/build/`）。
 
 ## 环境状态（2026-11-19 15:2x）
 
