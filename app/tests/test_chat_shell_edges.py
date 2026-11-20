@@ -119,6 +119,34 @@ class ChatShellEdgeTests(unittest.TestCase):
             window.hide()
             window.deleteLater()
 
+    def test_narrow_overlay_backdrop_fills_top_to_bottom(self) -> None:
+        for theme in ("light", "dark"):
+            window = MainWindow()
+            window.resize(680, 700)
+            window.set_theme_mode(theme)
+            window.show()
+            self.app.processEvents()
+            window._open_sidebar_overlay()
+            self.app.processEvents()
+            image = window.grab().toImage()
+            colors = TOKENS[theme]
+            surface = QColor(colors["surfaceAlt"])
+            width, height = image.width(), image.height()
+            for y in range(20, height - 20):
+                self.assertTrue(close(image.pixelColor(2, y), surface),
+                                f"{theme} overlay left y={y}")
+            for x in range(20, 266):
+                self.assertTrue(close(image.pixelColor(x, 2), surface),
+                                f"{theme} overlay top x={x}")
+                self.assertTrue(close(image.pixelColor(x, height - 3), surface),
+                                f"{theme} overlay bottom x={x}")
+            self.assertTrue(close(image.pixelColor(14, 14), surface))
+            self.assertTrue(close(image.pixelColor(14, height - 15), surface))
+            self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+            self.assertEqual(image.pixelColor(0, height - 1).alpha(), 0)
+            window.hide()
+            window.deleteLater()
+
     def test_footer_has_no_single_character_last_line(self) -> None:
         window, _image = self.make_image("light")
         labels = window.sidebar.findChildren(type(window.sidebar.name_label))

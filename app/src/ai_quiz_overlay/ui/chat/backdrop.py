@@ -11,6 +11,24 @@ from ..design.radius import BASE_RADIUS
 from ..design.theme import TOKENS
 
 
+class RoundedScrim(QWidget):
+    """Semi-transparent overlay clipped to the window's rounded corners."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("ChatScrim")
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1),
+                            BASE_RADIUS, BASE_RADIUS)
+        painter.fillPath(path, QColor(0, 0, 0, 102))
+        painter.end()
+
+
 class SidebarBackdrop(QWidget):
     """Paint surfaceAlt from the window edge to the divider.
 

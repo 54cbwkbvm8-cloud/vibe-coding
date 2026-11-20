@@ -272,9 +272,7 @@ QWidget#ChatSidebar {{
     background: transparent;
     border: none;
 }}
-QWidget#ChatScrim {{
-    background: rgba(0, 0, 0, 102);
-}}
+
 QWidget#ChatTopBar {{
     background: {colors['bg']};
 }}

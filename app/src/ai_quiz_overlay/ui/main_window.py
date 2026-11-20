@@ -66,7 +66,7 @@ from ..win32.session_lock import SessionLockFilter
 from ..win32.topmost import TopmostError, apply_topmost, remove_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
 from .brand_assets import load_app_icon, title_logo_pixmap
-from .chat.backdrop import SidebarBackdrop
+from .chat.backdrop import RoundedScrim, SidebarBackdrop
 from .chat.chrome import ChromeOverlay
 from .chat.input_bar import ChatInputBar
 from .chat.message_view import ChatMessageList
@@ -320,9 +320,7 @@ class MainWindow(QWidget):
         return page
 
     def _build_sidebar_overlay(self) -> None:
-        self._scrim = QWidget(self)
-        self._scrim.setObjectName("ChatScrim")
-        self._scrim.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._scrim = RoundedScrim(self)
         self._scrim.hide()
         self._scrim.installEventFilter(self)
         self._overlay_panel = SidebarBackdrop(self)
