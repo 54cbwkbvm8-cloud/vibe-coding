@@ -305,6 +305,7 @@ class ChatMessageList(QScrollArea):
         self._empty = QLabel("输入问题开始对话，或按 Ctrl+K 新建会话")
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setProperty("muted", True)
+        self._empty.setMinimumHeight(360)
         self.layout.insertWidget(0, self._empty)
 
     def _clear(self) -> None:
@@ -389,6 +390,8 @@ class ChatMessageList(QScrollArea):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        if self._empty.isVisible():
+            self._empty.setMinimumHeight(max(120, self.viewport().height() - 36))
         self._apply_widths()
 
     def _scroll_bottom(self) -> None:
