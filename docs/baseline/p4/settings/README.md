@@ -1,3 +1,5 @@
+> 旧版证据：本目录是 P4 设置七页第一版，已被 `docs/baseline/p4/design-ab/` 的视觉返工版取代；保留用于前后对比。
+
 # P4 设置七页渲染证据
 
 日期：2026-11-20。生产 `SettingsPanel` 在真实 `MainWindow` 内离屏渲染。
