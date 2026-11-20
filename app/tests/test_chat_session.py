@@ -54,6 +54,23 @@ class ChatSessionTests(unittest.TestCase):
         session.clear()
         self.assertEqual(session.messages, [])
 
+    def test_display_transcript_keeps_image_after_completion(self) -> None:
+        session = ChatSession()
+        image_url = "data:" + "image/png;base64,AAAA"
+        session.begin_turn("看图回答", image_data_url=image_url)
+        session.complete_turn("截图答案")
+        display = session.display_messages
+        self.assertEqual(display[0]["image"], image_url)
+        self.assertEqual(display[1]["role"], "assistant")
+        # The API history still drops the image.
+        self.assertNotIn(image_url, str(session.messages[0]["content"]))
+
+    def test_display_transcript_rolls_back_cancelled_turn(self) -> None:
+        session = ChatSession()
+        session.begin_turn("取消")
+        session.cancel_turn()
+        self.assertEqual(session.display_messages, [])
+
     def test_image_is_removed_from_follow_up_history(self) -> None:
         session = ChatSession()
         image_url = "data:image/png;base64,FAKE_IMAGE_DATA"

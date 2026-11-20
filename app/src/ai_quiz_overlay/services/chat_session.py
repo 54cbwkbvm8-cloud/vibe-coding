@@ -27,12 +27,18 @@ class ChatSession:
     def __init__(self, system_prompt: str = SYSTEM_PROMPT) -> None:
         self._system_prompt = system_prompt
         self._messages: list[dict[str, object]] = []
+        self._display: list[dict[str, object]] = []
         self._pending_user = False
         self._pending_history_content: str | None = None
 
     @property
     def messages(self) -> list[dict[str, object]]:
         return copy.deepcopy(self._messages)
+
+    @property
+    def display_messages(self) -> list[dict[str, object]]:
+        """UI transcript; keeps the image that the API history drops."""
+        return copy.deepcopy(self._display)
 
     @property
     def turn_count(self) -> int:
@@ -70,6 +76,11 @@ class ChatSession:
             history_content = clean_question
 
         self._messages.append({"role": "user", "content": api_content})
+        self._display.append({
+            "role": "user",
+            "content": clean_question,
+            "image": image_data_url,
+        })
         self._pending_user = True
         self._pending_history_content = history_content
         return copy.deepcopy([
@@ -83,16 +94,24 @@ class ChatSession:
         if self._pending_history_content is not None:
             self._messages[-1]["content"] = self._pending_history_content
         self._messages.append({"role": "assistant", "content": answer})
+        self._display.append({
+            "role": "assistant",
+            "content": answer,
+            "image": None,
+        })
         self._pending_user = False
         self._pending_history_content = None
 
     def cancel_turn(self) -> None:
         if self._pending_user and self._messages:
             self._messages.pop()
+        if self._pending_user and self._display:
+            self._display.pop()
         self._pending_user = False
         self._pending_history_content = None
 
     def clear(self) -> None:
         self._messages.clear()
+        self._display.clear()
         self._pending_user = False
         self._pending_history_content = None
