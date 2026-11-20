@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -25,8 +24,10 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from ai_quiz_overlay.ui.design import components as C
-from ai_quiz_overlay.ui.design.theme import BUBBLE, RADIUS, TOKENS
+from ai_quiz_overlay.ui.design.radius import BASE_RADIUS, radius_for_height
+from ai_quiz_overlay.ui.design.theme import BUBBLE, TOKENS
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager
+from ai_quiz_overlay.ui.design.window import render_window_preview
 
 THEME = "light"
 
@@ -37,8 +38,8 @@ def logo_label() -> QLabel:
     label.setFixedSize(24, 24)
     colors = TOKENS[THEME]
     label.setStyleSheet(
-        f"border-radius: 12px; background: {colors['accent']}; color: {colors['accentText']};"
-        "font-size: 13px; font-weight: 600;"
+        f"border-radius: {radius_for_height(24)}px; background: {colors['accent']};"
+        f" color: {colors['accentText']}; font-size: 13px; font-weight: 600;"
     )
     return label
 
@@ -84,8 +85,7 @@ def main_window() -> QWidget:
     outer.addWidget(title_bar("奶蛙的荣光"))
     body = QHBoxLayout()
     body.setSpacing(12)
-    sessions = QListWidget()
-    sessions.addItems(["搜题对话 · 3 条", "助手对话 · 12 条", "快速对话 · 1 条"])
+    sessions = C.List(["搜题对话 · 3 条", "助手对话 · 12 条", "快速对话 · 1 条"])
     sessions.setCurrentRow(0)
     sessions.setFixedWidth(220)
     body.addWidget(sessions)
@@ -129,8 +129,7 @@ def settings_window(page: str) -> QWidget:
     outer.addWidget(title_bar("设置"))
     body = QHBoxLayout()
     body.setSpacing(12)
-    nav = QListWidget()
-    nav.addItems(SETTINGS_PAGES)
+    nav = C.List(SETTINGS_PAGES)
     nav.setCurrentRow(SETTINGS_PAGES.index(page))
     nav.setFixedWidth(180)
     body.addWidget(nav)
@@ -325,7 +324,7 @@ class BubblePreview(QWidget):
         rect = QRectF(20, 20, 360, 120)
         painter.setBrush(QColor(bubble["background"]))
         painter.setPen(QPen(QColor(bubble["line"]), 1))
-        painter.drawRoundedRect(rect, RADIUS["bubble"], RADIUS["bubble"])
+        painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
         painter.setPen(QColor(bubble["ink"]))
         painter.drawText(QRectF(40, 36, 320, 90), Qt.TextFlag.TextWordWrap,
                          "奶蛙说：先看判别式，再代入求根公式。\n答案取 x = 2。")
@@ -393,14 +392,20 @@ def main() -> int:
     manager.apply()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    names = [args.only] if args.only else list(build_all().keys())
+    previews = build_all()
+    names = [args.only] if args.only else list(previews.keys())
+    flat = {"overlay", "bubble-light", "bubble-dark"}
     for name in names:
-        widget = build_all()[name]
-        widget.show()
-        app.processEvents()
+        widget = previews[name]
         target = out / f"{name}-{args.theme}.png"
-        widget.grab().save(str(target))
-        widget.hide()
+        if name in flat:
+            widget.show()
+            app.processEvents()
+            widget.grab().save(str(target))
+            widget.hide()
+        else:
+            image = render_window_preview(widget, args.theme)
+            image.save(str(target))
         print("SAVED " + str(target), flush=True)
     return 0
 

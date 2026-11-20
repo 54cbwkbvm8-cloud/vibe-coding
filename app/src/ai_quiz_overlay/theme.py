@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .ui.design.radius import BASE_RADIUS
+
 
 GLASS_OPACITY_MIN = 0.20
 GLASS_OPACITY_MAX = 1.0
@@ -13,9 +15,9 @@ GLASS_PANEL_MAX_ALPHA = 226
 
 @dataclass(frozen=True)
 class GlassTheme:
-    window_radius: int = 28
-    panel_radius: int = 20
-    control_radius: int = 14
+    window_radius: int = BASE_RADIUS
+    panel_radius: int = BASE_RADIUS
+    control_radius: int = BASE_RADIUS
     compact_height: int = 150
     shadow_margin: int = 0
     resize_border: int = 8

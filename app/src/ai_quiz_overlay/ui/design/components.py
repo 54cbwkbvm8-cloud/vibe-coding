@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -20,13 +20,18 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QSlider,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionSlider,
+    QStyleOptionViewItem,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from .theme import CONTROL, RADIUS, TOKENS
+from .radius import BASE_RADIUS, radius_for_height, radius_for_size
+from .theme import CONTROL, TOKENS
 
 
 def repolish(widget: QWidget) -> None:
@@ -83,7 +88,9 @@ class LineIconButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.underMouse():
-            painter.fillRect(self.rect(), QColor(colors["surfaceAlt"]))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colors["surfaceAlt"]))
+            painter.drawRoundedRect(QRectF(self.rect()), BASE_RADIUS, BASE_RADIUS)
         painter.setPen(QPen(QColor(colors["text"]), 1.5, Qt.PenStyle.SolidLine,
                             Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         cx, cy = self.width() / 2, self.height() / 2
@@ -102,7 +109,8 @@ class LineIconButton(QAbstractButton):
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
-            painter.drawRect(self.rect().adjusted(1, 1, -2, -2))
+            rect = QRectF(self.rect().adjusted(1, 1, -2, -2))
+            painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
 
 
 class TextInput(QLineEdit):
@@ -155,7 +163,8 @@ class Switch(QAbstractButton):
         else:
             painter.setBrush(QColor(colors["surfaceAlt"]))
             painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
-        painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
+        track_radius = radius_for_height(track.height())
+        painter.drawRoundedRect(track, track_radius, track_radius)
         handle = self.height() - 8
         x = self.width() - handle - 4 if self.isChecked() else 4
         painter.setBrush(QColor(colors["accentText"] if self.isChecked() else colors["text"]))
@@ -164,8 +173,9 @@ class Switch(QAbstractButton):
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
-            focus_radius = (self.height() - 1) / 2
-            painter.drawRoundedRect(QRectF(0, 0, self.width() - 1, self.height() - 1), focus_radius, focus_radius)
+            focus_radius = radius_for_height(self.height())
+            rect = QRectF(0, 0, self.width() - 1, self.height() - 1)
+            painter.drawRoundedRect(rect, focus_radius, focus_radius)
 
 
 class Select(QComboBox):
@@ -190,6 +200,15 @@ class Segmented(QWidget):
             button = QPushButton(text)
             button.setCheckable(True)
             button.setProperty("role", "segment")
+            if len(labels) == 1:
+                position = "only"
+            elif index == 0:
+                position = "first"
+            elif index == len(labels) - 1:
+                position = "last"
+            else:
+                position = "middle"
+            button.setProperty("segmentPos", position)
             button.setMinimumHeight(CONTROL["height"])
             if index == 0:
                 button.setChecked(True)
@@ -271,6 +290,72 @@ class Slider(QSlider):
         super().__init__(Qt.Orientation.Horizontal, parent)
         self.setMinimumHeight(CONTROL["height"])
 
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self.hasFocus():
+            return
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        handle = self.style().subControlRect(
+            QStyle.ComplexControl.CC_Slider, option,
+            QStyle.SubControl.SC_SliderHandle, self)
+        mode = "dark" if self.palette().color(QPalette.ColorRole.Base).lightness() < 128 else "light"
+        colors = TOKENS[mode]
+        rect = QRectF(handle).adjusted(-2, -2, 2, 2)
+        radius = radius_for_size(rect.width(), rect.height())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(colors["focus"]), 2))
+        painter.drawRoundedRect(rect, radius, radius)
+        painter.end()
+
+
+class RoundedItemDelegate(QStyledItemDelegate):
+    """List rows painted as rounded surfaces.
+
+    Qt's native item selection ignores QSS border-radius, which left the black
+    selected row with square corners. Painting the row ourselves is the only
+    reliable way to keep every selectable item on the same radius token.
+    """
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        widget = option.widget
+        palette = widget.palette() if widget is not None else option.palette
+        base_color = palette.color(QPalette.ColorRole.Base)
+        mode = "dark" if base_color.lightness() < 128 else "light"
+        colors = TOKENS[mode]
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        surface = QRectF(option.rect.adjusted(2, 1, -2, -1))
+        surface_radius = radius_for_size(surface.width(), surface.height())
+        painter.setPen(Qt.PenStyle.NoPen)
+        if selected:
+            painter.setBrush(QColor(colors["accent"]))
+            painter.drawRoundedRect(surface, surface_radius, surface_radius)
+        elif hovered:
+            painter.setBrush(QColor(colors["surfaceAlt"]))
+            painter.drawRoundedRect(surface, surface_radius, surface_radius)
+
+        text = option.fontMetrics.elidedText(
+            index.data(Qt.ItemDataRole.DisplayRole) or "",
+            Qt.TextElideMode.ElideRight,
+            int(surface.width()) - 16,
+        )
+        painter.setPen(QColor(colors["accentText"] if selected else colors["text"]))
+        painter.setFont(option.font)
+        painter.drawText(surface.adjusted(8, 0, -8, 0),
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+
+        if option.state & QStyle.StateFlag.State_HasFocus:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(colors["focus"]), 2))
+            painter.drawRoundedRect(surface.adjusted(1, 1, -1, -1), surface_radius, surface_radius)
+        painter.restore()
+
 
 class List(QListWidget):
     def __init__(self, items: list[str] | None = None, parent=None) -> None:
@@ -278,3 +363,4 @@ class List(QListWidget):
         if items:
             self.addItems(items)
         self.setMinimumHeight(120)
+        self.setItemDelegate(RoundedItemDelegate(self))

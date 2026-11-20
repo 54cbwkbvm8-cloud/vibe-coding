@@ -1,29 +1,41 @@
-"""Radius tokens: single source, no hard-coded radii in UI code."""
+"""Radius tokens: one base value, no hard-coded radii in design code."""
 
 from __future__ import annotations
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = PROJECT_ROOT.parent
 DESIGN = PROJECT_ROOT / "src" / "ai_quiz_overlay" / "ui" / "design"
 TOKENS = json.loads((DESIGN / "tokens.json").read_text(encoding="utf-8"))
-BUBBLE = PROJECT_ROOT.parent / "pet-src" / "源码" / "NaiwaDesktop" / "BubbleWindow.cs"
+BUBBLE = REPO_ROOT / "pet-src" / "源码" / "NaiwaDesktop" / "BubbleWindow.cs"
+GENERATED = REPO_ROOT / "pet-src" / "源码" / "NaiwaDesktop" / "BubbleColors.generated.cs"
 
-ALLOWED = {"checkbox": 4, "scrollbar": 4}
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+from ai_quiz_overlay.ui.design.radius import BASE_RADIUS, radius_for_height, radius_for_size  # noqa: E402
 
 
 class RadiusTokenTests(unittest.TestCase):
-    def test_token_values(self) -> None:
-        radius = TOKENS["radius"]
-        self.assertEqual(radius["window"], 27)       # 54 px measured / 2
-        self.assertEqual(radius["container"], 14)    # round(window / 2)
-        self.assertEqual(radius["control"], 16)      # control height 32 / 2 (capsule)
-        self.assertEqual(radius["bubble"], 14)       # same as container
-        for name, value in ALLOWED.items():
-            self.assertEqual(radius[name], value)
+    def test_single_base_token(self) -> None:
+        self.assertEqual(TOKENS["radius"], {"base": 14})
+        self.assertEqual(BASE_RADIUS, 14)
+
+    def test_small_element_rule(self) -> None:
+        # Radius is base or half of the shorter side, whichever is smaller.
+        self.assertEqual(radius_for_size(16, 16), 8)     # checkbox / radio
+        self.assertEqual(radius_for_size(24, 24), 12)    # switch track
+        self.assertEqual(radius_for_size(6, 24), 3)      # scrollbar handle
+        self.assertEqual(radius_for_size(4, 4), 2)       # slider groove
+        self.assertEqual(radius_for_size(8, 8), 4)       # progress
+        self.assertEqual(radius_for_size(16, 16), 8)     # slider handle
+        self.assertEqual(radius_for_height(32), 14)      # button
+        self.assertEqual(radius_for_height(28), 14)      # boundary
+        self.assertEqual(radius_for_height(27), 13)      # below boundary
+        self.assertEqual(radius_for_height(900), 14)     # window
 
     def test_qss_uses_tokens_only(self) -> None:
         source = (DESIGN / "qss.py").read_text(encoding="utf-8")
@@ -34,9 +46,21 @@ class RadiusTokenTests(unittest.TestCase):
         problems = []
         for path in DESIGN.glob("*.py"):
             source = path.read_text(encoding="utf-8")
-            for match in re.finditer(r"drawRoundedRect\([^)]*?,\s*(\d+)\s*,\s*(\d+)\s*\)", source):
+            for match in re.finditer(r"drawRoundedRect\([^)]*?,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\)", source):
                 problems.append(f"{path.name}: drawRoundedRect(..., {match.group(1)})")
         self.assertEqual(problems, [], f"hard-coded rounded-rect radii: {problems}")
+
+    def test_no_multi_level_radius_names(self) -> None:
+        source = "".join(path.read_text(encoding="utf-8") for path in DESIGN.glob("*.py"))
+        for name in ("window", "container", "control", "checkbox", "scrollbar", "bubble"):
+            self.assertNotIn(f'RADIUS["{name}"]', source, name)
+
+    def test_real_window_shell_uses_base(self) -> None:
+        from ai_quiz_overlay.theme import THEME
+
+        self.assertEqual(THEME.window_radius, BASE_RADIUS)
+        self.assertEqual(THEME.panel_radius, BASE_RADIUS)
+        self.assertEqual(THEME.control_radius, BASE_RADIUS)
 
     def test_csharp_bubble_uses_generated_radius(self) -> None:
         source = BUBBLE.read_text(encoding="utf-8")
@@ -44,8 +68,8 @@ class RadiusTokenTests(unittest.TestCase):
         self.assertIn("BubbleColors.Radius", source)
 
     def test_generated_csharp_radius_matches_token(self) -> None:
-        generated = (PROJECT_ROOT.parent / "pet-src" / "源码" / "NaiwaDesktop" / "BubbleColors.generated.cs").read_text(encoding="utf-8")
-        self.assertIn(f"Radius = {TOKENS['radius']['bubble']};", generated)
+        generated = GENERATED.read_text(encoding="utf-8")
+        self.assertIn(f"Radius = {TOKENS['radius']['base']};", generated)
 
 
 if __name__ == "__main__":

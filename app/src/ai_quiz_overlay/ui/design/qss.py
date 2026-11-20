@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from .theme import FONT_FAMILY, RADIUS, SPACE, TOKENS
+from .radius import BASE_RADIUS, radius_for_size
+from .theme import FONT_FAMILY, SPACE, TOKENS
 
 
 def build_qss(mode: str) -> str:
     colors = TOKENS[mode]
-    radius = RADIUS["control"]
-    small = RADIUS["checkbox"]
-    lg = RADIUS["container"]
-    scroll = RADIUS["scrollbar"]
-    half_indicator = RADIUS["control"] // 2
-    slider_groove = RADIUS["scrollbar"] // 2
-    slider_handle = RADIUS["control"] // 2
+    base = BASE_RADIUS
+    # Small painted elements: their own thickness caps the radius.
+    check = radius_for_size(16, 16)
+    scroll = radius_for_size(6, 24)
+    progress = radius_for_size(8, 8)
+    slider_groove = radius_for_size(4, 4)
+    slider_handle = radius_for_size(16, 16)
     return f"""
 QWidget {{
     font-family: "{FONT_FAMILY}";
@@ -27,7 +28,7 @@ QMainWindow, QDialog, QWidget#Root {{
 QFrame#Card, QWidget#Card {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
-    border-radius: {lg}px;
+    border-radius: {base}px;
 }}
 QLabel {{
     background: transparent;
@@ -47,7 +48,7 @@ QPushButton {{
     background: {colors['surface']};
     color: {colors['text']};
     border: 1px solid {colors['border']};
-    border-radius: {radius}px;
+    border-radius: {base}px;
     min-height: 32px;
     min-width: 32px;
     padding: 0 {SPACE['lg']}px;
@@ -80,16 +81,29 @@ QPushButton[role="primary"]:disabled {{
     border-color: {colors['border']};
 }}
 QPushButton[role="segment"] {{
-    border-radius: {radius}px;
+    border-radius: 0;
     border-right-width: 0;
+}}
+QPushButton[role="segment"][segmentPos="first"] {{
+    border-top-left-radius: {base}px;
+    border-bottom-left-radius: {base}px;
+}}
+QPushButton[role="segment"][segmentPos="last"] {{
+    border-top-right-radius: {base}px;
+    border-bottom-right-radius: {base}px;
+    border-right-width: 1px;
+}}
+QPushButton[role="segment"][segmentPos="only"] {{
+    border-radius: {base}px;
+    border-right-width: 1px;
 }}
 QPushButton[role="segment"]:checked {{
     background: {colors['accent']};
     color: {colors['accentText']};
     border-color: {colors['accent']};
 }}
-QPushButton[role="segment"]:first {{
-    border-right-width: 1px;
+QToolButton {{
+    border-radius: {base}px;
 }}
 QPushButton[role="ghost"] {{
     background: transparent;
@@ -107,7 +121,7 @@ QPushButton[role="danger"] {{
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
-    border-radius: {radius}px;
+    border-radius: {base}px;
     padding: 4px 8px;
     selection-background-color: {colors['accent']};
     selection-color: {colors['accentText']};
@@ -123,8 +137,12 @@ QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled {{
 QComboBox QAbstractItemView {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
+    border-radius: {base}px;
     selection-background-color: {colors['surfaceAlt']};
     selection-color: {colors['text']};
+}}
+QComboBox QAbstractItemView::item {{
+    border-radius: {base}px;
 }}
 QCheckBox, QRadioButton {{
     spacing: 8px;
@@ -136,27 +154,27 @@ QCheckBox::indicator, QRadioButton::indicator {{
     border: 1px solid {colors['borderStrong']};
     background: {colors['surface']};
 }}
-QCheckBox::indicator {{ border-radius: {small}px; }}
-QRadioButton::indicator {{ border-radius: {half_indicator}px; }}
+QCheckBox::indicator {{ border-radius: {check}px; }}
+QRadioButton::indicator {{ border-radius: {check}px; }}
 QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
     background: {colors['accent']};
     border-color: {colors['accent']};
 }}
 QCheckBox:focus, QRadioButton:focus {{
     border: 2px solid {colors['focus']};
-    border-radius: {small}px;
+    border-radius: {check}px;
 }}
 QProgressBar {{
     background: {colors['surfaceAlt']};
     border: 1px solid {colors['border']};
-    border-radius: {scroll}px;
+    border-radius: {progress}px;
     height: 8px;
     text-align: center;
     color: transparent;
 }}
 QProgressBar::chunk {{
     background: {colors['accent']};
-    border-radius: {scroll}px;
+    border-radius: {progress}px;
 }}
 QSlider::groove:horizontal {{
     height: 4px;
@@ -170,17 +188,14 @@ QSlider::handle:horizontal {{
     border-radius: {slider_handle}px;
     background: {colors['accent']};
 }}
-QSlider:focus {{
-    border: 2px solid {colors['focus']};
-}}
 QListWidget, QTreeWidget, QTableWidget {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
-    border-radius: {radius}px;
+    border-radius: {base}px;
 }}
 QListWidget::item, QTreeWidget::item {{
     padding: 6px 8px;
-    border-radius: {radius}px;
+    border-radius: {base}px;
 }}
 QListWidget::item:selected, QTreeWidget::item:selected {{
     background: {colors['accent']};
@@ -194,6 +209,7 @@ QTabBar::tab {{
     color: {colors['textMuted']};
     padding: 8px 12px;
     border-bottom: 2px solid transparent;
+    border-radius: {base}px;
 }}
 QTabBar::tab:selected {{
     color: {colors['text']};
@@ -218,11 +234,12 @@ QScrollBar::add-line, QScrollBar::sub-line {{
 QMenu {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
+    border-radius: {base}px;
     padding: 4px;
 }}
 QMenu::item {{
     padding: 6px 20px;
-    border-radius: {radius}px;
+    border-radius: {base}px;
 }}
 QMenu::item:selected {{
     background: {colors['surfaceAlt']};
@@ -231,12 +248,13 @@ QToolTip {{
     background: {colors['surface']};
     color: {colors['text']};
     border: 1px solid {colors['border']};
+    border-radius: {base}px;
     padding: 4px 8px;
 }}
 QFrame#Banner {{
     background: {colors['surfaceAlt']};
     border: 1px solid {colors['border']};
-    border-radius: {lg}px;
+    border-radius: {base}px;
 }}
 QFrame#Banner[level="error"] {{
     border-color: {colors['danger']};
