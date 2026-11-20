@@ -106,7 +106,14 @@
   隐藏到托盘、最小化、紧凑、置顶；窄于 720 px 侧栏收起为覆盖层（遮罩）；
   紧凑模式只留顶栏 + 单行输入。焦点顺序见 DESIGN_SYSTEM §14，测试覆盖前四段。
 - **测试**：`test_conversation_store.py`（9）、`test_main_window_sessions.py`（17）、
-  `test_chat_session.py` 新增 2 项；Python 全套 **360 项 0 失败 0 跳过**。
+  `test_chat_shell_edges.py`（2）、`test_chat_session.py` 新增 2 项；
+  Python 全套 **362 项 0 失败 0 跳过**。
+- **贴边/分隔线修正（2026-11-20 下午）**：侧栏改为全出血背景
+  `chat/backdrop.py`（左/上/下贴窗口，左角 14 圆角，右侧直立分隔），
+  顶栏/输入区横线由 `chat/chrome.py` 从分隔线画到窗口右边缘；内容外边距
+  不变（logo (24,24)、输入 x=286 经像素测试校验）。底栏文案在逗号处换行，
+  消除孤字“存”。证据：`p4/compare-edge-{light,dark}.png`、
+  `p4/edge-before/`、`p4/1x|2x`；像素检查 `test_chat_shell_edges.py`。
 - **渲染证据**：`docs/baseline/p4/{1x,2x}/`，浅/深 × 100/200%，9 个状态：
   `wide-empty`、`wide-sessions`、`wide-long-answer`、`wide-streaming`、`wide-error`、
   `wide-image`、`narrow-empty`、`narrow-overlay`、`compact`。
@@ -129,7 +136,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/suite-final2/SUMMARY.txt`：**360 项 0 失败 0 跳过**，
+`docs/baseline/p4/suite-edge-final/SUMMARY.txt`：**362 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）

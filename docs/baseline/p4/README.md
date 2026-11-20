@@ -46,8 +46,25 @@
 
 ## 全量与遗留验收
 
-- `suite-final2/SUMMARY.txt`：Python 360 项 0 失败 0 跳过，桌宠 98 PASS，
+- `suite-edge-final/SUMMARY.txt`：Python 362 项 0 失败 0 跳过，桌宠 98 PASS，
   桥接 81 PASS，C# 构建 0，`RESULT=PASS`。
 - `p2-leftovers/`：右键菜单 7 项在断开时全 0、连接时全 1；一次性文件拖入后
   回收站条目 1→2、饥饿 5→6、原文件消失，`RESULT=PASS`。
   运行 `tools/vm/run_p2_leftovers.ps1`。菜单只验证置灰/可用逻辑，不弹出右键。
+
+## 2026-11-20 侧栏贴边与分隔线补全
+
+- 侧栏背景改为全出血：`ui/chat/backdrop.py` 从窗口最左到分隔线、
+  从最上到最下铺 surfaceAlt，左角 14 圆角，右侧直立；内容仍保持
+  logo (24,24)、新对话/输入框 x=286 等原位置。
+- 顶栏/输入区横线由 `ui/chat/chrome.py` 从分隔线连续画到窗口右边缘；
+  三条线在交点相接。像素测试 `test_chat_shell_edges.py`（2 项）检查
+  左/上/下无底色边、竖线全高连续、两条横线到右边、四角透明。
+- 底栏文案改为“API Key 仅保存在本机，\n使用 Windows 加密保存”，
+  消除孤字“存”。
+- 前后对比：compare-edge-light.png (local evidence archive)、
+  compare-edge-dark.png (local evidence archive)；未修改图片在
+  `edge-before/1x|2x/`。
+- 全量：`suite-edge-final/SUMMARY.txt`，Python **362**、桌宠 98、桥接 81。
+- **仍存在、未改**：助手气泡外层边框 + Markdown 视图内层边框形成双层框；
+  建议下一步把 MarkdownView 的 viewport/frame 背景设为透明并去掉内层边框。
