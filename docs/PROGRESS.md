@@ -2,14 +2,20 @@
 
 更新：2026-11-19。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
 
-## 真实基线（2026-11-19 13:20，虚拟机实测）
+## 真实基线（2026-11-20 12:55，虚拟机实测）
 
 | 套件 | 命令 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| Python 全套 | `.venv\Scripts\python.exe -m unittest discover -s tests -v` | **300 tests，0 失败 0 跳过** | `docs/baseline/p2b/baseline/python-tests.log` |
-| 桌宠自检 | `奶蛙桌宠.exe --self-test` | **98 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p2b/baseline/pet-self-test/self-test.txt` |
-| 桥接自检 | `奶蛙桌宠.exe --bridge-self-test` | **81 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p2b/baseline/bridge-self-test/bridge-self-test.txt` |
-| C# 构建 | `dotnet build -c Release -t:Rebuild` | 0 退出码 | `docs/baseline/p2b/baseline/dotnet-build.log` |
+| Python 全套 | `.venv\Scripts\python.exe -m unittest discover -s tests -v` | **331 tests，0 失败 0 跳过** | `docs/baseline/p3/suite-radius2/final/python-tests.log` |
+| 桌宠自检 | `奶蛙桌宠.exe --self-test` | **98 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final/pet-self-test/self-test.txt` |
+| 桥接自检 | `奶蛙桌宠.exe --bridge-self-test` | **81 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final/bridge-self-test/bridge-self-test.txt` |
+| C# 构建 | `dotnet build -c Release -t:Rebuild` | 0 退出码 | `docs/baseline/p3/suite-radius2/final/dotnet-build.log` |
+
+本轮开工前的真实状态（12:30/12:34 两次）：Python 325 项，第一次 1 项失败
+（`test_bridge_streaming`，桌宠 exe 被占用导致复制失败），第二次 3 项失败
+（桌宠 exe 以 -1 退出、自检无输出）。重启虚拟机后桌宠自检恢复 98/0，
+随后全量 331/0/0、RESULT=PASS。两次失败均为虚拟机运行态，不是代码断言；
+日志保留在 `docs/baseline/p3/suite-radius2/baseline{,2}/`。
 
 运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
 同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `C:\Users\LOCAL_USER\work\merged`）。
@@ -58,14 +64,39 @@
 | 透明度规则与可访问性测试 | 已完成 | `transparency/*.png`、`test_design_accessibility.py`（4 项） |
 | 全套测试 | 318 项 0 失败 0 跳过 | `docs/baseline/p3/suite/suite-01.txt` |
 
-## P3 收尾：圆角统一
+## P3 收尾 v1（已推翻）
 
-- 参考图实测：窗口圆角 54 px（2x）= 27 pt；工具栏按钮为胶囊/圆形，半径 = 高度一半。
-- 令牌：`window 27 / container 14 / control 16 / bubble 14 / checkbox 4 / scrollbar 4`。
-- 证据：`docs/baseline/p3/previews/radius-before-after-{light,dark}.png`；
-  测试 `test_radius_tokens.py`（5 项）、`test_corner_radius.py`（2 项，1x/2x）。
-- 全套：**325 项 0 失败 0 跳过**（`docs/baseline/p3/suite-radius/suite-01.txt`）。
-- 已知局限：圆角测量受抗锯齿影响，1x/2x 误差 2–3.5 px（方法误差，非形状不一致）。
+- 旧方案：`window 27 / container 14 / control 16 / bubble 14 / checkbox 4 / scrollbar 4`，
+  参考图实测值照抄；用户实看后否决（窗口仍过大、侧栏选中条直角）。
+- 旧证据保留：`docs/baseline/p3/previews/`、`docs/baseline/p3/suite-radius/`。
+- 旧测量误差 2–3.5 px 被用户判定不可接受，方法已替换（见下）。
+
+## P3 收尾 v2：统一 base = 14（2026-11-20）
+
+- **唯一令牌** `radius.base = 14`；窗口、卡片、面板、对话框、气泡、按钮、输入框、
+  选中条、页签、分段、下拉、列表项、菜单项、工具提示、进度条全部使用它。
+  小元素按 `min(base, 较短边 // 2)` 收窄（复选框 8、开关 12、滑块柄 8、进度条 4、
+  滚动条 3）；嵌套内层 ≤ 外层；截图选框直角。
+- 侧栏选中条改为 `RoundedItemDelegate` 自绘（Qt 原生 item 选中不遵守 QSS
+  border-radius）；焦点环、滑块焦点环、分段首尾、C# 气泡半径同步。
+- 窗口预览用 `ui/design/window.py` 在纯色衬底上合成（浅 #BFBFBF / 深 #3A3A3A），
+  外框半径 14；深色不再用黑底导致角落看不见。
+- 测量：窗口取实际 `QPainterPath` 的 45° 对角线交点；QSS 控件用覆盖度亚像素
+  边缘拟合。1x：card 14.06 / button 14.07 / input 14.07 / window 14.00 /
+  list-item 12.17（token 12）；2x：14.09 / 14.09 / 14.09 / 14.00 / 12.00。
+  最大误差 0.17 px（1x）、0.09 px（2x），均 ≤1 px。证据
+  `docs/baseline/p3/radius-v2/measure-{1x,2x}.json`。
+- 自动测试：`test_radius_tokens.py`（7 项）、`test_corner_radius.py`（2 项）、
+  `test_rendered_corners.py`（3 项：全部预览控件外角、选中条、分段外轮廓）。
+- 预览与对比：`docs/baseline/p3/previews-v2/`（浅/深 × 1x/2x，含 gallery）；
+  `docs/baseline/p3/radius-v2/compare-{main,settings,others}-{light,dark}.png`。
+  BEFORE 从 160cd61 的预览合成旧窗口半径 27，AFTER 为本轮 14。
+- 全套：**331 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0
+  （`docs/baseline/p3/suite-radius2/final/SUMMARY.txt`）。
+- **待用户决定**：①列表项行高 26 px（点击目标 <32），按半高规则只能 12 px，
+  视觉接近胶囊；建议行高 32（同时满足点击目标），未擅自改尺寸。
+  ②16 px 复选框按半高规则变圆形，与单选缺少区分；建议复选框保留 4 px
+  功能例外或加对勾图标（加图标需要用户同意改图标）。
 
 ## P4 计划（下一会话从这里继续）
 
@@ -81,9 +112,8 @@
 
 ## 最新全量结果
 
-`docs/baseline/p3/suite/suite-01.txt`：**318 项 0 失败 0 跳过**（P2b 的 305 项 +
-令牌 5 项 + 主题 4 项 + 可访问性 4 项）。桌宠构建与自检 98、桥接自检 81 通过
-（`docs/baseline/p3/build/`）。
+`docs/baseline/p3/suite-radius2/final/SUMMARY.txt`：**331 项 0 失败 0 跳过**，
+桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）
 
