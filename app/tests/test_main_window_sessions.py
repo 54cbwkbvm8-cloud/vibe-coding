@@ -15,13 +15,23 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
 from ai_quiz_overlay.ui.chat.input_bar import ChatInputBar  # noqa: E402
-from ai_quiz_overlay.ui.chat.message_view import ChatMessageList  # noqa: E402
+from ai_quiz_overlay.ui.chat.message_view import ChatMessageList, MessageBubble  # noqa: E402
+from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
+from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
+
+def _near(a, b, tolerance: int = 12) -> bool:
+    return (abs(a.red() - b.red()) <= tolerance
+            and abs(a.green() - b.green()) <= tolerance
+            and abs(a.blue() - b.blue()) <= tolerance
+            and abs(a.alpha() - b.alpha()) <= tolerance)
+
 
 PNG = ("data:" + "image/png;base64,"
        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
@@ -151,6 +161,25 @@ class SessionWindowTests(unittest.TestCase):
         self.assertFalse(window._overlay.isVisible())
         window.hide()
         window.deleteLater()
+
+    def test_assistant_bubble_has_one_outer_border(self) -> None:
+        ThemeManager(self.app, "light").apply()
+        bubble = MessageBubble("assistant", "")
+        bubble.resize(300, 140)
+        bubble.show()
+        self.app.processEvents()
+        image = bubble.grab().toImage()
+        border = QColor(TOKENS["light"]["border"])
+        # Outer top border is present.
+        self.assertTrue(any(_near(image.pixelColor(x, 0), border)
+                            for x in range(40, 120)))
+        # The Markdown view must not draw a second border around itself.
+        for y in range(7, 16):
+            for x in range(9, 22):
+                color = image.pixelColor(x, y)
+                self.assertFalse(_near(color, border, 30),
+                                 f"inner bubble border at {(x, y)}: {color.name()}")
+        bubble.hide()
 
     def test_source_and_pet_status_are_visible(self) -> None:
         window, store = self.make_window()
