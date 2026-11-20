@@ -97,21 +97,39 @@
   `test_list_rows_meet_min_target`）；复选框保留 4 px 功能例外
   （`radius.checkbox`），单选仍为圆形。
 
-## P4 计划（下一会话从这里继续）
+## P4 主窗口（2026-11-20，已完成）
 
-1. **按界面的迁移顺序**（每迁移一个界面：提交代码 → 更新本文件 → 出浅/深 × 100/200 图并审阅）：
-   搜题主窗口（会话列表 + 输入区）→ 设置 7 页 → 屏幕识别预览 → 区域截图遮罩 →
-   同意弹窗 ×2 → 语音模型下载 → 个性化裁剪 → 官网浏览器壳 → 紧凑模式 → 托盘菜单。
-2. 每个界面用 `ui/design/components.py` 与 `ThemeManager` 重做，保留原有信号/槽与
-   业务逻辑；旧界面绑定的测试改写，功能覆盖不下降；窗口圆角用 `radius.window` 的
-   路径裁剪 + 区域/命中测试，复测四边缩放。
-3. P2 遗留（P4 结束前补齐，不依赖屏幕）：右键菜单置灰/可用的自动验证、拖文件喂食
-   （一次性测试文件 → 回收站 + 饥饿值变化）。屏幕像素验收待虚拟机显示恢复或真机。
-4. 每完成一个界面运行 `tools/vm/run_suite_n.ps1`，全绿才提交；长日志写文件。
+- **多会话存储（仅内存）**：`services/conversation_store.py`；来源 quiz/assistant/
+  quick/recognition 决定提示词；`ChatSession.display_messages` 保留截图缩略图；
+  退出即清除。Qt 助手会话登记到同一 store；Qt 助手气泡新增“在主窗口查看”。
+- **主窗口布局**：左侧栏 260 + 主区顶栏/消息区/输入区；顶栏控制顺序为
+  隐藏到托盘、最小化、紧凑、置顶；窄于 720 px 侧栏收起为覆盖层（遮罩）；
+  紧凑模式只留顶栏 + 单行输入。焦点顺序见 DESIGN_SYSTEM §14，测试覆盖前四段。
+- **测试**：`test_conversation_store.py`（9）、`test_main_window_sessions.py`（17）、
+  `test_chat_session.py` 新增 2 项；Python 全套 **360 项 0 失败 0 跳过**。
+- **渲染证据**：`docs/baseline/p4/{1x,2x}/`，浅/深 × 100/200%，9 个状态：
+  `wide-empty`、`wide-sessions`、`wide-long-answer`、`wide-streaming`、`wide-error`、
+  `wide-image`、`narrow-empty`、`narrow-overlay`、`compact`。
+- **看图后修掉**：标题 tooltip 残留、长回答气泡宽度不足/高度裁切、代码“复制”蓝色
+  链接改为按钮、深色覆盖层透明与遮罩 alpha、深色 2x 截图状态崩溃（示例图改为
+  180×110）、顶栏置顶失败误写状态文字。
+- **P2 遗留已补验**：右键菜单置灰/可用（7 项 0/1）与拖文件喂食（回收 +1、
+  饥饿 +1、文件消失）均 PASS，证据 `docs/baseline/p4/p2-leftovers/`，
+  运行 `tools/vm/run_p2_leftovers.ps1`。
+- **已知未完成**：C# 桌宠 `bubble.event` 未接入 Python 事件循环（Qt 助手已接入）；
+  设置页仍是旧深色样式，主题开关控件随设置页迁移。
+
+## P4 剩余界面（下一步）
+
+1. 设置 7 页 → 屏幕识别预览 → 区域截图遮罩 → 同意弹窗 ×2 → 语音模型下载 →
+   个性化裁剪 → 官网浏览器壳 → 紧凑模式（新布局已就绪，需按设计系统重做）→ 托盘菜单。
+2. 每个界面用 `ui/design/components.py` 与 ThemeManager 重做，保留信号/槽与业务
+   逻辑；旧测试改写，覆盖不下降；每迁移一个界面提交一次并更新本文件。
+3. P2 遗留已完成（见上）；屏幕像素验收待显示恢复或真机。
 
 ## 最新全量结果
 
-`docs/baseline/p3/suite-radius2/final2/SUMMARY.txt`：**332 项 0 失败 0 跳过**，
+`docs/baseline/p4/suite-final/SUMMARY.txt`：**360 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）

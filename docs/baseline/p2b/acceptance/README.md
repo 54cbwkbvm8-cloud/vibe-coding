@@ -48,3 +48,16 @@ powershell -ExecutionPolicy Bypass -File tools\vm\run_acceptance.ps1
   一次性测试文件与回收站/饥饿值断言尚未验证。
 - 看门狗三条路径由独立脚本 `tools/vm/run_watchdog.ps1` 覆盖（300 ms 超时、
   断线恢复、默认 10 秒），结果见 `../watchdog3/README.md`；本轮未重复运行。
+## 2026-11-20 补验（P4 期间，不依赖屏幕）
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 右键菜单置灰/可用 | PASS：桥接未连接时 7 项全 `=0`，连接后全 `=1` | `docs/baseline/p4/p2-leftovers/menu-{disconnected,connected}.txt` |
+| 拖文件喂食 | PASS：一次性文件被回收（Recycle 1→2）、饥饿 5→6、原文件不存在、`RESULT=PASS` | `docs/baseline/p4/p2-leftovers/drop-test.txt` |
+
+方法：`tools/vm/run_p2_leftovers.ps1`。菜单用 `--menu-probe <file> 0|1` 测试钩子
+直接调用 `SetBridgeConnected` 并导出 7 个桥接菜单项的启用状态；**不弹出右键菜单**，
+因此只验证置灰/可用逻辑，不验证合成输入下的弹出行为。拖文件用扩展后的
+`--drop-test`：`SHQueryRecycleBin` 前后计数、`settings.Hunger` 前后值、一次性
+文件存在性；测试前备份并恢复 `%LOCALAPPDATA%\NaiwaDesktopPet\settings.ini`，
+不改用户配置。
