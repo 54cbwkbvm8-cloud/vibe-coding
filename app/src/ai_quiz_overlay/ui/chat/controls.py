@@ -33,13 +33,12 @@ class ShortcutButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        fill = QColor(colors["surface"])
-        border = QColor(colors["border"])
+        fill = QColor(colors["surfaceAlt"])
+        border = QColor(colors["borderStrong"])
         if self.underMouse():
-            fill = QColor(colors["surfaceAlt"])
-            border = QColor(colors["borderStrong"])
+            fill = QColor(colors["hover"])
         if self.isDown():
-            fill = QColor(colors["border"])
+            fill = QColor(colors["pressed"])
         painter.setPen(QPen(border, 1))
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
@@ -57,11 +56,12 @@ class ShortcutButton(QAbstractButton):
         painter.setFont(badge_font)
         badge_metrics = painter.fontMetrics()
         badge_w = badge_metrics.horizontalAdvance(self.shortcut) + 12
-        badge = QRectF(rect.right() - badge_w - 8, rect.center().y() - 9,
-                       badge_w, 18)
-        painter.setPen(QPen(QColor(colors["border"]), 1))
-        painter.setBrush(QColor(colors["surfaceAlt"]))
-        painter.drawRoundedRect(badge, 9, 9)
+        badge = QRectF(rect.right() - badge_w - 8, rect.center().y() - 10,
+                       badge_w, 20)
+        badge_radius = radius_for_size(badge.width(), badge.height())
+        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        painter.setBrush(QColor(colors["well"]))
+        painter.drawRoundedRect(badge, badge_radius, badge_radius)
         painter.setPen(QColor(colors["textMuted"]))
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, self.shortcut)
 
@@ -81,23 +81,27 @@ class NavRow(QAbstractButton):
         self.setText(text)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setFixedHeight(32)
+        self.setFixedHeight(40)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:
-        return QSize(160, 32)
+        return QSize(160, 40)
 
     def paintEvent(self, _event) -> None:
         mode = widget_mode(self)
         colors = TOKENS[mode]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(2, 1, -2, -1)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         radius = radius_for_size(rect.width(), rect.height())
-        if self.underMouse():
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(colors["surfaceAlt"]))
-            painter.drawRoundedRect(rect, radius, radius)
+        fill = QColor(colors["surfaceAlt"])
+        if self.isDown():
+            fill = QColor(colors["pressed"])
+        elif self.underMouse():
+            fill = QColor(colors["hover"])
+        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, radius, radius)
         painter.setPen(QColor(colors["text"]))
         paint_icon(painter, self.icon, QRectF(10, 7, 18, 18), QColor(colors["text"]), 1.5)
         font = QFont(self.font())

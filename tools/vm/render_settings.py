@@ -29,11 +29,21 @@ def main() -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--size", choices=["wide", "narrow"], default="wide")
     parser.add_argument("--only", default="")
+    parser.add_argument("--direction", choices=["A", "B"], default="A")
     args = parser.parse_args()
     app = QApplication.instance() or QApplication([])
     for font in (r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\msyhbd.ttc"):
         if Path(font).exists():
             QFontDatabase.addApplicationFont(font)
+    if args.direction == "B":
+        import os
+        from ai_quiz_overlay.ui.design.qss import build_qss
+        import ai_quiz_overlay.ui.main_window as main_window
+        os.environ["NAIWA_PREVIEW_DIRECTION"] = "B"
+        main_window.build_qss = lambda mode: build_qss(mode, "B")
+    else:
+        import os
+        os.environ.pop("NAIWA_PREVIEW_DIRECTION", None)
     ThemeManager(app, args.theme).apply()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

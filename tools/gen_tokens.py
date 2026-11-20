@@ -59,6 +59,27 @@ def theme_python(tokens: dict) -> str:
         lines.append(f'    "{key}": {value},')
     lines.append("}")
     lines.append("")
+    lines.append("TYPE = {")
+    for key, value in tokens["type"].items():
+        lines.append(f'    "{key}": {{')
+        for field in ("size", "weight", "lineHeight"):
+            lines.append(f'        "{field}": {value[field]},')
+        lines.append("    },")
+    lines.append("}")
+    lines.append("")
+    lines.append("LAYOUT = {")
+    for key, value in tokens["layout"].items():
+        lines.append(f'    "{key}": {value},')
+    lines.append("}")
+    lines.append("")
+    lines.append("SHADOW = {")
+    for key, value in tokens["shadow"].items():
+        if isinstance(value, str):
+            lines.append(f'    "{key}": "{value}",')
+        else:
+            lines.append(f'    "{key}": {value},')
+    lines.append("}")
+    lines.append("")
     lines.append("STROKE = {")
     for key, value in tokens["stroke"].items():
         lines.append(f'    "{key}": {value},')

@@ -6,7 +6,7 @@ import base64
 import re
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPalette, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from ..design.components import repolish
 from ..design.mode import palette_mode, widget_mode
 from ..design.theme import TOKENS
+from ..design.components import RoundedScrollBar
 from .avatar import Avatar
 
 CODE_RE = re.compile(r"```(?:[^\n`]*)\n.*?```", re.S)
@@ -102,17 +103,44 @@ class MarkdownView(QTextBrowser):
         colors = TOKENS[_mode(self)]
         self.document().setDefaultStyleSheet(
             f"a {{ color: {colors['text']}; text-decoration: underline; }}"
-            f"pre {{ background: {colors['surfaceAlt']}; }}"
-            f"code {{ font-family: Consolas, monospace; }}"
+            f"pre {{ background-color: {colors['well']}; "
+            f"border: 1px solid {colors['border']}; padding: 8px; }}"
+            f"code {{ font-family: Consolas, monospace; font-size: 12px; "
+            f"background-color: {colors['well']}; }}"
         )
         palette = self.palette()
         palette.setColor(QPalette.ColorRole.Link, QColor(colors["text"]))
         palette.setColor(QPalette.ColorRole.LinkVisited, QColor(colors["textMuted"]))
         self.setPalette(palette)
         self.setMarkdown(prepared)
+        code_lines = {
+            line.strip()
+            for block in self._code_blocks
+            for line in block.splitlines()
+            if line.strip()
+        }
+        if code_lines:
+            blocks = [(block.position(), block.text())
+                      for block in self._iter_blocks()]
+            for position, text in blocks:
+                if text.strip() not in code_lines:
+                    continue
+                cursor = QTextCursor(self.document())
+                cursor.setPosition(position)
+                fmt = cursor.blockFormat()
+                fmt.setBackground(QColor(colors["well"]))
+                fmt.setLeftMargin(8)
+                fmt.setRightMargin(8)
+                cursor.setBlockFormat(fmt)
         self._fit_width()
         self._adjust_height()
         QTimer.singleShot(0, self._adjust_height)
+
+    def _iter_blocks(self):
+        block = self.document().begin()
+        while block.isValid():
+            yield block
+            block = block.next()
 
     def _fit_width(self) -> None:
         maximum = self.maximumWidth()
@@ -298,6 +326,7 @@ class ChatMessageList(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
         self.container = QWidget()
         self.container.setObjectName("ChatMessageList")
         self.layout = QVBoxLayout(self.container)

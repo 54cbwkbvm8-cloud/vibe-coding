@@ -22,21 +22,21 @@ from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
 
 
 def sample_image() -> str:
-    image = QImage(180, 110, QImage.Format.Format_ARGB32)
+    image = QImage(96, 64, QImage.Format.Format_ARGB32)
     image.fill(QColor("#F7F7F7"))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(QPen(QColor("#B0B0B0"), 1))
-    painter.drawRect(QRect(6, 6, 168, 98))
+    painter.drawRect(QRect(6, 6, 84, 52))
     painter.setPen(QColor("#333333"))
-    font = QFont("Microsoft YaHei UI", 12)
+    font = QFont("Microsoft YaHei UI", 9)
     painter.setFont(font)
-    painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, "屏幕截图示例")
+    painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, "截图")
     painter.end()
-    buffer = QBuffer(QByteArray())
-    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
-    payload = base64.b64encode(bytes(buffer.data())).decode("ascii")
+    import tempfile
+    sample = Path(tempfile.gettempdir()) / "naiwa-sample.png"
+    image.save(str(sample), "PNG")
+    payload = base64.b64encode(sample.read_bytes()).decode("ascii")
     return "data:" + "image/png;base64," + payload
 
 

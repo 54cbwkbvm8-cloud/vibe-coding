@@ -47,8 +47,8 @@ class ThemeManagerTests(unittest.TestCase):
         from ai_quiz_overlay.ui.design.qss import build_qss
 
         self.assertNotEqual(build_qss("light"), build_qss("dark"))
-        self.assertIn("#F2F2F2", build_qss("light"))
-        self.assertIn("#121212", build_qss("dark"))
+        self.assertIn("#EAEAEA", build_qss("light"))
+        self.assertIn("#0E0E0E", build_qss("dark"))
 
 
 if __name__ == "__main__":

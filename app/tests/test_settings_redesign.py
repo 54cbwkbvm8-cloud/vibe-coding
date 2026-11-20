@@ -13,7 +13,8 @@ os.environ.setdefault("QT_SCALE_FACTOR", "1")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QRect  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
@@ -169,13 +170,24 @@ class SettingsRedesignTests(unittest.TestCase):
         window.show()
         window.show_settings_page()
         self.app.processEvents()
+        panel = window.settings_panel
         image = window.grab().toImage()
-        surface = QColor(TOKENS["light"]["surfaceAlt"])
+        surface = QColor(TOKENS["light"]["surface"])
         # Left strip of the nav is the nav colour all the way down.
         for y in range(80, image.height() - 30, 40):
             self.assertTrue(_near(image.pixelColor(2, y), surface),
                             f"settings nav left y={y}")
         self.assertTrue(window._settings_backdrop.isVisible())
+        self.assertEqual(panel.nav_panel.width(), 240)
+        # No chat-margin strip may peek out at the top-left below the bar.
+        self.assertTrue(_near(image.pixelColor(2, 82), surface),
+                        "top-left strip is not the nav surface")
+        footer = panel.findChild(QWidget, "settingsFooter")
+        self.assertIsNotNone(footer)
+        footer_rect = QRect(footer.mapTo(window, QPoint(0, 0)),
+                            footer.size())
+        self.assertGreaterEqual(footer_rect.right(), window.width() - 2)
+        self.assertGreaterEqual(footer_rect.bottom(), window.height() - 2)
         window.resize(700, 760)
         self.app.processEvents()
         self.assertFalse(window._settings_backdrop.isVisible())

@@ -60,6 +60,47 @@ def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
         path.cubicTo(x + w * 0.82, y + h * 0.26, x + w * 0.88, y + h * 0.48,
                      cx, y + h * 0.72)
         painter.drawPath(path)
+    elif kind == "plug":
+        painter.drawRoundedRect(QRectF(cx - w * 0.18, y + h * 0.42,
+                                       w * 0.36, h * 0.30), w * 0.08, w * 0.08)
+        painter.drawLine(QPointF(cx - w * 0.10, y + h * 0.42),
+                         QPointF(cx - w * 0.10, y + h * 0.25))
+        painter.drawLine(QPointF(cx + w * 0.10, y + h * 0.42),
+                         QPointF(cx + w * 0.10, y + h * 0.25))
+        painter.drawLine(QPointF(cx, y + h * 0.72), QPointF(cx, y + h * 0.84))
+    elif kind == "keyboard":
+        painter.drawRoundedRect(QRectF(x + w * 0.16, y + h * 0.34,
+                                       w * 0.68, h * 0.34), w * 0.06, w * 0.06)
+        for row, count in ((0.44, 4), (0.54, 4), (0.64, 3)):
+            for index in range(count):
+                px = x + w * (0.26 + index * 0.13)
+                painter.drawPoint(QPointF(px, y + h * row))
+    elif kind == "palette":
+        painter.drawEllipse(QPointF(cx, cy), w * 0.34, h * 0.34)
+        painter.drawEllipse(QPointF(cx - w * 0.12, cy - h * 0.10), w * 0.05, h * 0.05)
+        painter.drawEllipse(QPointF(cx, cy + h * 0.14), w * 0.05, h * 0.05)
+        painter.drawEllipse(QPointF(cx + w * 0.14, cy - h * 0.04), w * 0.05, h * 0.05)
+    elif kind == "eye":
+        path = QPainterPath()
+        path.moveTo(x + w * 0.16, cy)
+        path.cubicTo(x + w * 0.32, y + h * 0.28, x + w * 0.68, y + h * 0.28,
+                     x + w * 0.84, cy)
+        path.cubicTo(x + w * 0.68, y + h * 0.72, x + w * 0.32, y + h * 0.72,
+                     x + w * 0.16, cy)
+        painter.drawPath(path)
+        painter.drawEllipse(QPointF(cx, cy), w * 0.11, h * 0.11)
+    elif kind == "paw":
+        painter.drawEllipse(QPointF(cx, cy + h * 0.10), w * 0.18, h * 0.15)
+        for dx, dy in ((-0.20, -0.14), (0.0, -0.22), (0.20, -0.14)):
+            painter.drawEllipse(QPointF(cx + w * dx, cy + h * dy), w * 0.08, h * 0.08)
+    elif kind == "sliders":
+        for index, dy in enumerate((-0.18, 0.0, 0.18)):
+            painter.drawLine(QPointF(x + w * 0.22, cy + h * dy),
+                             QPointF(x + w * 0.78, cy + h * dy))
+            px = x + w * (0.36 + index * 0.14)
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(px, cy + h * dy), w * 0.06, h * 0.06)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
     elif kind == "menu":
         for factor in (0.32, 0.5, 0.68):
             painter.drawLine(QPointF(x + w * 0.25, y + h * factor),

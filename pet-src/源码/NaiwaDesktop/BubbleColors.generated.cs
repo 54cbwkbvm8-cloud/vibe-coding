@@ -5,14 +5,14 @@ namespace NaiwaDesktop;
 
 internal static class BubbleColors
 {
-	internal static readonly Color LightBackground = Color.FromArgb(255, 255, 255, 255);
-	internal static readonly Color LightInk = Color.FromArgb(255, 10, 10, 10);
-	internal static readonly Color LightLine = Color.FromArgb(255, 220, 220, 220);
-	internal static readonly Color LightCodeBackground = Color.FromArgb(255, 242, 242, 242);
-	internal static readonly Color DarkBackground = Color.FromArgb(255, 20, 20, 20);
-	internal static readonly Color DarkInk = Color.FromArgb(255, 245, 245, 245);
-	internal static readonly Color DarkLine = Color.FromArgb(255, 58, 58, 58);
-	internal static readonly Color DarkCodeBackground = Color.FromArgb(255, 30, 30, 30);
+	internal static readonly Color LightBackground = Color.FromArgb(255, 248, 248, 248);
+	internal static readonly Color LightInk = Color.FromArgb(255, 17, 17, 17);
+	internal static readonly Color LightLine = Color.FromArgb(255, 200, 200, 200);
+	internal static readonly Color LightCodeBackground = Color.FromArgb(255, 236, 236, 236);
+	internal static readonly Color DarkBackground = Color.FromArgb(255, 24, 24, 24);
+	internal static readonly Color DarkInk = Color.FromArgb(255, 242, 242, 242);
+	internal static readonly Color DarkLine = Color.FromArgb(255, 51, 51, 51);
+	internal static readonly Color DarkCodeBackground = Color.FromArgb(255, 20, 20, 20);
 	internal const int SleepAlpha = 178;
 	internal const int Radius = 14;
 }

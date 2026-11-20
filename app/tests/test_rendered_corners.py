@@ -54,8 +54,9 @@ def _same(a: QColor, b: QColor, tolerance: int = 16) -> bool:
 
 def _skipped(widget: QWidget) -> bool:
     if isinstance(widget, (C.LineIconButton, C.Switch, C.IconButton, C.Check,
-                           C.Radio, QSlider, QScrollBar)):
-        return True  # no resting painted surface / handle is checked by the rule table
+                           C.Radio, C.SegmentButton, QSlider, QScrollBar,
+                           QListWidget)):
+        return True  # painted by a parent / row delegate, checked elsewhere
     if isinstance(widget, QPushButton):
         role = widget.property("role")
         if role == "ghost":

@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
 )
 
-from ..design.radius import BASE_RADIUS
+from ..design.radius import BASE_RADIUS, radius_for_size
 from ..design.mode import palette_mode, widget_mode
 from ..design.theme import TOKENS
 from ..design.icons import paint_icon
+from ..design.components import RoundedScrollBar
 
 ID_ROLE = int(Qt.ItemDataRole.UserRole) + 10
 SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 11
@@ -24,7 +25,7 @@ DELETE_WIDTH = 28
 
 class ConversationDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
-        return QSize(0, 32)
+        return QSize(0, 44)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         widget = option.widget
@@ -33,29 +34,36 @@ class ConversationDelegate(QStyledItemDelegate):
         colors = TOKENS[mode]
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        surface = QRectF(option.rect.adjusted(2, 1, -2, -1))
+        surface = QRectF(option.rect.adjusted(1, 1, -1, -1))
+        radius = radius_for_size(surface.width(), surface.height())
 
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
         if selected:
-            painter.setBrush(QColor(colors["accent"]))
-            painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
+            fill = QColor(colors["accent"])
+            border = QColor(colors["accent"])
         elif hovered:
-            painter.setBrush(QColor(colors["surfaceAlt"]))
-            painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
+            fill = QColor(colors["hover"])
+            border = QColor(colors["borderStrong"])
+        else:
+            fill = QColor(colors["surfaceAlt"])
+            border = QColor(colors["borderStrong"])
+        painter.setPen(QPen(border, 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(surface, radius, radius)
 
         title = index.data(Qt.ItemDataRole.DisplayRole) or ""
         source = index.data(SOURCE_ROLE) or ""
         fg = QColor(colors["accentText"] if selected else colors["text"])
         muted = QColor(colors["surfaceAlt"] if selected else colors["textMuted"])
 
-        source_width = 36
+        source_width = 40
         delete = hovered
         right_pad = DELETE_WIDTH if delete else 8
         text_rect = surface.adjusted(10, 0, -source_width - right_pad - 6, 0)
         title_font = QFont(option.font)
-        title_font.setPixelSize(13)
+        title_font.setPixelSize(14)
+        title_font.setWeight(QFont.Weight.Medium)
         painter.setFont(title_font)
         painter.setPen(fg)
         metrics = QFontMetrics(title_font)
@@ -65,7 +73,7 @@ class ConversationDelegate(QStyledItemDelegate):
                          elided)
 
         source_font = QFont(option.font)
-        source_font.setPixelSize(11)
+        source_font.setPixelSize(12)
         painter.setFont(source_font)
         painter.setPen(muted)
         source_rect = surface.adjusted(surface.width() - source_width - right_pad, 0,
@@ -92,8 +100,10 @@ class ConversationList(QListWidget):
         self.viewport().setMouseTracking(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
         self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.setUniformItemSizes(True)
+        self.setSpacing(4)
         self._loading = False
         self._hover_row = -1
         self.currentItemChanged.connect(self._current_changed)
@@ -107,7 +117,7 @@ class ConversationList(QListWidget):
             item = QListWidgetItem(str(row["title"]))
             item.setData(ID_ROLE, int(row["id"]))
             item.setData(SOURCE_ROLE, str(row["source"]))
-            item.setSizeHint(QSize(0, 32))
+            item.setSizeHint(QSize(0, 44))
             self.addItem(item)
             if int(row["id"]) == active_id:
                 active_row = self.count() - 1

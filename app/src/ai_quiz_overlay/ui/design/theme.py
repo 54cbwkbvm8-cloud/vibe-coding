@@ -2,36 +2,48 @@
 
 TOKENS = {
     "light": {
-        "bg": "#F2F2F2",
-        "surface": "#FFFFFF",
-        "surfaceAlt": "#F0F0F0",
+        "bg": "#EAEAEA",
+        "surface": "#F8F8F8",
+        "surfaceAlt": "#FFFFFF",
         "text": "#111111",
         "textMuted": "#5A5A5A",
-        "textDisabled": "#767676",
-        "border": "#D0D0D0",
-        "borderStrong": "#B3B3B3",
+        "textDisabled": "#6E6E6E",
+        "border": "#C8C8C8",
+        "borderStrong": "#8E8E8E",
         "accent": "#111111",
         "accentText": "#FFFFFF",
         "danger": "#B3261E",
         "dangerText": "#FFFFFF",
         "focus": "#111111",
         "overlay": "#00000066",
+        "well": "#ECECEC",
+        "borderSubtle": "#DEDEDE",
+        "hover": "#EDEDED",
+        "pressed": "#DFDFDF",
+        "accentHover": "#000000",
+        "accentPressed": "#333333",
     },
     "dark": {
-        "bg": "#121212",
-        "surface": "#1B1B1B",
-        "surfaceAlt": "#242424",
+        "bg": "#0E0E0E",
+        "surface": "#181818",
+        "surfaceAlt": "#222222",
         "text": "#F2F2F2",
-        "textMuted": "#B0B0B0",
-        "textDisabled": "#8A8A8A",
+        "textMuted": "#B8B8B8",
+        "textDisabled": "#8C8C8C",
         "border": "#333333",
-        "borderStrong": "#4D4D4D",
+        "borderStrong": "#6A6A6A",
         "accent": "#F2F2F2",
         "accentText": "#111111",
         "danger": "#F2B8B5",
         "dangerText": "#601410",
         "focus": "#F2F2F2",
         "overlay": "#000000A6",
+        "well": "#141414",
+        "borderSubtle": "#2A2A2A",
+        "hover": "#2C2C2C",
+        "pressed": "#363636",
+        "accentHover": "#FFFFFF",
+        "accentPressed": "#D6D6D6",
     },
 }
 
@@ -46,6 +58,7 @@ FONT_SIZE = {
     "lg": 16,
     "xl": 20,
     "xxl": 24,
+    "page": 22,
 }
 
 LINE_HEIGHT = {
@@ -55,6 +68,7 @@ LINE_HEIGHT = {
     "lg": 26,
     "xl": 30,
     "xxl": 34,
+    "page": 30,
 }
 
 SPACE = {
@@ -64,11 +78,61 @@ SPACE = {
     "lg": 16,
     "xl": 24,
     "xxl": 32,
+    "page": 32,
+    "card": 20,
+    "row": 56,
+    "gap": 16,
 }
 
 RADIUS = {
     "base": 14,
-    "checkbox": 4,
+    "checkbox": 8,
+}
+
+TYPE = {
+    "pageTitle": {
+        "size": 22,
+        "weight": 600,
+        "lineHeight": 30,
+    },
+    "pageSubtitle": {
+        "size": 12,
+        "weight": 400,
+        "lineHeight": 18,
+    },
+    "groupTitle": {
+        "size": 14,
+        "weight": 600,
+        "lineHeight": 22,
+    },
+    "rowTitle": {
+        "size": 14,
+        "weight": 500,
+        "lineHeight": 22,
+    },
+    "body": {
+        "size": 12,
+        "weight": 400,
+        "lineHeight": 18,
+    },
+    "hint": {
+        "size": 12,
+        "weight": 400,
+        "lineHeight": 18,
+    },
+}
+
+LAYOUT = {
+    "contentMaxWidth": 720,
+    "navWidth": 240,
+    "navItemGap": 8,
+    "rowMinHeight": 56,
+}
+
+SHADOW = {
+    "color": "#00000033",
+    "blur": 24,
+    "offsetY": 8,
 }
 
 STROKE = {
@@ -84,16 +148,16 @@ CONTROL = {
 
 BUBBLE = {
     "light": {
-        "background": "#FFFFFF",
-        "ink": "#0A0A0A",
-        "line": "#DCDCDC",
-        "codeBackground": "#F2F2F2",
+        "background": "#F8F8F8",
+        "ink": "#111111",
+        "line": "#C8C8C8",
+        "codeBackground": "#ECECEC",
     },
     "dark": {
-        "background": "#141414",
-        "ink": "#F5F5F5",
-        "line": "#3A3A3A",
-        "codeBackground": "#1E1E1E",
+        "background": "#181818",
+        "ink": "#F2F2F2",
+        "line": "#333333",
+        "codeBackground": "#141414",
     },
 }
 

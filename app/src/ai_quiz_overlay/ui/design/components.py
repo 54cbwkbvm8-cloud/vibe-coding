@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QRadioButton,
+    QScrollBar,
     QSlider,
     QStyle,
     QStyledItemDelegate,
@@ -33,7 +34,7 @@ from PySide6.QtWidgets import (
 from .icons import paint_icon
 from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
-from .theme import CONTROL, TOKENS
+from .theme import CONTROL, LAYOUT, SHADOW, TOKENS
 
 
 def repolish(widget: QWidget) -> None:
@@ -90,14 +91,20 @@ class LineIconButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         checked = self.isCheckable() and self.isChecked()
+        surface = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         if checked:
-            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(colors["accent"]))
-            painter.drawRoundedRect(QRectF(self.rect()), BASE_RADIUS, BASE_RADIUS)
+            painter.setPen(QPen(QColor(colors["accent"]), 1))
+        elif self.isDown():
+            painter.setBrush(QColor(colors["pressed"]))
+            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
         elif self.underMouse():
-            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colors["hover"]))
+            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        else:
             painter.setBrush(QColor(colors["surfaceAlt"]))
-            painter.drawRoundedRect(QRectF(self.rect()), BASE_RADIUS, BASE_RADIUS)
+            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
         paint_icon(painter, self.kind, QRectF(6, 6, self.width() - 12, self.height() - 12),
                    QColor(colors["accentText"] if checked else colors["text"]), 1.5)
         if self.hasFocus():
@@ -172,6 +179,44 @@ class Switch(QAbstractButton):
             painter.drawRoundedRect(rect, focus_radius, focus_radius)
 
 
+class SwitchRow(QWidget):
+    """Label + switch row used for every boolean setting."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, text: str, checked: bool = False, parent=None) -> None:
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        self.label = QLabel(text)
+        self.label.setObjectName("rowTitle")
+        self.switch = Switch(checked)
+        self.switch.toggled.connect(self.toggled.emit)
+        layout.addWidget(self.label, 1)
+        layout.addWidget(self.switch, 0, Qt.AlignmentFlag.AlignRight)
+        self.setMinimumHeight(CONTROL["height"])
+
+    def isChecked(self) -> bool:
+        return self.switch.isChecked()
+
+    def setChecked(self, checked: bool) -> None:
+        self.switch.setChecked(checked)
+
+    def blockSignals(self, block: bool) -> bool:
+        self.switch.blockSignals(block)
+        return super().blockSignals(block)
+
+    def setToolTip(self, text: str) -> None:
+        self.switch.setToolTip(text)
+        super().setToolTip(text)
+
+    def setEnabled(self, enabled: bool) -> None:
+        super().setEnabled(enabled)
+        self.switch.setEnabled(enabled)
+        self.label.setEnabled(enabled)
+
+
 class Select(QComboBox):
     def __init__(self, items: list[str] | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -180,39 +225,78 @@ class Select(QComboBox):
         self.setMinimumHeight(CONTROL["height"])
 
 
+class SegmentButton(QAbstractButton):
+    """Text-only child of Segmented; the parent paints the track."""
+
+    def __init__(self, text: str, parent=None) -> None:
+        super().__init__(parent)
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumHeight(CONTROL["height"])
+
+    def paintEvent(self, _event) -> None:
+        mode = widget_mode(self)
+        colors = TOKENS[mode]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        checked = self.isChecked()
+        painter.setPen(QColor(colors["accentText"] if checked else colors["text"]))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
+        if self.hasFocus():
+            radius = max(0, BASE_RADIUS - 3)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(colors["focus"]), 2))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2),
+                                    radius, radius)
+        painter.end()
+
+
 class Segmented(QWidget):
+    """Rounded track with a rounded selected slider and no inner dividers."""
+
     changed = Signal(int)
 
     def __init__(self, labels: list[str], parent=None) -> None:
         super().__init__(parent)
+        self.setMinimumHeight(CONTROL["height"] + 6)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setContentsMargins(3, 3, 3, 3)
+        layout.setSpacing(2)
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
+        self._buttons: list[SegmentButton] = []
         for index, text in enumerate(labels):
-            button = QPushButton(text)
-            button.setCheckable(True)
-            button.setProperty("role", "segment")
-            if len(labels) == 1:
-                position = "only"
-            elif index == 0:
-                position = "first"
-            elif index == len(labels) - 1:
-                position = "last"
-            else:
-                position = "middle"
-            button.setProperty("segmentPos", position)
-            button.setMinimumHeight(CONTROL["height"])
-            if index == 0:
-                button.setChecked(True)
+            button = SegmentButton(text, self)
             self._group.addButton(button, index)
-            layout.addWidget(button)
+            self._buttons.append(button)
+            layout.addWidget(button, 1)
+            button.toggled.connect(self.update)
+        if self._buttons:
+            self._buttons[0].setChecked(True)
         self._group.idClicked.connect(self.changed.emit)
-
 
     def current(self) -> int:
         return self._group.checkedId()
+
+    def paintEvent(self, _event) -> None:
+        mode = widget_mode(self)
+        colors = TOKENS[mode]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        painter.setBrush(QColor(colors["surfaceAlt"]))
+        painter.drawRoundedRect(track, BASE_RADIUS, BASE_RADIUS)
+        checked = self._group.checkedButton()
+        if checked is not None:
+            area = QRectF(checked.geometry()).adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.setPen(QPen(QColor(colors["accent"]), 1))
+            painter.setBrush(QColor(colors["accent"]))
+            inner_radius = max(0, BASE_RADIUS - 3)
+            painter.drawRoundedRect(area, inner_radius, inner_radius)
+        painter.end()
 
 
 class Tabs(QTabWidget):
@@ -228,14 +312,40 @@ class Banner(QFrame):
         super().__init__(parent)
         self.setObjectName("Banner")
         self.setProperty("level", level)
+        self._level = level
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(46, 12, 16, 12)
         self.label = QLabel(text)
         self.label.setWordWrap(True)
         layout.addWidget(self.label)
 
+    @classmethod
+    def wrap(cls, label: QLabel, level: str = "info") -> "Banner":
+        frame = cls("", level, label.parentWidget())
+        frame.layout().removeWidget(frame.label)
+        frame.label.deleteLater()
+        frame.label = label
+        frame.label.setParent(frame)
+        frame.layout().addWidget(frame.label)
+        return frame
+
     def set_text(self, text: str) -> None:
         self.label.setText(text)
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        colors = TOKENS[widget_mode(self)]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        paint_icon(
+            painter,
+            "error" if self._level == "error" else "info",
+            QRectF(16, (self.height() - 20) / 2, 20, 20),
+            QColor(colors["text"]),
+            1.5,
+        )
+        painter.end()
 
 
 class Dialog(QDialog):
@@ -305,6 +415,44 @@ class Slider(QSlider):
         painter.end()
 
 
+class RoundedScrollBar(QScrollBar):
+    """Scrollbar whose handle keeps the design radius instead of a square bar."""
+
+    def __init__(self, orientation=Qt.Orientation.Vertical, parent=None) -> None:
+        super().__init__(orientation, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if orientation == Qt.Orientation.Vertical:
+            self.setFixedWidth(10)
+        else:
+            self.setFixedHeight(10)
+
+    def paintEvent(self, _event) -> None:
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        handle = self.style().subControlRect(
+            QStyle.ComplexControl.CC_ScrollBar,
+            option,
+            QStyle.SubControl.SC_ScrollBarSlider,
+            self,
+        )
+        if not handle.isValid():
+            return
+        colors = TOKENS[widget_mode(self)]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.orientation() == Qt.Orientation.Vertical:
+            rect = QRectF(0, handle.top(), self.width(), handle.height())
+            rect = rect.adjusted(0, 1, 0, -1)
+        else:
+            rect = QRectF(handle.left(), 0, handle.width(), self.height())
+            rect = rect.adjusted(1, 0, -1, 0)
+        radius = radius_for_size(rect.width(), rect.height())
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["borderStrong"]))
+        painter.drawRoundedRect(rect, radius, radius)
+        painter.end()
+
+
 class RoundedItemDelegate(QStyledItemDelegate):
     """List rows painted as rounded surfaces.
 
@@ -313,9 +461,13 @@ class RoundedItemDelegate(QStyledItemDelegate):
     reliable way to keep every selectable item on the same radius token.
     """
 
+    def __init__(self, parent=None, icons: list[str] | None = None) -> None:
+        super().__init__(parent)
+        self._icons = icons or []
+
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         size = super().sizeHint(option, index)
-        size.setHeight(max(size.height(), CONTROL["minTarget"]))
+        size.setHeight(max(size.height(), LAYOUT["rowMinHeight"]))
         return size
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
@@ -327,24 +479,45 @@ class RoundedItemDelegate(QStyledItemDelegate):
 
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        surface = QRectF(option.rect.adjusted(2, 1, -2, -1))
+        surface = QRectF(option.rect.adjusted(1, 1, -1, -1))
         surface_radius = radius_for_size(surface.width(), surface.height())
-        painter.setPen(Qt.PenStyle.NoPen)
+        enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
         if selected:
-            painter.setBrush(QColor(colors["accent"]))
-            painter.drawRoundedRect(surface, surface_radius, surface_radius)
+            fill = QColor(colors["accent"])
+            border = QColor(colors["accent"])
+            text_color = QColor(colors["accentText"])
         elif hovered:
-            painter.setBrush(QColor(colors["surfaceAlt"]))
-            painter.drawRoundedRect(surface, surface_radius, surface_radius)
+            fill = QColor(colors["hover"])
+            border = QColor(colors["borderStrong"])
+            text_color = QColor(colors["text"])
+        else:
+            fill = QColor(colors["surfaceAlt"])
+            border = QColor(colors["borderStrong"])
+            text_color = QColor(colors["text"])
+        if not enabled:
+            fill = QColor(colors["surface"])
+            border = QColor(colors["borderSubtle"])
+            text_color = QColor(colors["textDisabled"])
+        painter.setPen(QPen(border, 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(surface, surface_radius, surface_radius)
 
+        icon_kind = self._icons[index.row()] if index.row() < len(self._icons) else ""
+        left = 12
+        if icon_kind:
+            paint_icon(painter, icon_kind,
+                       QRectF(surface.left() + 12,
+                              surface.center().y() - 9, 18, 18),
+                       text_color, 1.5)
+            left = 40
         text = option.fontMetrics.elidedText(
             index.data(Qt.ItemDataRole.DisplayRole) or "",
             Qt.TextElideMode.ElideRight,
-            int(surface.width()) - 16,
+            int(surface.width()) - left - 10,
         )
-        painter.setPen(QColor(colors["accentText"] if selected else colors["text"]))
+        painter.setPen(text_color)
         painter.setFont(option.font)
-        painter.drawText(surface.adjusted(8, 0, -8, 0),
+        painter.drawText(surface.adjusted(left, 0, -10, 0),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
 
         if option.state & QStyle.StateFlag.State_HasFocus:
@@ -355,9 +528,12 @@ class RoundedItemDelegate(QStyledItemDelegate):
 
 
 class List(QListWidget):
-    def __init__(self, items: list[str] | None = None, parent=None) -> None:
+    def __init__(self, items: list[str] | None = None, parent=None,
+                 icons: list[str] | None = None) -> None:
         super().__init__(parent)
         if items:
             self.addItems(items)
         self.setMinimumHeight(120)
-        self.setItemDelegate(RoundedItemDelegate(self))
+        self.setSpacing(LAYOUT["navItemGap"])
+        self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
+        self.setItemDelegate(RoundedItemDelegate(self, icons))

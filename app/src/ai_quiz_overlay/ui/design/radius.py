@@ -24,3 +24,7 @@ def radius_for_size(width: float, height: float) -> int:
 def radius_for_height(height: float) -> int:
     """Radius when only the painted height is relevant (horizontal bars)."""
     return radius_for_size(height, height)
+
+def inner_radius(outer: int, padding: int) -> int:
+    """Nested radius: outer radius minus padding, never negative."""
+    return max(0, int(outer) - max(0, int(padding)))

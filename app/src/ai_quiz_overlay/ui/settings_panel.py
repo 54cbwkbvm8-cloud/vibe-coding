@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -66,8 +68,14 @@ from ..theme import GLASS_OPACITY_MIN, readability_scrim_alpha
 from ..win32.hotkey import HotkeyConfigError, parse_hotkey
 from ..win32.startup import main_startup_enabled, set_main_startup
 from ..work_modes import WORK_MODES
-from .design.components import List as DesignList, Segmented
-from .glass_checkbox import GlassCheckBox
+from .design.components import (
+    Banner,
+    List as DesignList,
+    RoundedScrollBar,
+    Segmented,
+    SwitchRow,
+)
+from .design.theme import LAYOUT, SHADOW, SPACE
 from .hotkey_editor import HotkeyEditor
 from .large_spinbox import LargeSpinBox
 from .selection_options import SelectionGroup, SelectionOption
@@ -92,6 +100,133 @@ TAB_LABELS = (
     "桌宠",
     "人设",
 )
+
+NAV_ICONS = (
+    "plug",
+    "keyboard",
+    "palette",
+    "eye",
+    "sliders",
+    "paw",
+    "persona",
+)
+
+PAGE_TITLES = TAB_LABELS
+PAGE_DESCRIPTIONS = (
+    "选择回答来源，配置接口与工作模式。",
+    "设置全局快捷键；点击输入框后直接按下组合键。",
+    "调整主题、透明度、背景与界面行为。",
+    "配置屏幕识别与本地语音输入。",
+    "设置软件名称、背景、图标和桌面快捷方式。",
+    "连接桌宠，并同步大小、声音与交互行为。",
+    "人设语气与提示词将在 P5 提供。",
+)
+
+
+class _GroupTitle(QWidget):
+    """Marker consumed by SettingsBodyLayout to start a new card."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.text = text
+
+
+class SettingsCardLayout(QVBoxLayout):
+    """Card interior: one row per child, with 1 px separators between rows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(0)
+        self._has_item = False
+        self._last_hint = False
+
+    def _separator(self) -> None:
+        line = QFrame()
+        line.setObjectName("settingsRowDivider")
+        line.setFixedHeight(1)
+        super().addWidget(line)
+
+    def addWidget(self, widget, stretch=0, alignment=None):
+        hint = isinstance(widget, QLabel) and widget.objectName() == "settingsHint"
+        if self._has_item and not hint and not self._last_hint:
+            self._separator()
+        if alignment is None:
+            super().addWidget(widget, stretch)
+        else:
+            super().addWidget(widget, stretch, alignment)
+        if not hint and stretch == 0:
+            widget.setMinimumHeight(max(LAYOUT["rowMinHeight"],
+                                        widget.minimumHeight()))
+        self._has_item = True
+        self._last_hint = hint
+
+    def addLayout(self, layout, stretch=0):
+        if self._has_item and not self._last_hint:
+            self._separator()
+        super().addLayout(layout, stretch)
+        self._has_item = True
+        self._last_hint = False
+
+
+class SettingsBodyLayout(QVBoxLayout):
+    """Routes widgets after a group marker into that group's card."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(SPACE["gap"])
+        self._card: QVBoxLayout | None = None
+
+    def _start_card(self, title: str) -> None:
+        holder = QWidget()
+        outer = QVBoxLayout(holder)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
+        label = QLabel(title)
+        label.setObjectName("groupTitle")
+        card = QFrame()
+        card.setObjectName("SettingsCard")
+        card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        inner = SettingsCardLayout()
+        card.setLayout(inner)
+        inner.setContentsMargins(SPACE["card"], SPACE["card"],
+                                 SPACE["card"], SPACE["card"])
+        outer.addWidget(label)
+        outer.addWidget(card)
+        if os.environ.get("NAIWA_PREVIEW_DIRECTION") == "B":
+            effect = QGraphicsDropShadowEffect(card)
+            effect.setBlurRadius(SHADOW["blur"])
+            effect.setOffset(0, SHADOW["offsetY"])
+            color = QColor(SHADOW["color"])
+            effect.setColor(color)
+            card.setGraphicsEffect(effect)
+        super().addWidget(holder)
+        self._card = inner
+
+    def addWidget(self, widget, stretch=0, alignment=None):
+        if isinstance(widget, _GroupTitle):
+            self._start_card(widget.text)
+            return
+        if self._card is not None:
+            if alignment is None:
+                self._card.addWidget(widget, stretch)
+            else:
+                self._card.addWidget(widget, stretch, alignment)
+            return
+        if alignment is None:
+            super().addWidget(widget, stretch)
+        else:
+            super().addWidget(widget, stretch, alignment)
+
+    def addLayout(self, layout, stretch=0):
+        if self._card is not None:
+            self._card.addLayout(layout, stretch)
+        else:
+            super().addLayout(layout, stretch)
+
+    def addStretch(self, stretch=0):
+        super().addStretch(stretch)
 
 
 class KeyboardTabBar(QTabBar):
@@ -199,6 +334,7 @@ class SettingsPanel(QWidget):
     browser_screen_consent_revoked = Signal()
     browser_voice_consent_revoked = Signal()
     theme_preview = Signal(str)
+    page_changed = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -243,16 +379,17 @@ class SettingsPanel(QWidget):
 
         self.nav_panel = QWidget()
         self.nav_panel.setObjectName("SettingsNavPanel")
+        self.nav_panel.setFixedWidth(240)
         self.nav_panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         nav_layout = QVBoxLayout(self.nav_panel)
-        nav_layout.setContentsMargins(24, 20, 12, 12)
-        nav_layout.setSpacing(10)
+        nav_layout.setContentsMargins(24, 24, 24, 16)
+        nav_layout.setSpacing(12)
         nav_title = QLabel("设置")
         nav_title.setObjectName("settingsTitle")
         nav_layout.addWidget(nav_title)
-        self.nav = DesignList(list(TAB_LABELS))
+        self.nav = DesignList(list(TAB_LABELS), icons=list(NAV_ICONS))
         self.nav.setObjectName("SettingsNav")
-        self.nav.setFixedWidth(196)
+        self.nav.setFixedWidth(192)
         self.nav.setCurrentRow(PAGE_ACCESS)
         nav_layout.addWidget(self.nav, 1)
         body.addWidget(self.nav_panel)
@@ -280,6 +417,7 @@ class SettingsPanel(QWidget):
         self.page_stack = QStackedWidget()
         self.page_stack.setObjectName("settingsPages")
         self.scroll_areas: dict[int, QScrollArea] = {}
+        self._page_columns: dict[int, QWidget] = {}
         self.page_stack.addWidget(self._build_access_page())
         self.page_stack.addWidget(self._build_hotkey_page())
         self.page_stack.addWidget(self._build_appearance_page())
@@ -287,6 +425,7 @@ class SettingsPanel(QWidget):
         self.page_stack.addWidget(self._build_personalization_page())
         self.page_stack.addWidget(self._build_pet_page())
         self.page_stack.addWidget(self._build_persona_page())
+        self._wrap_hint_labels()
         content.addWidget(self.tabs_row)
         content.addWidget(self.page_stack, 1)
         body.addLayout(content, 1)
@@ -300,9 +439,10 @@ class SettingsPanel(QWidget):
 
         footer = QWidget()
         footer.setObjectName("settingsFooter")
+        footer.setFixedHeight(64)
         footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         buttons = QHBoxLayout(footer)
-        buttons.setContentsMargins(24, 8, 24, 10)
+        buttons.setContentsMargins(24, 12, 24, 12)
         self.back_button = QPushButton("返回")
         self.back_button.setObjectName("secondaryButton")
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -327,7 +467,32 @@ class SettingsPanel(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._update_nav_mode()
+        self._update_page_widths()
         self._update_tab_scroll_mode()
+
+    def _update_page_widths(self) -> None:
+        narrow = self.width() < SETTINGS_NAV_BREAKPOINT
+        nav = 0 if narrow else 240
+        available = max(280, self.width() - nav - SPACE["page"] * 2 - 10)
+        width = min(LAYOUT["contentMaxWidth"], available)
+        for column in self._page_columns.values():
+            column.setFixedWidth(width)
+
+    def _wrap_hint_labels(self) -> None:
+        for scroll in self.scroll_areas.values():
+            for label in scroll.findChildren(QLabel, "settingsHint"):
+                if label.isHidden() or not label.text().strip():
+                    continue
+                parent = label.parentWidget()
+                layout = parent.layout() if parent is not None else None
+                if not isinstance(layout, SettingsCardLayout):
+                    continue
+                index = layout.indexOf(label)
+                if index < 0:
+                    continue
+                layout.removeWidget(label)
+                frame = Banner.wrap(label)
+                layout.insertWidget(index, frame)
 
     def _select_page(self, index: int) -> None:
         if self._syncing or index < 0:
@@ -341,6 +506,7 @@ class SettingsPanel(QWidget):
             self.nav.setFocus()
         elif self.tabs_row.isVisible():
             self.tabs.setFocus()
+        self.page_changed.emit(index)
         if index == PAGE_PET:
             self.refresh_pet_page()
 
@@ -423,6 +589,7 @@ class SettingsPanel(QWidget):
         )
         component_buttons.addWidget(self.official_import_zip_button)
         component_buttons.addWidget(self.official_import_folder_button)
+        component_buttons.addStretch(1)
         layout.addLayout(component_buttons)
 
         login_buttons = QHBoxLayout()
@@ -446,6 +613,7 @@ class SettingsPanel(QWidget):
         )
         login_buttons.addWidget(self.official_login_button)
         login_buttons.addWidget(self.official_risk_button)
+        login_buttons.addStretch(1)
         layout.addLayout(login_buttons)
         self.official_revoke_button = QPushButton(
             "撤销同意并清除登录数据"
@@ -457,7 +625,7 @@ class SettingsPanel(QWidget):
         self.official_revoke_button.clicked.connect(
             self.official_consent_revoked.emit
         )
-        layout.addWidget(self.official_revoke_button)
+        layout.addWidget(self.official_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_official_web_state(
             installed=False,
             message="实验性官网组件尚未导入。",
@@ -516,6 +684,7 @@ class SettingsPanel(QWidget):
         )
         browser_buttons.addWidget(self.browser_open_button)
         browser_buttons.addWidget(self.browser_risk_button)
+        browser_buttons.addStretch(1)
         layout.addLayout(browser_buttons)
         self.browser_revoke_button = QPushButton(
             "撤销浏览器同意并清除登录数据"
@@ -527,21 +696,36 @@ class SettingsPanel(QWidget):
         self.browser_revoke_button.clicked.connect(
             self.browser_consent_revoked.emit
         )
-        layout.addWidget(self.browser_revoke_button)
+        layout.addWidget(self.browser_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self._update_browser_controls()
 
         layout.addWidget(self._group_title("API 配置"))
-        form = QFormLayout()
+        form = QVBoxLayout()
         form.setContentsMargins(0, 0, 0, 0)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(7)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setSpacing(0)
+        first_field = True
 
         def add_field(label_text: str, field: QWidget) -> None:
+            nonlocal first_field
+            if not first_field:
+                line = QFrame()
+                line.setObjectName("settingsRowDivider")
+                line.setFixedHeight(1)
+                form.addWidget(line)
+            row = QWidget()
+            row.setMinimumHeight(LAYOUT["rowMinHeight"])
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(16)
             label = QLabel(label_text)
             label.setObjectName("settingsFieldLabel")
             self._scrim_labels.append(label)
-            form.addRow(label, field)
+            field.setMinimumWidth(280)
+            field.setMaximumWidth(320)
+            row_layout.addWidget(label, 1)
+            row_layout.addWidget(field, 0, Qt.AlignmentFlag.AlignRight)
+            form.addWidget(row)
+            first_field = False
 
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
@@ -594,7 +778,7 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.work_mode_selection)
 
         layout.addWidget(self._group_title("助手显示"))
-        self.assistant_ball_persistent_checkbox = GlassCheckBox(
+        self.assistant_ball_persistent_checkbox = SwitchRow(
             "进入助手模式时默认显示悬浮球"
         )
         layout.addWidget(self.assistant_ball_persistent_checkbox)
@@ -676,8 +860,6 @@ class SettingsPanel(QWidget):
 
         self.hotkey_editors: dict[str, HotkeyEditor] = {}
         for definition in HOTKEY_DEFINITIONS:
-            label = QLabel(definition.label)
-            label.setObjectName("settingsFieldLabel")
             editor = HotkeyEditor(definition.default, self)
             editor.recorded.connect(
                 lambda _text: self._validate_hotkey_editors()
@@ -712,11 +894,7 @@ class SettingsPanel(QWidget):
                 )
                 editor.availability_label.show()
             self.hotkey_editors[definition.key] = editor
-            row = QVBoxLayout()
-            row.setSpacing(3)
-            row.addWidget(label)
-            row.addWidget(editor)
-            layout.addLayout(row)
+            layout.addWidget(self._setting_row(definition.label, editor, 300))
 
         self.hotkey_editor = self.hotkey_editors["chat"]
         self.screenshot_hotkey_editor = self.hotkey_editors["screenshot"]
@@ -728,18 +906,6 @@ class SettingsPanel(QWidget):
     def _build_appearance_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_APPEARANCE)
         layout.addWidget(self._group_title("外观与行为"))
-
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(7)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
-
-        def add_field(label_text: str, field: QWidget) -> None:
-            label = QLabel(label_text)
-            label.setObjectName("settingsFieldLabel")
-            self._scrim_labels.append(label)
-            form.addRow(label, field)
 
         self.image_max_edge_spin = LargeSpinBox()
         self.image_max_edge_spin.setObjectName("largeSpinBox")
@@ -771,16 +937,15 @@ class SettingsPanel(QWidget):
                 ("light", "dark", "system")[index]
             )
         )
-        add_field("主题", self.theme_segmented)
-        add_field("图片长边", self.image_max_edge_spin)
-        add_field("透明度", opacity_row)
-        layout.addLayout(form)
+        layout.addWidget(self._setting_row("主题", self.theme_segmented, 420))
+        layout.addWidget(self._setting_row("图片长边", self.image_max_edge_spin))
+        layout.addWidget(self._setting_row("透明度", opacity_row))
 
-        self.auto_send_checkbox = GlassCheckBox("截图确定后自动发送")
-        self.no_focus_checkbox = GlassCheckBox(
+        self.auto_send_checkbox = SwitchRow("截图确定后自动发送")
+        self.no_focus_checkbox = SwitchRow(
             "不抢焦点（点击“输入”后编辑）"
         )
-        self.acrylic_checkbox = GlassCheckBox("系统毛玻璃（Acrylic）")
+        self.acrylic_checkbox = SwitchRow("系统毛玻璃（Acrylic）")
         self.acrylic_checkbox.setToolTip(
             "系统材质不可用时会显示原因并使用 Qt 自绘玻璃。"
         )
@@ -810,7 +975,7 @@ class SettingsPanel(QWidget):
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self.screen_auto_send_checkbox = GlassCheckBox(
+        self.screen_auto_send_checkbox = SwitchRow(
             "按键后直接发送"
         )
         self.screen_auto_send_checkbox.setToolTip(
@@ -818,10 +983,6 @@ class SettingsPanel(QWidget):
         )
         layout.addWidget(self.screen_auto_send_checkbox)
 
-        image_edge_label = QLabel("屏幕识别图片长边")
-        image_edge_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(image_edge_label)
-        layout.addWidget(image_edge_label)
         self.screen_image_max_edge_spin = LargeSpinBox()
         self.screen_image_max_edge_spin.setObjectName("largeSpinBox")
         self.screen_image_max_edge_spin.setRange(512, 4096)
@@ -830,12 +991,10 @@ class SettingsPanel(QWidget):
         self.screen_image_max_edge_spin.setValue(
             DEFAULT_SCREEN_RECOGNITION_IMAGE_MAX_EDGE
         )
-        layout.addWidget(self.screen_image_max_edge_spin)
+        layout.addWidget(
+            self._setting_row("屏幕识别图片长边", self.screen_image_max_edge_spin)
+        )
 
-        prompt_label = QLabel("预设提示词")
-        prompt_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(prompt_label)
-        layout.addWidget(prompt_label)
         self.screen_prompt_edit = QPlainTextEdit()
         self.screen_prompt_edit.setObjectName("screenPromptEdit")
         self.screen_prompt_edit.setPlaceholderText(
@@ -845,7 +1004,9 @@ class SettingsPanel(QWidget):
         self.screen_prompt_edit.setPlainText(
             DEFAULT_SCREEN_RECOGNITION_PROMPT
         )
-        layout.addWidget(self.screen_prompt_edit)
+        layout.addWidget(
+            self._setting_row("预设提示词", self.screen_prompt_edit, 480)
+        )
         self.screen_prompt_reset_button = QToolButton()
         self.screen_prompt_reset_button.setObjectName(
             "hotkeyResetButton"
@@ -881,7 +1042,7 @@ class SettingsPanel(QWidget):
         self.screen_revoke_button.clicked.connect(
             self._revoke_screen_consent
         )
-        layout.addWidget(self.screen_revoke_button)
+        layout.addWidget(self.screen_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_screen_consent_state(False)
 
         layout.addWidget(self._group_title("浏览器模式隐私同意"))
@@ -907,7 +1068,7 @@ class SettingsPanel(QWidget):
         self.browser_screen_revoke_button.clicked.connect(
             self.browser_screen_consent_revoked.emit
         )
-        layout.addWidget(self.browser_screen_revoke_button)
+        layout.addWidget(self.browser_screen_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.browser_voice_consent_label = QLabel()
         self.browser_voice_consent_label.setObjectName("settingsHint")
         self.browser_voice_consent_label.setWordWrap(True)
@@ -922,7 +1083,7 @@ class SettingsPanel(QWidget):
         self.browser_voice_revoke_button.clicked.connect(
             self.browser_voice_consent_revoked.emit
         )
-        layout.addWidget(self.browser_voice_revoke_button)
+        layout.addWidget(self.browser_voice_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_browser_screen_consent_state(False)
         self.set_browser_voice_consent_state(False)
 
@@ -935,15 +1096,15 @@ class SettingsPanel(QWidget):
         voice_intro.setWordWrap(True)
         layout.addWidget(voice_intro)
 
-        self.voice_enabled_checkbox = GlassCheckBox("启用语音")
+        self.voice_enabled_checkbox = SwitchRow("启用语音")
         layout.addWidget(self.voice_enabled_checkbox)
-        self.voice_auto_listen_checkbox = GlassCheckBox(
+        self.voice_auto_listen_checkbox = SwitchRow(
             "唤出后自动开始聆听"
         )
-        self.voice_auto_send_checkbox = GlassCheckBox(
+        self.voice_auto_send_checkbox = SwitchRow(
             "识别完自动发送"
         )
-        self.voice_start_tone_checkbox = GlassCheckBox(
+        self.voice_start_tone_checkbox = SwitchRow(
             "聆听开始时播放轻提示音"
         )
         self.voice_enabled_checkbox.toggled.connect(
@@ -953,18 +1114,10 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.voice_auto_send_checkbox)
         layout.addWidget(self.voice_start_tone_checkbox)
 
-        microphone_label = QLabel("麦克风设备")
-        microphone_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(microphone_label)
-        layout.addWidget(microphone_label)
         self.microphone_combo = QComboBox()
         self.microphone_combo.addItem("系统默认输入", "")
-        layout.addWidget(self.microphone_combo)
+        layout.addWidget(self._setting_row("麦克风设备", self.microphone_combo, 360))
 
-        language_label = QLabel("识别语言")
-        language_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(language_label)
-        layout.addWidget(language_label)
         self.voice_language_combo = QComboBox()
         for key, label in (
             ("zh", "中文"),
@@ -975,25 +1128,15 @@ class SettingsPanel(QWidget):
             ("yue", "粤语"),
         ):
             self.voice_language_combo.addItem(label, key)
-        layout.addWidget(self.voice_language_combo)
+        layout.addWidget(self._setting_row("识别语言", self.voice_language_combo, 320))
 
-        voice_form = QFormLayout()
-        voice_form.setContentsMargins(0, 0, 0, 0)
-        voice_form.setHorizontalSpacing(12)
-        voice_form.setVerticalSpacing(7)
-        silence_label = QLabel("静音判定")
-        silence_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(silence_label)
         self.voice_silence_spin = QDoubleSpinBox()
         self.voice_silence_spin.setRange(0.3, 5.0)
         self.voice_silence_spin.setDecimals(1)
         self.voice_silence_spin.setSingleStep(0.1)
         self.voice_silence_spin.setSuffix(" 秒")
         self.voice_silence_spin.setValue(DEFAULT_VOICE_SILENCE_SECONDS)
-        voice_form.addRow(silence_label, self.voice_silence_spin)
-        max_record_label = QLabel("最长录音")
-        max_record_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(max_record_label)
+        layout.addWidget(self._setting_row("静音判定", self.voice_silence_spin))
         self.voice_max_record_spin = LargeSpinBox()
         self.voice_max_record_spin.setObjectName("largeSpinBox")
         self.voice_max_record_spin.setRange(5, 120)
@@ -1001,8 +1144,7 @@ class SettingsPanel(QWidget):
         self.voice_max_record_spin.setValue(
             DEFAULT_VOICE_MAX_RECORD_SECONDS
         )
-        voice_form.addRow(max_record_label, self.voice_max_record_spin)
-        layout.addLayout(voice_form)
+        layout.addWidget(self._setting_row("最长录音", self.voice_max_record_spin))
 
         layout.addWidget(self._group_title("本地模型"))
         self.voice_model_status_label = QLabel("模型未安装")
@@ -1058,7 +1200,7 @@ class SettingsPanel(QWidget):
         self.voice_revoke_button.clicked.connect(
             self._revoke_voice_consent
         )
-        layout.addWidget(self.voice_revoke_button)
+        layout.addWidget(self.voice_revoke_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_voice_consent_state(False)
         self._update_voice_controls(False)
 
@@ -1071,7 +1213,7 @@ class SettingsPanel(QWidget):
         clipboard_hint.setObjectName("settingsHint")
         clipboard_hint.setWordWrap(True)
         layout.addWidget(clipboard_hint)
-        self.browser_clipboard_auto_clear_checkbox = GlassCheckBox(
+        self.browser_clipboard_auto_clear_checkbox = SwitchRow(
             "复制后自动清除剪贴板"
         )
         self.browser_clipboard_auto_clear_checkbox.setChecked(
@@ -1081,10 +1223,6 @@ class SettingsPanel(QWidget):
             self._update_browser_clipboard_controls
         )
         layout.addWidget(self.browser_clipboard_auto_clear_checkbox)
-        clipboard_seconds_label = QLabel("自动清除时间")
-        clipboard_seconds_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(clipboard_seconds_label)
-        layout.addWidget(clipboard_seconds_label)
         self.browser_clipboard_seconds_spin = LargeSpinBox()
         self.browser_clipboard_seconds_spin.setObjectName("largeSpinBox")
         self.browser_clipboard_seconds_spin.setRange(5, 300)
@@ -1092,7 +1230,7 @@ class SettingsPanel(QWidget):
         self.browser_clipboard_seconds_spin.setValue(
             DEFAULT_BROWSER_CLIPBOARD_CLEAR_SECONDS
         )
-        layout.addWidget(self.browser_clipboard_seconds_spin)
+        layout.addWidget(self._setting_row("自动清除时间", self.browser_clipboard_seconds_spin))
         self._update_browser_clipboard_controls(
             self.browser_clipboard_auto_clear_checkbox.isChecked()
         )
@@ -1103,43 +1241,35 @@ class SettingsPanel(QWidget):
     def _build_personalization_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONALIZATION)
         layout.addWidget(self._group_title("名称"))
-        interface_label = QLabel("界面名称")
-        interface_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(interface_label)
-        layout.addWidget(interface_label)
         self.interface_name_edit = QLineEdit()
         self.interface_name_edit.setMaxLength(MAX_INTERFACE_NAME_LENGTH)
         self.interface_name_edit.setPlaceholderText("超级奶蛙助手")
-        layout.addWidget(self.interface_name_edit)
-        interface_hint = QLabel(
-            f"显示在标题栏，最多 {MAX_INTERFACE_NAME_LENGTH} 个字符；"
-            "留空恢复默认。"
-        )
-        interface_hint.setObjectName("settingsHint")
-        interface_hint.setWordWrap(True)
-        layout.addWidget(interface_hint)
-        software_label = QLabel("软件名称")
-        software_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(software_label)
-        layout.addWidget(software_label)
+        layout.addWidget(self._setting_row(
+            "界面名称",
+            self.interface_name_edit,
+            360,
+            f"显示在标题栏，最多 {MAX_INTERFACE_NAME_LENGTH} 个字符；留空恢复默认。",
+        ))
         self.software_name_edit = QLineEdit()
         self.software_name_edit.setMaxLength(MAX_SOFTWARE_NAME_LENGTH)
         self.software_name_edit.setPlaceholderText("奶蛙的荣光")
-        layout.addWidget(self.software_name_edit)
-        software_hint = QLabel(
+        layout.addWidget(self._setting_row(
+            "软件名称",
+            self.software_name_edit,
+            360,
             f"用于托盘、任务栏活动窗口、关于和弹窗，最多 "
-            f"{MAX_SOFTWARE_NAME_LENGTH} 个字符；留空恢复默认。"
-        )
-        software_hint.setObjectName("settingsHint")
-        software_hint.setWordWrap(True)
-        layout.addWidget(software_hint)
+            f"{MAX_SOFTWARE_NAME_LENGTH} 个字符；留空恢复默认。",
+        ))
 
         layout.addWidget(self._group_title("背景"))
         self.background_status_label = QLabel("使用主题默认背景")
         self.background_status_label.setObjectName("settingsHint")
         self.background_status_label.setWordWrap(True)
         layout.addWidget(self.background_status_label)
-        background_buttons = QHBoxLayout()
+        background_buttons = QWidget()
+        background_button_layout = QHBoxLayout(background_buttons)
+        background_button_layout.setContentsMargins(0, 0, 0, 0)
+        background_button_layout.setSpacing(8)
         self.background_select_button = QPushButton("选择背景图")
         self.background_select_button.setObjectName("sendButton")
         self.background_select_button.clicked.connect(
@@ -1151,20 +1281,19 @@ class SettingsPanel(QWidget):
         self.background_reset_button.clicked.connect(
             lambda: self.reset_personalization_requested.emit("background")
         )
-        background_buttons.addWidget(self.background_select_button)
-        background_buttons.addWidget(self.background_reset_button)
-        layout.addLayout(background_buttons)
+        background_button_layout.addWidget(self.background_select_button)
+        background_button_layout.addWidget(self.background_reset_button)
+        background_button_layout.addStretch(1)
+        layout.addWidget(self._setting_row("背景图片", background_buttons, 360))
 
-        mode_row = QFormLayout()
-        mode_label = QLabel("显示方式")
-        mode_label.setObjectName("settingsFieldLabel")
-        self._scrim_labels.append(mode_label)
         self.background_mode_combo = QComboBox()
         self.background_mode_combo.addItem("填充（等比裁剪）", "cover")
         self.background_mode_combo.addItem("适应（完整显示）", "contain")
         self.background_mode_combo.addItem("居中（不缩放）", "center")
-        mode_row.addRow(mode_label, self.background_mode_combo)
-        layout.addLayout(mode_row)
+        layout.addWidget(self._setting_row(
+            "显示方式", self.background_mode_combo, 320,
+            "决定背景图片如何适配窗口。",
+        ))
 
         self.background_blur_slider = QSlider(Qt.Orientation.Horizontal)
         self.background_blur_slider.setRange(0, 20)
@@ -1177,6 +1306,8 @@ class SettingsPanel(QWidget):
         blur_layout.setContentsMargins(0, 0, 0, 0)
         blur_layout.addWidget(self.background_blur_slider, 1)
         blur_layout.addWidget(self.background_blur_value)
+        layout.addWidget(self._setting_row("模糊", blur_row, 420))
+
         self.background_dim_slider = QSlider(Qt.Orientation.Horizontal)
         self.background_dim_slider.setRange(
             MIN_BACKGROUND_DIM,
@@ -1191,10 +1322,7 @@ class SettingsPanel(QWidget):
         dim_layout.setContentsMargins(0, 0, 0, 0)
         dim_layout.addWidget(self.background_dim_slider, 1)
         dim_layout.addWidget(self.background_dim_value)
-        background_form = QFormLayout()
-        background_form.addRow("模糊", blur_row)
-        background_form.addRow("暗化", dim_row)
-        layout.addLayout(background_form)
+        layout.addWidget(self._setting_row("暗化", dim_row, 420))
         self.background_dim_warning = QLabel(
             "背景较亮时文字可能不够清晰"
         )
@@ -1210,16 +1338,17 @@ class SettingsPanel(QWidget):
             ("title_logo", "标题栏圆形 logo"),
             ("ball", "悬浮球形象"),
         ):
-            label = QLabel(label_text)
-            label.setObjectName("settingsFieldLabel")
-            self._scrim_labels.append(label)
-            layout.addWidget(label)
             status = QLabel("使用默认图标")
             status.setObjectName("settingsHint")
             status.setWordWrap(True)
             self.icon_status_labels[key] = status
+            holder = QWidget()
+            holder_layout = QVBoxLayout(holder)
+            holder_layout.setContentsMargins(0, 0, 0, 0)
+            holder_layout.setSpacing(6)
+            holder_layout.addWidget(status)
             row = QHBoxLayout()
-            row.addWidget(status, 1)
+            row.setSpacing(6)
             select_button = QPushButton("选择图片")
             select_button.setObjectName("secondaryButton")
             select_button.clicked.connect(
@@ -1239,14 +1368,17 @@ class SettingsPanel(QWidget):
             )
             row.addWidget(select_button)
             row.addWidget(reset_button)
+            row.addStretch(1)
+            holder_layout.addLayout(row)
             self.icon_select_buttons[key] = select_button
-            layout.addLayout(row)
+            layout.addWidget(self._setting_row(label_text, holder, 300))
+
         self.all_icons_button = QPushButton("全部使用同一张图")
-        self.all_icons_button.setObjectName("sendButton")
+        self.all_icons_button.setObjectName("secondaryButton")
         self.all_icons_button.clicked.connect(
             self.backgrounds_icons_same_requested.emit
         )
-        layout.addWidget(self.all_icons_button)
+        layout.addWidget(self.all_icons_button, 0, Qt.AlignmentFlag.AlignLeft)
 
         layout.addWidget(self._group_title("桌面快捷方式"))
         self.shortcut_hint_label = QLabel(
@@ -1262,6 +1394,7 @@ class SettingsPanel(QWidget):
         self.shortcut_status_label.setWordWrap(True)
         layout.addWidget(self.shortcut_status_label)
         shortcut_buttons = QHBoxLayout()
+        shortcut_buttons.setSpacing(8)
         self.create_shortcut_button = QPushButton(
             "创建/更新桌面快捷方式"
         )
@@ -1277,7 +1410,10 @@ class SettingsPanel(QWidget):
         )
         shortcut_buttons.addWidget(self.create_shortcut_button)
         shortcut_buttons.addWidget(self.delete_shortcut_button)
-        layout.addLayout(shortcut_buttons)
+        shortcut_buttons.addStretch(1)
+        shortcut_holder = QWidget()
+        shortcut_holder.setLayout(shortcut_buttons)
+        layout.addWidget(shortcut_holder)
 
         self.reset_all_personalization_button = QPushButton(
             "全部恢复默认"
@@ -1288,7 +1424,7 @@ class SettingsPanel(QWidget):
         self.reset_all_personalization_button.clicked.connect(
             lambda: self.reset_personalization_requested.emit("all")
         )
-        layout.addWidget(self.reset_all_personalization_button)
+        layout.addWidget(self.reset_all_personalization_button, 0, Qt.AlignmentFlag.AlignLeft)
 
         self.interface_name_edit.editingFinished.connect(
             self._emit_personalization_preview
@@ -1310,9 +1446,7 @@ class SettingsPanel(QWidget):
 
     def _build_pet_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PET)
-        heading = QLabel("桌宠")
-        heading.setObjectName("settingsGroupTitle")
-        layout.addWidget(heading)
+        layout.addWidget(self._group_title("连接状态"))
         self.pet_hint = QLabel("正在连接桌宠…")
         self.pet_hint.setObjectName("settingsHint")
         self.pet_hint.setWordWrap(True)
@@ -1320,20 +1454,25 @@ class SettingsPanel(QWidget):
         self.pet_retry_button = QPushButton("重新连接")
         self.pet_retry_button.setObjectName("secondaryButton")
         self.pet_retry_button.clicked.connect(self.refresh_pet_page)
-        layout.addWidget(self.pet_retry_button)
+        layout.addWidget(self.pet_retry_button, 0, Qt.AlignmentFlag.AlignLeft)
 
+        layout.addWidget(self._group_title("桌宠设置"))
         self.pet_form = QWidget()
         self.pet_form.setObjectName("petForm")
-        form = QFormLayout(self.pet_form)
+        form = QVBoxLayout(self.pet_form)
         form.setContentsMargins(0, 0, 0, 0)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setSpacing(0)
+        first_row = True
 
-        def label(text: str) -> QLabel:
-            item = QLabel(text)
-            item.setObjectName("settingsFieldLabel")
-            return item
+        def add_row(row: QWidget) -> None:
+            nonlocal first_row
+            if not first_row:
+                line = QFrame()
+                line.setObjectName("settingsRowDivider")
+                line.setFixedHeight(1)
+                form.addWidget(line)
+            form.addWidget(row)
+            first_row = False
 
         self.pet_scale_slider = QSlider(Qt.Orientation.Horizontal)
         self.pet_scale_slider.setRange(50, 150)
@@ -1348,10 +1487,10 @@ class SettingsPanel(QWidget):
         scale_layout.setContentsMargins(0, 0, 0, 0)
         scale_layout.addWidget(self.pet_scale_slider, 1)
         scale_layout.addWidget(self.pet_scale_value)
-        form.addRow(label("大小"), scale_row)
+        add_row(self._setting_row("大小", scale_row, 420))
 
-        self.pet_sound_checkbox = GlassCheckBox("启用声音")
-        form.addRow(label("声音"), self.pet_sound_checkbox)
+        self.pet_sound_checkbox = SwitchRow("启用声音")
+        add_row(self.pet_sound_checkbox)
 
         self.pet_volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.pet_volume_slider.setRange(0, 100)
@@ -1366,24 +1505,24 @@ class SettingsPanel(QWidget):
         volume_layout.setContentsMargins(0, 0, 0, 0)
         volume_layout.addWidget(self.pet_volume_slider, 1)
         volume_layout.addWidget(self.pet_volume_value)
-        form.addRow(label("音量"), volume_row)
+        add_row(self._setting_row("音量", volume_row, 420))
 
-        self.pet_mute_checkbox = GlassCheckBox("静音")
+        self.pet_mute_checkbox = SwitchRow("静音")
         self.pet_mute_checkbox.toggled.connect(self._pet_mute_changed)
-        form.addRow(label("静音"), self.pet_mute_checkbox)
+        add_row(self.pet_mute_checkbox)
 
-        self.pet_autorun_checkbox = GlassCheckBox("开机自启（主程序）")
-        form.addRow(label("开机自启"), self.pet_autorun_checkbox)
+        self.pet_autorun_checkbox = SwitchRow("开机自启（主程序）")
+        add_row(self.pet_autorun_checkbox)
 
-        self.pet_autohide_checkbox = GlassCheckBox("全屏时自动隐藏")
-        form.addRow(label("全屏隐藏"), self.pet_autohide_checkbox)
+        self.pet_autohide_checkbox = SwitchRow("全屏时自动隐藏")
+        add_row(self.pet_autohide_checkbox)
 
         self.pet_click_combo = QComboBox()
         self.pet_click_combo.addItems(["打开对话", "无"])
-        form.addRow(label("单击行为"), self.pet_click_combo)
+        add_row(self._setting_row("单击行为", self.pet_click_combo))
 
-        self.pet_double_checkbox = GlassCheckBox("双击触发表情动作")
-        form.addRow(label("双击动作"), self.pet_double_checkbox)
+        self.pet_double_checkbox = SwitchRow("双击触发表情动作")
+        add_row(self.pet_double_checkbox)
 
         self.pet_delay_slider = QSlider(Qt.Orientation.Horizontal)
         self.pet_delay_slider.setRange(250, 600)
@@ -1398,7 +1537,7 @@ class SettingsPanel(QWidget):
         delay_layout.setContentsMargins(0, 0, 0, 0)
         delay_layout.addWidget(self.pet_delay_slider, 1)
         delay_layout.addWidget(self.pet_delay_value)
-        form.addRow(label("单击延迟"), delay_row)
+        add_row(self._setting_row("单击延迟", delay_row, 420))
 
         self._pet_controls = [
             self.pet_scale_slider, self.pet_sound_checkbox,
@@ -1485,12 +1624,10 @@ class SettingsPanel(QWidget):
 
     def _build_persona_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONA)
-        heading = QLabel("人设")
-        heading.setObjectName("settingsGroupTitle")
+        layout.addWidget(self._group_title("人设"))
         body = QLabel("即将支持。人设语气与提示词将在 P5 提供。")
         body.setObjectName("settingsHint")
         body.setWordWrap(True)
-        layout.addWidget(heading)
         layout.addWidget(body)
         layout.addStretch()
         return scroll
@@ -1509,6 +1646,7 @@ class SettingsPanel(QWidget):
         scroll.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
+        scroll.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, scroll))
         scroll.setSizePolicy(
             QSizePolicy.Policy.Ignored,
             QSizePolicy.Policy.Ignored,
@@ -1516,27 +1654,64 @@ class SettingsPanel(QWidget):
         scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         content = QWidget()
         content.setObjectName("settingsContent")
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(16, 12, 16, 16)
-        layout.setSpacing(10)
+        outer = QHBoxLayout(content)
+        outer.setContentsMargins(SPACE["page"], SPACE["xl"],
+                                 SPACE["page"], SPACE["page"])
+        outer.setSpacing(0)
+        column = QWidget()
+        column.setFixedWidth(LAYOUT["contentMaxWidth"])
+        column.setSizePolicy(QSizePolicy.Policy.Fixed,
+                             QSizePolicy.Policy.Preferred)
+        col = QVBoxLayout(column)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(SPACE["gap"])
+        title = QLabel(PAGE_TITLES[index])
+        title.setObjectName("pageTitle")
+        subtitle = QLabel(PAGE_DESCRIPTIONS[index])
+        subtitle.setObjectName("pageSubtitle")
+        subtitle.setWordWrap(True)
+        col.addWidget(title)
+        col.addWidget(subtitle)
+        body = SettingsBodyLayout()
+        col.addLayout(body)
+        outer.addWidget(column, 0, Qt.AlignmentFlag.AlignLeft)
+        outer.addStretch(1)
         scroll.setWidget(content)
         self.scroll_areas[index] = scroll
-        return scroll, layout
+        self._page_columns[index] = column
+        return scroll, body
 
     def _group_title(self, text: str) -> QWidget:
-        container = QWidget()
-        layout = QVBoxLayout(container)
+        return _GroupTitle(text)
+
+    def _setting_row(
+        self,
+        label_text: str,
+        field: QWidget,
+        width: int = 320,
+        description: str = "",
+    ) -> QWidget:
+        row = QWidget()
+        row.setMinimumHeight(LAYOUT["rowMinHeight"])
+        layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        label = QLabel(text)
-        label.setObjectName("settingsGroupTitle")
-        divider = QFrame()
-        divider.setObjectName("settingsDivider")
-        divider.setFrameShape(QFrame.Shape.HLine)
-        divider.setFixedHeight(1)
-        layout.addWidget(label)
-        layout.addWidget(divider)
-        return container
+        layout.setSpacing(16)
+        text = QVBoxLayout()
+        text.setContentsMargins(0, 0, 0, 0)
+        text.setSpacing(2)
+        label = QLabel(label_text)
+        label.setObjectName("rowTitle")
+        self._scrim_labels.append(label)
+        text.addWidget(label)
+        if description:
+            hint = QLabel(description)
+            hint.setObjectName("rowDescription")
+            hint.setWordWrap(True)
+            text.addWidget(hint)
+        layout.addLayout(text, 1)
+        field.setFixedWidth(width)
+        layout.addWidget(field, 0, Qt.AlignmentFlag.AlignRight)
+        return row
 
     def set_values(self, config: AppConfig, api_key: str | None) -> None:
         self._loading_settings = True

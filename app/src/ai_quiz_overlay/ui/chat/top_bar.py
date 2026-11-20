@@ -37,6 +37,10 @@ class ChatTopBar(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedHeight(54)
         self._drag_offset: QPoint | None = None
+        self._settings_saved = False
+        self._chat_title = ""
+        self._chat_status = ""
+        self._chat_model = ""
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 6, 10, 6)
@@ -140,6 +144,27 @@ class ChatTopBar(QWidget):
 
     def set_settings_page_active(self, active: bool) -> None:
         self.settings_button.setVisible(not active)
+
+    def set_settings_context(self, page: str | None) -> None:
+        if page is not None:
+            if not self._settings_saved:
+                self._chat_title = self.title_label.text()
+                self._chat_status = self.status_label.text()
+                self._chat_model = self.model_label.text()
+                self._settings_saved = True
+            self.title_label.setText("设置")
+            self.status_label.setText(page)
+            self.dot.hide()
+            self.model_label.hide()
+            return
+        if not self._settings_saved:
+            return
+        self.title_label.setText(self._chat_title)
+        self.status_label.setText(self._chat_status)
+        self.model_label.setText(self._chat_model)
+        self.dot.show()
+        self.model_label.show()
+        self._settings_saved = False
 
     def set_input_mode_active(self, active: bool) -> None:
         return

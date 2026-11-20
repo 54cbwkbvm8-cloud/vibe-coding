@@ -245,6 +245,7 @@ class MainWindow(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(0)
+        self._root_layout = root
 
         self._sidebar_backdrop = SidebarBackdrop(self)
         self._sidebar_backdrop.setGeometry(0, 0, 272, self.height())
@@ -498,6 +499,7 @@ class MainWindow(QWidget):
             self.settings_back_requested.emit
         )
         self.settings_panel.theme_preview.connect(self.apply_theme_setting)
+        self.settings_panel.page_changed.connect(self._settings_page_changed)
         self.settings_panel.save_requested.connect(
             self.settings_save_requested.emit
         )
@@ -930,12 +932,14 @@ class MainWindow(QWidget):
         if self._compact_mode:
             self.set_compact_mode(False)
         self._settings_active = True
+        self._root_layout.setContentsMargins(0, 0, 0, 0)
         self.title_bar.set_settings_page_active(True)
+        self.title_bar.set_left_inset(240)
         self.sidebar.hide()
         self._sidebar_backdrop.hide()
         self.input_bar.hide()
-        self.title_bar.set_left_inset(0)
         self._page_stack.setCurrentWidget(self.settings_panel)
+        self._settings_page_changed(self.settings_panel.tabs.currentIndex())
         self._update_settings_backdrop()
         if self._pending_persona:
             self._pending_persona = False
@@ -949,26 +953,36 @@ class MainWindow(QWidget):
         if not self._settings_active:
             self._settings_backdrop.hide()
             return
-        narrow = (self.settings_panel.width() or (self.width() - 24)) < 860
+        narrow = (self.settings_panel.width() or self.width()) < 860
         if narrow:
+            self.title_bar.set_left_inset(0)
             self._settings_backdrop.hide()
             self._chrome.set_settings(False)
             return
-        top = self.title_bar.geometry().bottom()
-        self._settings_backdrop.setGeometry(0, top, 232,
-                                            max(0, self.height() - top))
+        self.title_bar.set_left_inset(240)
+        self._settings_backdrop.setGeometry(0, 0, 240,
+                                            max(0, self.height()))
         self._settings_backdrop.show()
         self._settings_backdrop.raise_()
         self._body.raise_()
         self._chrome.raise_()
         self._chrome.set_settings(True)
 
+    def _settings_page_changed(self, index: int) -> None:
+        if self._settings_active:
+            self.title_bar.set_settings_context(
+                self.settings_panel.tabs.tabText(index)
+            )
+
     @Slot()
     def show_chat_page(self) -> None:
         if self._api_config is not None:
             self.set_window_opacity(self._api_config.opacity)
         self._settings_active = False
+        self._root_layout.setContentsMargins(12, 12, 12, 12)
         self.title_bar.set_settings_page_active(False)
+        self.title_bar.set_settings_context(None)
+        self.title_bar.set_left_inset(0)
         self._settings_backdrop.hide()
         self._chrome.set_settings(False)
         self.input_bar.show()

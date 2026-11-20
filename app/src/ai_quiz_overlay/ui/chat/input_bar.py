@@ -140,7 +140,7 @@ class ChatInputBar(QWidget):
 
         self.hint = QLabel(HINT)
         self.hint.setProperty("muted", True)
-        self.hint.setStyleSheet("font-size:11px;")
+        self.hint.setStyleSheet("font-size:12px;")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setVisible(not compact)
         layout.addWidget(self.hint)

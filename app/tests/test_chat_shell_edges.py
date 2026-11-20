@@ -45,7 +45,7 @@ class ChatShellEdgeTests(unittest.TestCase):
         for theme in ("light", "dark"):
             window, image = self.make_image(theme)
             colors = TOKENS[theme]
-            surface = QColor(colors["surfaceAlt"])
+            surface = QColor(colors["surface"])
             border = QColor(colors["border"])
             bg = QColor(colors["bg"])
             width, height = image.width(), image.height()
@@ -130,7 +130,7 @@ class ChatShellEdgeTests(unittest.TestCase):
             self.app.processEvents()
             image = window.grab().toImage()
             colors = TOKENS[theme]
-            surface = QColor(colors["surfaceAlt"])
+            surface = QColor(colors["surface"])
             width, height = image.width(), image.height()
             for y in range(20, height - 20):
                 self.assertTrue(close(image.pixelColor(2, y), surface),

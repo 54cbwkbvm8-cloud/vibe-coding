@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from .design.mode import widget_mode
-from .design.radius import BASE_RADIUS
+from .design.radius import BASE_RADIUS, radius_for_size
 from .design.theme import TOKENS
 
 
@@ -36,13 +36,14 @@ class SpinStepButton(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         background = QColor(colors["surfaceAlt"])
         if self.isDown():
-            background = QColor(colors["border"])
+            background = QColor(colors["pressed"])
         elif self.underMouse():
-            background = QColor(colors["borderStrong"])
-        painter.setPen(QPen(QColor(colors["border"]), 1))
+            background = QColor(colors["hover"])
+        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
         painter.setBrush(background)
-        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1),
-                                BASE_RADIUS, BASE_RADIUS)
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        radius = radius_for_size(rect.width(), rect.height())
+        painter.drawRoundedRect(rect, radius, radius)
 
         center = QPointF(self.width() / 2, self.height() / 2)
         width = 5.0
