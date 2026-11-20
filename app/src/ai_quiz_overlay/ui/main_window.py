@@ -66,6 +66,8 @@ from ..win32.session_lock import SessionLockFilter
 from ..win32.topmost import TopmostError, apply_topmost, remove_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
 from .brand_assets import load_app_icon, title_logo_pixmap
+from .chat.backdrop import SidebarBackdrop
+from .chat.chrome import ChromeOverlay
 from .chat.input_bar import ChatInputBar
 from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
@@ -78,7 +80,7 @@ from .settings_panel import SettingsPanel, SettingsValues
 from .styles import APP_STYLE
 
 
-SIDEBAR_BREAKPOINT = 720
+SIDEBAR_BREAKPOINT = 732
 
 HTLEFT = 10
 HTRIGHT = 11
@@ -239,6 +241,10 @@ class MainWindow(QWidget):
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(0)
 
+        self._sidebar_backdrop = SidebarBackdrop(self)
+        self._sidebar_backdrop.setGeometry(0, 0, 272, self.height())
+        self._sidebar_backdrop.lower()
+
         self._body = QWidget()
         self._body.setObjectName("ChatBody")
         body = QHBoxLayout(self._body)
@@ -267,6 +273,12 @@ class MainWindow(QWidget):
         main.addWidget(self._compact_bar)
         body.addWidget(self._main_column, 1)
         root.addWidget(self._body, 1)
+
+        self._chrome = ChromeOverlay(self)
+        self._chrome.set_sources(self.sidebar, self.title_bar, self.input_bar,
+                                 self._compact_bar)
+        self._chrome.setGeometry(0, 0, self.width(), self.height())
+        self._chrome.raise_()
 
         self._settings_active = False
         self._overlay_open = False
@@ -313,15 +325,12 @@ class MainWindow(QWidget):
         self._scrim.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._scrim.hide()
         self._scrim.installEventFilter(self)
-        self._overlay = QWidget(self)
-        self._overlay.setObjectName("SidebarOverlay")
-        self._overlay.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        overlay_layout = QHBoxLayout(self._overlay)
-        overlay_layout.setContentsMargins(0, 0, 0, 0)
-        overlay_layout.setSpacing(0)
-        self._overlay_sidebar = SidebarContent(self.session_store)
-        overlay_layout.addWidget(self._overlay_sidebar)
-        self._overlay.hide()
+        self._overlay_panel = SidebarBackdrop(self)
+        self._overlay_panel.setObjectName("SidebarOverlay")
+        self._overlay_panel.hide()
+        self._overlay = self._overlay_panel
+        self._overlay_sidebar = SidebarContent(self.session_store,
+                                               parent=self._overlay_panel)
         self._overlay_sidebar.new_requested.connect(self.start_new_conversation)
         self._overlay_sidebar.clear_requested.connect(self.clear_conversations)
         self._overlay_sidebar.conversation_selected.connect(self.select_conversation)
@@ -363,16 +372,26 @@ class MainWindow(QWidget):
         narrow = self.width() < SIDEBAR_BREAKPOINT
         if self._compact_mode or self._settings_active:
             self.sidebar.hide()
+            self._sidebar_backdrop.hide()
             self.title_bar.set_menu_visible(False)
             self._close_sidebar_overlay()
+            self._chrome.set_compact(self._compact_mode)
+            self._chrome.update()
             return
         if narrow:
             self.sidebar.hide()
+            self._sidebar_backdrop.hide()
             self.title_bar.set_menu_visible(True)
         else:
             self.sidebar.show()
+            self._sidebar_backdrop.show()
+            self._sidebar_backdrop.raise_()
+            self._body.raise_()
+            self._chrome.raise_()
             self.title_bar.set_menu_visible(False)
             self._close_sidebar_overlay()
+        self._chrome.set_compact(self._compact_mode)
+        self._chrome.update()
 
     def toggle_sidebar(self) -> None:
         if self._compact_mode or self._settings_active:
@@ -400,9 +419,9 @@ class MainWindow(QWidget):
         self._overlay.hide()
 
     def _position_sidebar_overlay(self) -> None:
-        top = self.title_bar.geometry().bottom() + 1
-        self._scrim.setGeometry(0, top, self.width(), max(0, self.height() - top))
-        self._overlay.setGeometry(0, top, 260, max(0, self.height() - top))
+        self._scrim.setGeometry(0, 0, self.width(), self.height())
+        self._overlay.setGeometry(0, 0, 272, self.height())
+        self._overlay_sidebar.setGeometry(12, 12, 260, max(0, self.height() - 24))
 
     def eventFilter(self, source, event) -> bool:
         if source is self._scrim and event.type() == QEvent.Type.MouseButtonPress:
@@ -412,6 +431,8 @@ class MainWindow(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._sidebar_backdrop.setGeometry(0, 0, 272, self.height())
+        self._chrome.setGeometry(0, 0, self.width(), self.height())
         self._apply_sidebar_mode()
         if self._overlay_open:
             self._position_sidebar_overlay()

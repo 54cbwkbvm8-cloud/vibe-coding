@@ -125,7 +125,7 @@ class SidebarContent(QWidget):
         self.settings_row.clicked.connect(self.settings_requested.emit)
         layout.addWidget(self.settings_row)
 
-        footer = QLabel("API Key 仅保存在本机，使用 Windows 加密保存")
+        footer = QLabel("API Key 仅保存在本机，\n使用 Windows 加密保存")
         footer.setWordWrap(True)
         footer.setProperty("muted", True)
         footer.setStyleSheet("font-size:11px;")

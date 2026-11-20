@@ -269,27 +269,20 @@ QFrame#Banner[level="error"] QLabel {{
 }}
 
 QWidget#ChatSidebar {{
-    background: {colors['surfaceAlt']};
-    border-right: 1px solid {colors['border']};
-}}
-QWidget#SidebarOverlay {{
-    background: {colors['surfaceAlt']};
-    border-right: 1px solid {colors['border']};
+    background: transparent;
+    border: none;
 }}
 QWidget#ChatScrim {{
     background: rgba(0, 0, 0, 102);
 }}
 QWidget#ChatTopBar {{
     background: {colors['bg']};
-    border-bottom: 1px solid {colors['border']};
 }}
 QWidget#ChatBody, QWidget#ChatMainColumn, QWidget#ChatPage,
 QWidget#ChatMessageList, QWidget#ChatInputBar {{
     background: transparent;
 }}
-QWidget#ChatInputBar {{
-    border-top: 1px solid {colors['border']};
-}}
+
 QListWidget#ConversationList {{
     background: transparent;
     border: none;
