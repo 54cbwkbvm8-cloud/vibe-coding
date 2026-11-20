@@ -46,7 +46,7 @@
 
 ## 全量与遗留验收
 
-- `suite-edge-final2/SUMMARY.txt`：Python 363 项 0 失败 0 跳过，桌宠 98 PASS，
+- `suite-bubble/SUMMARY.txt`：Python 364 项 0 失败 0 跳过，桌宠 98 PASS，
   桥接 81 PASS，C# 构建 0，`RESULT=PASS`。
 - `p2-leftovers/`：右键菜单 7 项在断开时全 0、连接时全 1；一次性文件拖入后
   回收站条目 1→2、饥饿 5→6、原文件消失，`RESULT=PASS`。
@@ -66,6 +66,7 @@
 - 前后对比：compare-edge-light.png (local evidence archive)、
   compare-edge-dark.png (local evidence archive)；未修改图片在
   `edge-before/1x|2x/`。
-- 全量：`suite-edge-final2/SUMMARY.txt`，Python **363**、桌宠 98、桥接 81。
-- **仍存在、未改**：助手气泡外层边框 + Markdown 视图内层边框形成双层框；
-  建议下一步把 MarkdownView 的 viewport/frame 背景设为透明并去掉内层边框。
+- 全量：`suite-bubble/SUMMARY.txt`，Python **364**、桌宠 98、桥接 81。
+- **气泡双层框已按用户决定移除**：MarkdownView frame/lineWidth 归零、viewport
+  背景透明；外层气泡边框/内边距不变。前后对比 `compare-bubble-{light,dark}.png`，
+  修改前 `bubble-before/1x|2x`；像素测试确认仅一层边框，文字位移 1px。

@@ -107,7 +107,10 @@
   紧凑模式只留顶栏 + 单行输入。焦点顺序见 DESIGN_SYSTEM §14，测试覆盖前四段。
 - **测试**：`test_conversation_store.py`（9）、`test_main_window_sessions.py`（17）、
   `test_chat_shell_edges.py`（2）、`test_chat_session.py` 新增 2 项；
-  Python 全套 **363 项 0 失败 0 跳过**。
+  Python 全套 **364 项 0 失败 0 跳过**。
+- **气泡内层边框移除**：`MarkdownView` 的 frame/lineWidth 归零、viewport 背景透明，
+  外层气泡 1px 边框和内边距不变；像素测试确认只有一层边框，文字位移 1px。
+  证据：`p4/compare-bubble-{light,dark}.png`、`p4/bubble-before/`。
 - **贴边/分隔线修正（2026-11-20 下午）**：侧栏改为全出血背景
   `chat/backdrop.py`（左/上/下贴窗口，左角 14 圆角，右侧直立分隔），
   顶栏/输入区横线由 `chat/chrome.py` 从分隔线画到窗口右边缘；内容外边距
@@ -136,7 +139,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/suite-edge-final2/SUMMARY.txt`：**363 项 0 失败 0 跳过**，
+`docs/baseline/p4/suite-bubble/SUMMARY.txt`：**364 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）
