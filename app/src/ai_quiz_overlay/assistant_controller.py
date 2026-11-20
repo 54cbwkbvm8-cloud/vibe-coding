@@ -18,6 +18,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QImage
 from .config import AppConfig, AssistantBallPosition
 from .services.chat_provider import ChatRequest, ProviderUnavailableError
 from .services.chat_session import ASSISTANT_SYSTEM_PROMPT, ChatSession
+from .services.conversation_store import ConversationStore
 from .services.image_payload import ImagePayloadError, image_to_data_url
 from .services.provider_registry import create_chat_provider
 from .services.provider_worker import ProviderChatWorker
@@ -59,13 +60,17 @@ class AssistantController(QObject):
     exit_requested = Signal()
     auto_listen_requested = Signal()
     voice_input_requested = Signal()
+    show_full_answer_requested = Signal(int)
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None,
+                 session_store: ConversationStore | None = None) -> None:
         super().__init__(parent)
         self.ball = AssistantBall()
         self.input_bar = AssistantInputBar()
         self.bubble = AssistantBubble()
         self.voice = VoiceController(self)
+        self._session_store = session_store
+        self._conversation = None
         self._session = ChatSession(ASSISTANT_SYSTEM_PROMPT)
         self._config = AppConfig()
         self._api_key = ""
@@ -98,6 +103,7 @@ class AssistantController(QObject):
             self.start_new_conversation
         )
         self.bubble.stop_requested.connect(self.stop_generation)
+        self.bubble.show_full_answer_requested.connect(self._show_full_answer)
         self.voice.listening_started.connect(self._voice_started)
         self.voice.listening_finished.connect(self._voice_finished)
         self.voice.listening_cancelled.connect(self._voice_cancelled)
@@ -302,6 +308,7 @@ class AssistantController(QObject):
         if not self._api_key:
             self._show_error("尚未配置 API Key，请先在设置中填写并保存。")
             return False
+        self._ensure_conversation()
         try:
             provider = create_chat_provider(self._config.access_method)
             image_data_url = None
@@ -330,6 +337,10 @@ class AssistantController(QObject):
             self._show_error(str(exc))
             return False
 
+        if self._session_store is not None and self._conversation is not None:
+            self._session_store.record_question(
+                self._conversation, question, has_image=image_data_url is not None
+            )
         self.input_bar.input.clear()
         self.input_bar.hide()
         self.input_bar.set_busy(True)
@@ -380,11 +391,30 @@ class AssistantController(QObject):
         self._after_stop_callback = callback
         self.stop_generation()
 
+    def _show_full_answer(self) -> None:
+        self._ensure_conversation()
+        if self._conversation is not None:
+            self.show_full_answer_requested.emit(self._conversation.id)
+
+    def _ensure_conversation(self) -> None:
+        if self._session_store is None:
+            return
+        if self._conversation is None:
+            self._conversation = self._session_store.create(
+                "assistant", activate=False
+            )
+            self._session = self._conversation.session
+
     @Slot()
     def start_new_conversation(self) -> None:
         if self.is_busy or self.is_listening:
             return
         self._session.clear()
+        if self._session_store is not None:
+            self._conversation = self._session_store.create(
+                "assistant", activate=False
+            )
+            self._session = self._conversation.session
         self.bubble.clear_conversation()
         self.show_input()
 
@@ -439,6 +469,8 @@ class AssistantController(QObject):
         self.ball.set_state("idle")
         if self._stream_kind == "completed":
             self._session.complete_turn(self._stream_message)
+            if self._session_store is not None and self._conversation is not None:
+                self._session_store.touch(self._conversation)
             self.bubble.show_result()
         elif self._stream_kind == "cancelled":
             self._session.cancel_turn()

@@ -45,6 +45,7 @@ from .personalization_runtime import (
     set_brand_runtime,
 )
 from .services.chat_provider import ProviderUnavailableError
+from .services.conversation_store import ConversationStore
 from .services.browser_clipboard import BrowserClipboardGuard, ClipboardError
 from .services.official_web import (
     BROWSER_MODE_RISK_ITEMS,
@@ -157,6 +158,7 @@ class ApplicationController(QObject):
         self._official_component_status_value = None
         self._browser_capture_snapshot: BrowserCaptureSnapshot | None = None
         self._browser_voice_active = False
+        self._main_voice_active = False
         self._browser_chromium_version = ""
 
         try:
@@ -224,11 +226,12 @@ class ApplicationController(QObject):
             self._api_key = None
             self._credential_problem = str(exc)
 
-        self.window = MainWindow()
+        self.session_store = ConversationStore()
+        self.window = MainWindow(self.session_store)
         self.window.apply_brand(self._brand_runtime)
         self.window.restore_saved_geometry(self._config.window_geometry)
         self.window.load_api_settings(self._config, self._api_key)
-        self.assistant = AssistantController(self)
+        self.assistant = AssistantController(self, session_store=self.session_store)
         self.assistant.configure(self._config, self._api_key)
         self.assistant.apply_brand(self._brand_runtime)
         self.preview_voice = VoiceController(self)
@@ -245,6 +248,9 @@ class ApplicationController(QObject):
         )
         self.assistant.settings_requested.connect(self.open_settings)
         self.assistant.exit_requested.connect(self.request_exit)
+        self.assistant.show_full_answer_requested.connect(
+            self.show_assistant_conversation
+        )
         self.assistant.auto_listen_requested.connect(
             self.start_assistant_voice
         )
@@ -2211,6 +2217,33 @@ class ApplicationController(QObject):
         self.assistant.start_voice_listening("input")
 
     @Slot()
+    def start_main_voice(self) -> None:
+        if not self.window.isVisible():
+            self.window.show_overlay()
+        if self.preview_voice.listening:
+            self.preview_voice.stop()
+            return
+        if not self._config.voice_enabled:
+            self.window.show_notice(
+                "语音当前未启用，请在设置中启用并安装本地模型。"
+            )
+            return
+        if not self._confirm_voice_consent():
+            return
+        valid, message = model_files_present()
+        if not valid:
+            self.window.show_notice(
+                f"{message}。请先安装本地 SenseVoice 模型。"
+            )
+            self.open_voice_model_dialog()
+            return
+        self._main_voice_active = True
+        self.window.set_listening(True)
+        if not self.preview_voice.start(self._voice_settings()):
+            self._main_voice_active = False
+            self.window.set_listening(False)
+
+    @Slot()
     def start_preview_voice(self) -> None:
         if not self.screen_recognition_preview.isVisible():
             return
@@ -2268,6 +2301,9 @@ class ApplicationController(QObject):
 
     @Slot()
     def _preview_voice_started(self) -> None:
+        if self._main_voice_active:
+            self.window.set_listening(True)
+            return
         if self._browser_voice_active:
             self.official_web_process.set_voice_state("listening")
         else:
@@ -2275,6 +2311,11 @@ class ApplicationController(QObject):
 
     @Slot(str)
     def _preview_voice_finished(self, transcript: str) -> None:
+        if self._main_voice_active:
+            self._main_voice_active = False
+            self.window.set_listening(False)
+            self.window.input_bar.append_text(transcript)
+            return
         if self._browser_voice_active:
             self._browser_voice_active = False
             self.official_web_process.set_voice_state("idle")
@@ -2300,6 +2341,10 @@ class ApplicationController(QObject):
 
     @Slot()
     def _preview_voice_cancelled(self) -> None:
+        if self._main_voice_active:
+            self._main_voice_active = False
+            self.window.set_listening(False)
+            return
         if self._browser_voice_active:
             self._browser_voice_active = False
             self.official_web_process.set_voice_state("idle")
@@ -2310,6 +2355,11 @@ class ApplicationController(QObject):
 
     @Slot(str)
     def _preview_voice_failed(self, message: str) -> None:
+        if self._main_voice_active:
+            self._main_voice_active = False
+            self.window.set_listening(False)
+            self.window.show_notice(message)
+            return
         if self._browser_voice_active:
             self._browser_voice_active = False
             self.official_web_process.set_voice_state("idle")
@@ -2425,6 +2475,10 @@ class ApplicationController(QObject):
         panel.set_browser_voice_consent_state(
             self._config.browser_voice_consent_version >= 1
         )
+
+    def show_assistant_conversation(self, conversation_id: int) -> None:
+        self.window.show_overlay()
+        self.window.select_conversation(conversation_id)
 
     def _cancel_all_voice(self) -> None:
         assistant = getattr(self, "assistant", None)

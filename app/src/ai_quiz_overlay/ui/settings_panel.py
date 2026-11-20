@@ -75,6 +75,7 @@ PAGE_HOTKEYS = 1
 PAGE_APPEARANCE = 2
 PAGE_RECOGNITION = 3
 PAGE_PERSONALIZATION = 4
+PAGE_PERSONA = 5
 
 
 class KeyboardTabBar(QTabBar):
@@ -234,6 +235,7 @@ class SettingsPanel(QWidget):
         self.tabs.addTab("外观")
         self.tabs.addTab("识别与语音")
         self.tabs.addTab("个性化")
+        self.tabs.addTab("人设")
         tabs_row_layout.addWidget(self.tabs)
 
         self.page_stack = QStackedWidget()
@@ -246,6 +248,7 @@ class SettingsPanel(QWidget):
             self._build_screen_recognition_page()
         )
         self.page_stack.addWidget(self._build_personalization_page())
+        self.page_stack.addWidget(self._build_persona_page())
         self.tabs.currentChanged.connect(self.page_stack.setCurrentIndex)
         self.page_stack.currentChanged.connect(self.tabs.setCurrentIndex)
         outer.addWidget(self.tabs_row)
@@ -1232,6 +1235,21 @@ class SettingsPanel(QWidget):
         )
         layout.addStretch()
         return scroll
+
+    def _build_persona_page(self) -> QScrollArea:
+        scroll, layout = self._new_page(PAGE_PERSONA)
+        heading = QLabel("人设")
+        heading.setObjectName("settingsGroupTitle")
+        body = QLabel("即将支持。人设语气与提示词将在 P5 提供。")
+        body.setObjectName("settingsHint")
+        body.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(body)
+        layout.addStretch()
+        return scroll
+
+    def show_persona_page(self) -> None:
+        self.tabs.setCurrentIndex(PAGE_PERSONA)
 
     def _new_page(self, index: int) -> tuple[QScrollArea, QVBoxLayout]:
         scroll = QScrollArea()

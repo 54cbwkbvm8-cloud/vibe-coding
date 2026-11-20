@@ -394,6 +394,7 @@ class AssistantBubble(QWidget):
     closed = Signal()
     new_conversation_requested = Signal()
     stop_requested = Signal()
+    show_full_answer_requested = Signal()
     activity = Signal()
 
     def __init__(self) -> None:
@@ -442,6 +443,10 @@ class AssistantBubble(QWidget):
         self.stop_button = QPushButton("停止")
         self.stop_button.setObjectName("secondaryButton")
         self.stop_button.clicked.connect(self.stop_requested.emit)
+        self.view_button = QToolButton()
+        self.view_button.setObjectName("secondaryButton")
+        self.view_button.setText("在主窗口查看")
+        self.view_button.clicked.connect(self.show_full_answer_requested.emit)
         self.copy_button = QToolButton()
         self.copy_button.setObjectName("secondaryButton")
         self.copy_button.setText("复制")
@@ -456,6 +461,7 @@ class AssistantBubble(QWidget):
         self.close_button.clicked.connect(self.close_bubble)
         buttons.addWidget(self.stop_button)
         buttons.addStretch()
+        buttons.addWidget(self.view_button)
         buttons.addWidget(self.copy_button)
         buttons.addWidget(self.new_button)
         buttons.addWidget(self.close_button)

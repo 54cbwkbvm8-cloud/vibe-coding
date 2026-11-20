@@ -1,0 +1,173 @@
+"""Sidebar conversation list with rounded selection and hover delete."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
+from PySide6.QtWidgets import (
+    QListWidget,
+    QListWidgetItem,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+)
+
+from ..design.radius import BASE_RADIUS
+from ..design.mode import palette_mode, widget_mode
+from ..design.theme import TOKENS
+from ..design.icons import paint_icon
+
+ID_ROLE = int(Qt.ItemDataRole.UserRole) + 10
+SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 11
+DELETE_WIDTH = 28
+
+
+class ConversationDelegate(QStyledItemDelegate):
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        return QSize(0, 32)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        widget = option.widget
+        palette = widget.palette() if widget is not None else option.palette
+        mode = widget_mode(widget) if widget is not None else palette_mode(palette)
+        colors = TOKENS[mode]
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        surface = QRectF(option.rect.adjusted(2, 1, -2, -1))
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        if selected:
+            painter.setBrush(QColor(colors["accent"]))
+            painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
+        elif hovered:
+            painter.setBrush(QColor(colors["surfaceAlt"]))
+            painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
+
+        title = index.data(Qt.ItemDataRole.DisplayRole) or ""
+        source = index.data(SOURCE_ROLE) or ""
+        fg = QColor(colors["accentText"] if selected else colors["text"])
+        muted = QColor(colors["surfaceAlt"] if selected else colors["textMuted"])
+
+        source_width = 36
+        delete = hovered
+        right_pad = DELETE_WIDTH if delete else 8
+        text_rect = surface.adjusted(10, 0, -source_width - right_pad - 6, 0)
+        title_font = QFont(option.font)
+        title_font.setPixelSize(13)
+        painter.setFont(title_font)
+        painter.setPen(fg)
+        metrics = QFontMetrics(title_font)
+        elided = metrics.elidedText(str(title), Qt.TextElideMode.ElideRight,
+                                    max(10, int(text_rect.width())))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         elided)
+
+        source_font = QFont(option.font)
+        source_font.setPixelSize(11)
+        painter.setFont(source_font)
+        painter.setPen(muted)
+        source_rect = surface.adjusted(surface.width() - source_width - right_pad, 0,
+                                       -right_pad, 0)
+        painter.drawText(source_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                         str(source))
+
+        if delete:
+            icon_rect = QRectF(surface.right() - DELETE_WIDTH + 6, surface.top() + 4,
+                               DELETE_WIDTH - 12, surface.height() - 8)
+            paint_icon(painter, "close", icon_rect, fg, 1.4)
+        painter.restore()
+
+
+class ConversationList(QListWidget):
+    conversation_selected = Signal(int)
+    delete_requested = Signal(int)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("ConversationList")
+        self.setItemDelegate(ConversationDelegate(self))
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.setUniformItemSizes(True)
+        self._loading = False
+        self._hover_row = -1
+        self.currentItemChanged.connect(self._current_changed)
+        self.itemEntered.connect(self._item_entered)
+
+    def set_conversations(self, rows: list[dict], active_id: int | None) -> None:
+        self._loading = True
+        self.clear()
+        active_row = -1
+        for row in rows:
+            item = QListWidgetItem(str(row["title"]))
+            item.setData(ID_ROLE, int(row["id"]))
+            item.setData(SOURCE_ROLE, str(row["source"]))
+            item.setSizeHint(QSize(0, 32))
+            self.addItem(item)
+            if int(row["id"]) == active_id:
+                active_row = self.count() - 1
+        if active_row >= 0:
+            self.setCurrentRow(active_row)
+        self._loading = False
+
+    def _current_changed(self, current: QListWidgetItem | None, _previous) -> None:
+        if self._loading or current is None:
+            return
+        self.conversation_selected.emit(int(current.data(ID_ROLE)))
+
+    def _item_entered(self, item: QListWidgetItem) -> None:
+        row = self.row(item)
+        if row != self._hover_row:
+            self._hover_row = row
+            self.viewport().update()
+
+    def _row_at(self, pos) -> int:
+        item = self.itemAt(pos)
+        return self.row(item) if item is not None else -1
+
+    def mouseMoveEvent(self, event) -> None:
+        row = self._row_at(event.position().toPoint())
+        if row != self._hover_row:
+            self._hover_row = row
+            self.viewport().update()
+        if row >= 0 and self._in_delete_zone(event.position().toPoint()):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover_row = -1
+        self.viewport().update()
+        super().leaveEvent(event)
+
+    def _in_delete_zone(self, pos) -> bool:
+        item = self.itemAt(pos)
+        if item is None:
+            return False
+        rect = self.visualItemRect(item)
+        return pos.x() >= rect.right() - DELETE_WIDTH
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._in_delete_zone(
+                event.position().toPoint()):
+            item = self.itemAt(event.position().toPoint())
+            if item is not None:
+                self.delete_requested.emit(int(item.data(ID_ROLE)))
+                event.accept()
+                return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            item = self.currentItem()
+            if item is not None:
+                self.delete_requested.emit(int(item.data(ID_ROLE)))
+                event.accept()
+                return
+        super().keyPressEvent(event)

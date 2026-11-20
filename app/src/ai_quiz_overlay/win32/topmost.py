@@ -8,6 +8,7 @@ from ..platform_support import require_windows
 
 
 HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOACTIVATE = 0x0010
@@ -55,6 +56,35 @@ def apply_topmost(hwnd: int) -> None:
     if not succeeded:
         raise TopmostError(
             f"SetWindowPos 置顶失败，Win32 错误码：{ctypes.get_last_error()}。"
+        )
+
+
+def remove_topmost(hwnd: int) -> None:
+    """Leave the topmost layer without moving, resizing or activating."""
+    require_windows("取消窗口置顶")
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SetWindowPos.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_uint,
+    ]
+    user32.SetWindowPos.restype = ctypes.c_bool
+    flags = (
+        SWP_NOMOVE
+        | SWP_NOSIZE
+        | SWP_NOACTIVATE
+        | SWP_NOOWNERZORDER
+        | SWP_SHOWWINDOW
+    )
+    if not user32.SetWindowPos(ctypes.c_void_p(hwnd),
+                               ctypes.c_void_p(HWND_NOTOPMOST),
+                               0, 0, 0, 0, flags):
+        raise TopmostError(
+            f"SetWindowPos 取消置顶失败，Win32 错误码：{ctypes.get_last_error()}。"
         )
 
 

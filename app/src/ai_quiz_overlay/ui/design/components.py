@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .icons import paint_icon
+from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
 from .theme import CONTROL, TOKENS
 
@@ -83,29 +85,21 @@ class LineIconButton(QAbstractButton):
         super().leaveEvent(event)
 
     def paintEvent(self, _event) -> None:
-        mode = "dark" if self.palette().color(self.backgroundRole()).lightness() < 128 else "light"
+        mode = widget_mode(self)
         colors = TOKENS[mode]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.underMouse():
+        checked = self.isCheckable() and self.isChecked()
+        if checked:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colors["accent"]))
+            painter.drawRoundedRect(QRectF(self.rect()), BASE_RADIUS, BASE_RADIUS)
+        elif self.underMouse():
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(colors["surfaceAlt"]))
             painter.drawRoundedRect(QRectF(self.rect()), BASE_RADIUS, BASE_RADIUS)
-        painter.setPen(QPen(QColor(colors["text"]), 1.5, Qt.PenStyle.SolidLine,
-                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        cx, cy = self.width() / 2, self.height() / 2
-        if self.kind == "minimize":
-            painter.drawLine(int(cx - 6), int(cy), int(cx + 6), int(cy))
-        elif self.kind == "tray":
-            painter.drawLine(int(cx - 6), int(cy + 4), int(cx + 6), int(cy + 4))
-            painter.drawLine(int(cx - 4), int(cy - 4), int(cx), int(cy + 1))
-            painter.drawLine(int(cx + 4), int(cy - 4), int(cx), int(cy + 1))
-        elif self.kind == "compact":
-            painter.drawRect(int(cx - 7), int(cy - 6), 6, 6)
-            painter.drawRect(int(cx + 1), int(cy), 6, 6)
-        elif self.kind == "pin":
-            painter.drawEllipse(QRectF(cx - 4, cy - 7, 8, 8))
-            painter.drawLine(int(cx), int(cy + 1), int(cx), int(cy + 7))
+        paint_icon(painter, self.kind, QRectF(6, 6, self.width() - 12, self.height() - 12),
+                   QColor(colors["accentText"] if checked else colors["text"]), 1.5)
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
@@ -152,7 +146,7 @@ class Switch(QAbstractButton):
         return QSize(44, 32)
 
     def paintEvent(self, _event) -> None:
-        mode = "dark" if self.palette().color(self.backgroundRole()).lightness() < 128 else "light"
+        mode = widget_mode(self)
         colors = TOKENS[mode]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -299,7 +293,7 @@ class Slider(QSlider):
         handle = self.style().subControlRect(
             QStyle.ComplexControl.CC_Slider, option,
             QStyle.SubControl.SC_SliderHandle, self)
-        mode = "dark" if self.palette().color(QPalette.ColorRole.Base).lightness() < 128 else "light"
+        mode = widget_mode(self)
         colors = TOKENS[mode]
         rect = QRectF(handle).adjusted(-2, -2, 2, 2)
         radius = radius_for_size(rect.width(), rect.height())

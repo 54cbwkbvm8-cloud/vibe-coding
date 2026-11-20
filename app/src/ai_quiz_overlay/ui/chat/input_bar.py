@@ -1,0 +1,209 @@
+"""Bottom composer: auto-growing input, screenshot/mic/send, hint."""
+
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPalette, QPen
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..design.components import LineIconButton
+from ..design.icons import paint_icon
+from ..design.radius import BASE_RADIUS
+from ..design.mode import widget_mode
+from ..design.theme import TOKENS
+from ..screenshot_preview import ScreenshotPreview
+
+HINT = "Enter 发送 · Shift+Enter 换行 · 回答可能有误，重要内容请自行核对"
+
+
+class AutoTextEdit(QPlainTextEdit):
+    send_requested = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setPlaceholderText("输入问题，Enter 发送…")
+        self.setTabChangesFocus(True)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.textChanged.connect(self._adjust_height)
+        self._adjust_height()
+
+    def _adjust_height(self) -> None:
+        line = max(16, self.fontMetrics().lineSpacing())
+        doc_height = self.document().size().height()
+        lines = max(1, min(6, math.ceil(doc_height / max(1, line))))
+        self.setFixedHeight(line * lines + 16)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        is_enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        has_shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if is_enter and not has_shift:
+            self.send_requested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class SendButton(QAbstractButton):
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(36, 36)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._busy = False
+
+    def sizeHint(self) -> QSize:
+        return QSize(36, 36)
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.setToolTip("停止生成" if busy else "发送")
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        mode = widget_mode(self)
+        colors = TOKENS[mode]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if not self.isEnabled():
+            fill = QColor(colors["surfaceAlt"])
+            ink = QColor(colors["textDisabled"])
+        elif self.isDown():
+            fill = QColor(colors["border"])
+            ink = QColor(colors["accentText"])
+        else:
+            fill = QColor(colors["accent"])
+            ink = QColor(colors["accentText"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
+        paint_icon(painter, "stop" if self._busy else "send",
+                   rect.adjusted(8, 8, -8, -8), ink, 1.7)
+        if self.hasFocus():
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(colors["focus"]), 2))
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), BASE_RADIUS, BASE_RADIUS)
+        painter.end()
+
+
+class ChatInputBar(QWidget):
+    send_requested = Signal()
+    stop_requested = Signal()
+    screenshot_requested = Signal()
+    voice_requested = Signal()
+    text_changed = Signal(str)
+
+    def __init__(self, parent=None, compact: bool = False) -> None:
+        super().__init__(parent)
+        self.setObjectName("ChatInputBar")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._busy = False
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 6, 14, 10)
+        layout.setSpacing(6)
+
+        self.screenshot_preview = ScreenshotPreview()
+        self.screenshot_preview.remove_requested.connect(self.clear_screenshot)
+        layout.addWidget(self.screenshot_preview)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.input = AutoTextEdit()
+        self.input.send_requested.connect(self._send_or_stop)
+        self.input.textChanged.connect(self._text_changed)
+        row.addWidget(self.input, 1)
+
+        self.screenshot_button = LineIconButton("camera", "区域截图（Ctrl+Alt+A）")
+        self.screenshot_button.clicked.connect(self.screenshot_requested.emit)
+        row.addWidget(self.screenshot_button)
+        self.mic_button = LineIconButton("mic", "语音输入")
+        self.mic_button.setEnabled(False)
+        self.mic_button.clicked.connect(self.voice_requested.emit)
+        row.addWidget(self.mic_button)
+        self.send_button = SendButton()
+        self.send_button.setToolTip("发送")
+        self.send_button.clicked.connect(self._send_or_stop)
+        row.addWidget(self.send_button)
+        layout.addLayout(row)
+
+        self.hint = QLabel(HINT)
+        self.hint.setProperty("muted", True)
+        self.hint.setStyleSheet("font-size:11px;")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setVisible(not compact)
+        layout.addWidget(self.hint)
+        self._update_send_enabled()
+
+    def _send_or_stop(self) -> None:
+        if self._busy:
+            self.stop_requested.emit()
+        else:
+            self.send_requested.emit()
+
+    def _text_changed(self) -> None:
+        self._update_send_enabled()
+        self.text_changed.emit(self.input.toPlainText())
+
+    def _update_send_enabled(self) -> None:
+        self.send_button.setEnabled(self._busy or bool(self.input.toPlainText().strip()))
+
+    def text(self) -> str:
+        return self.input.toPlainText()
+
+    def set_text(self, text: str) -> None:
+        self.input.setPlainText(text)
+
+    def clear(self) -> None:
+        self.input.clear()
+
+    def focus_input(self) -> None:
+        self.input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.input.selectAll()
+
+    def append_text(self, text: str) -> None:
+        cursor = self.input.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        self.input.setTextCursor(cursor)
+        self.input.insertPlainText(text)
+        self.input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.input.setEnabled(not busy)
+        self.screenshot_button.setEnabled(not busy)
+        self.send_button.set_busy(busy)
+        self.send_button.setEnabled(True)
+        self._update_send_enabled()
+
+    def set_send_enabled(self, enabled: bool) -> None:
+        self.send_button.setEnabled(enabled or self._busy)
+
+    def set_voice_available(self, available: bool) -> None:
+        self.mic_button.setEnabled(available)
+        self.mic_button.setToolTip("语音输入" if available else "语音未启用")
+
+    def set_listening(self, listening: bool) -> None:
+        self.mic_button.setToolTip("正在聆听…" if listening else "语音输入")
+        self.mic_button.setProperty("listening", listening)
+        self.mic_button.update()
+
+    def set_screenshot(self, image) -> None:
+        self.screenshot_preview.set_image(image)
+
+    def screenshot_image(self):
+        return self.screenshot_preview.image()
+
+    def clear_screenshot(self) -> None:
+        self.screenshot_preview.clear_image()

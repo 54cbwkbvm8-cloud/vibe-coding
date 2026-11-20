@@ -267,6 +267,111 @@ QFrame#Banner[level="error"] {{
 QFrame#Banner[level="error"] QLabel {{
     color: {colors['danger']};
 }}
+
+QWidget#ChatSidebar {{
+    background: {colors['surfaceAlt']};
+    border-right: 1px solid {colors['border']};
+}}
+QWidget#SidebarOverlay {{
+    background: {colors['surfaceAlt']};
+    border-right: 1px solid {colors['border']};
+}}
+QWidget#ChatScrim {{
+    background: rgba(0, 0, 0, 102);
+}}
+QWidget#ChatTopBar {{
+    background: {colors['bg']};
+    border-bottom: 1px solid {colors['border']};
+}}
+QWidget#ChatBody, QWidget#ChatMainColumn, QWidget#ChatPage,
+QWidget#ChatMessageList, QWidget#ChatInputBar {{
+    background: transparent;
+}}
+QWidget#ChatInputBar {{
+    border-top: 1px solid {colors['border']};
+}}
+QListWidget#ConversationList {{
+    background: transparent;
+    border: none;
+}}
+QLabel#sessionTitle {{
+    color: {colors['text']};
+}}
+QFrame#AssistantBubble {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QFrame#UserBubble {{
+    background: {colors['accent']};
+    border: 1px solid {colors['accent']};
+    border-radius: {base}px;
+}}
+QFrame#ErrorBubble {{
+    background: {colors['surface']};
+    border: 1px solid {colors['danger']};
+    border-radius: {base}px;
+}}
+QLabel#UserBubbleText {{
+    color: {colors['accentText']};
+}}
+QLabel#ErrorBubbleText {{
+    color: {colors['text']};
+}}
+QLabel#BubbleImage {{
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QToolButton#bubbleCopy {{
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {radius_for_size(22, 22)}px;
+    color: {colors['textMuted']};
+    padding: 1px 8px;
+}}
+QToolButton#bubbleCopy:hover {{
+    background: {colors['border']};
+    color: {colors['text']};
+}}
+QToolButton#sidebarClear {{
+    background: transparent;
+    border: none;
+    color: {colors['textMuted']};
+    padding: 1px 4px;
+}}
+QToolButton#sidebarClear:hover {{
+    color: {colors['text']};
+}}
+QToolButton#officialRiskBadge {{
+    color: {colors['text']};
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {radius_for_size(24, 24)}px;
+    padding: 2px 8px;
+    font-size: 11px;
+}}
+QWidget#screenshotPreview {{
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QLabel#screenshotThumbnail {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QToolButton#deleteScreenshotButton {{
+    color: {colors['danger']};
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {radius_for_size(24, 24)}px;
+    padding: 3px 8px;
+}}
+QLabel#sectionLabel {{
+    color: {colors['textMuted']};
+    font-size: 12px;
+}}
 """
 
 

@@ -110,7 +110,8 @@ class GlassUITests(unittest.TestCase):
         window.set_compact_mode(True)
         self.assertTrue(window.is_compact)
         self.assertLess(window.height(), 200)
-        self.assertTrue(window._body.isHidden())
+        self.assertTrue(window._page_stack.isHidden())
+        self.assertTrue(window.sidebar.isHidden())
         self.assertFalse(window._compact_bar.isHidden())
         self.assertEqual(window.current_window_geometry(), expanded)
 
@@ -200,9 +201,11 @@ class GlassUITests(unittest.TestCase):
         window = MainWindow()
         margins = window.layout().contentsMargins()
         self.assertEqual(THEME.shadow_margin, 0)
+        # P4 uses a 12 px content inset so square child backgrounds never
+        # touch the rounded window corners; it is not a shadow margin.
         self.assertEqual(
             (margins.left(), margins.top(), margins.right(), margins.bottom()),
-            (0, 0, 0, 0),
+            (12, 12, 12, 12),
         )
         self.assertTrue(
             window.windowFlags()
@@ -312,8 +315,8 @@ class GlassUITests(unittest.TestCase):
     def test_settings_tabs_keep_all_existing_controls(self) -> None:
         panel = SettingsPanel()
         panel.set_values(AppConfig(), "")
-        self.assertEqual(panel.tabs.count(), 5)
-        self.assertEqual(panel.page_stack.count(), 5)
+        self.assertEqual(panel.tabs.count(), 6)
+        self.assertEqual(panel.page_stack.count(), 6)
         self.assertEqual(panel.tabs.tabText(PAGE_ACCESS), "接入")
         self.assertEqual(panel.tabs.tabText(PAGE_HOTKEYS), "快捷键")
         self.assertEqual(panel.tabs.tabText(PAGE_APPEARANCE), "外观")
@@ -484,14 +487,14 @@ class GlassUITests(unittest.TestCase):
             window.show()
             self.app.processEvents()
             self.assertEqual(
-                window.title_bar.title_label.textFormat(),
+                window.sidebar.name_label.textFormat(),
                 Qt.TextFormat.PlainText,
             )
             self.assertEqual(
-                window.title_bar.title_label.toolTip(),
+                window.sidebar.name_label.toolTip(),
                 runtime.interface_name,
             )
-            self.assertIn("…", window.title_bar.title_label.text())
+            self.assertIn("…", window.sidebar.name_label.text())
             self.assertEqual(window.windowTitle(), runtime.software_name)
             self.assertGreater(
                 window.title_bar.settings_button.width(),
@@ -538,7 +541,7 @@ class GlassUITests(unittest.TestCase):
                     ).alpha(),
                     0,
                 )
-                self.assertFalse(window._glass_cache.isNull())
+                self.assertIsNone(window._glass_cache)
                 window.hide()
                 window.deleteLater()
             finally:

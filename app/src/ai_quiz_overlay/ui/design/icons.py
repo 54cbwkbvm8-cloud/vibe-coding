@@ -1,0 +1,111 @@
+"""Monochrome line icons shared by the chat window."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+
+
+def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
+               stroke: float = 1.5) -> None:
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(color, stroke, Qt.PenStyle.SolidLine,
+               Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+    cx, cy = rect.center().x(), rect.center().y()
+
+    if kind in ("minimize",):
+        painter.drawLine(QPointF(x + w * 0.25, cy), QPointF(x + w * 0.75, cy))
+    elif kind == "tray":
+        painter.drawLine(QPointF(x + w * 0.25, y + h * 0.64),
+                         QPointF(x + w * 0.75, y + h * 0.64))
+        painter.drawLine(QPointF(x + w * 0.38, y + h * 0.36),
+                         QPointF(cx, y + h * 0.56))
+        painter.drawLine(QPointF(x + w * 0.62, y + h * 0.36),
+                         QPointF(cx, y + h * 0.56))
+    elif kind == "compact":
+        painter.drawRect(QRectF(x + w * 0.22, y + h * 0.26, w * 0.34, h * 0.34))
+        painter.drawRect(QRectF(x + w * 0.44, y + h * 0.44, w * 0.34, h * 0.34))
+    elif kind == "expand":
+        painter.drawRect(QRectF(x + w * 0.18, y + h * 0.18, w * 0.40, h * 0.40))
+        painter.drawRect(QRectF(x + w * 0.42, y + h * 0.42, w * 0.40, h * 0.40))
+    elif kind == "pin":
+        path = QPainterPath()
+        path.moveTo(cx, y + h * 0.22)
+        path.lineTo(cx + w * 0.14, y + h * 0.38)
+        path.lineTo(cx + w * 0.08, y + h * 0.56)
+        path.lineTo(cx - w * 0.08, y + h * 0.56)
+        path.lineTo(cx - w * 0.14, y + h * 0.38)
+        path.closeSubpath()
+        painter.drawPath(path)
+        painter.drawLine(QPointF(cx, y + h * 0.56), QPointF(cx, y + h * 0.78))
+    elif kind == "settings":
+        painter.drawEllipse(QPointF(cx, cy), w * 0.19, h * 0.19)
+        for index in range(6):
+            import math
+            angle = math.radians(index * 60)
+            inner = QPointF(cx + math.cos(angle) * w * 0.25,
+                            cy + math.sin(angle) * h * 0.25)
+            outer = QPointF(cx + math.cos(angle) * w * 0.36,
+                            cy + math.sin(angle) * h * 0.36)
+            painter.drawLine(inner, outer)
+    elif kind == "persona":
+        path = QPainterPath()
+        path.moveTo(cx, y + h * 0.72)
+        path.cubicTo(x + w * 0.12, y + h * 0.48, x + w * 0.18, y + h * 0.26,
+                     cx, y + h * 0.38)
+        path.cubicTo(x + w * 0.82, y + h * 0.26, x + w * 0.88, y + h * 0.48,
+                     cx, y + h * 0.72)
+        painter.drawPath(path)
+    elif kind == "menu":
+        for factor in (0.32, 0.5, 0.68):
+            painter.drawLine(QPointF(x + w * 0.25, y + h * factor),
+                             QPointF(x + w * 0.75, y + h * factor))
+    elif kind == "mic":
+        painter.drawRoundedRect(
+            QRectF(cx - w * 0.12, y + h * 0.22, w * 0.24, h * 0.34),
+            w * 0.12, w * 0.12)
+        painter.drawArc(QRectF(cx - w * 0.24, y + h * 0.36, w * 0.48, h * 0.34),
+                        200 * 16, 140 * 16)
+        painter.drawLine(QPointF(cx, y + h * 0.72), QPointF(cx, y + h * 0.82))
+    elif kind == "camera":
+        painter.drawRoundedRect(QRectF(x + w * 0.18, y + h * 0.32,
+                                       w * 0.64, h * 0.42), w * 0.08, w * 0.08)
+        painter.drawEllipse(QPointF(cx, y + h * 0.53), w * 0.12, h * 0.12)
+        painter.drawLine(QPointF(x + w * 0.34, y + h * 0.32),
+                         QPointF(x + w * 0.38, y + h * 0.24))
+        painter.drawLine(QPointF(x + w * 0.38, y + h * 0.24),
+                         QPointF(x + w * 0.62, y + h * 0.24))
+        painter.drawLine(QPointF(x + w * 0.62, y + h * 0.24),
+                         QPointF(x + w * 0.66, y + h * 0.32))
+    elif kind == "send":
+        painter.drawLine(QPointF(cx, y + h * 0.72), QPointF(cx, y + h * 0.28))
+        painter.drawLine(QPointF(cx, y + h * 0.28), QPointF(x + w * 0.32, y + h * 0.46))
+        painter.drawLine(QPointF(cx, y + h * 0.28), QPointF(x + w * 0.68, y + h * 0.46))
+    elif kind == "stop":
+        painter.setBrush(color)
+        painter.drawRect(QRectF(cx - w * 0.16, cy - h * 0.16, w * 0.32, h * 0.32))
+    elif kind == "copy":
+        painter.drawRoundedRect(QRectF(x + w * 0.30, y + h * 0.30,
+                                       w * 0.42, h * 0.42), w * 0.08, w * 0.08)
+        painter.drawRoundedRect(QRectF(x + w * 0.20, y + h * 0.20,
+                                       w * 0.32, h * 0.32), w * 0.06, w * 0.06)
+    elif kind == "close":
+        painter.drawLine(QPointF(x + w * 0.34, y + h * 0.34),
+                         QPointF(x + w * 0.66, y + h * 0.66))
+        painter.drawLine(QPointF(x + w * 0.66, y + h * 0.34),
+                         QPointF(x + w * 0.34, y + h * 0.66))
+    elif kind in ("info", "error"):
+        painter.drawEllipse(QPointF(cx, cy), w * 0.34, h * 0.34)
+        if kind == "info":
+            painter.drawLine(QPointF(cx, cy - h * 0.16), QPointF(cx, cy + h * 0.18))
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(cx, cy - h * 0.24), w * 0.035, h * 0.035)
+        else:
+            painter.drawLine(QPointF(cx, cy - h * 0.16), QPointF(cx, cy + h * 0.10))
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(cx, cy + h * 0.22), w * 0.035, h * 0.035)
+    painter.restore()

@@ -9,6 +9,7 @@ from PySide6.QtCore import (
     QEvent,
     QPoint,
     QRect,
+    QRectF,
     QSize,
     QThread,
     Qt,
@@ -18,11 +19,16 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QCloseEvent,
+    QColor,
     QGuiApplication,
     QHideEvent,
+    QKeySequence,
     QPainter,
     QPaintEvent,
+    QPainterPath,
+    QPen,
     QPixmap,
+    QShortcut,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
@@ -38,7 +44,7 @@ from PySide6.QtWidgets import (
 from ..config import AppConfig, WindowGeometry
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
-from ..services.chat_session import ChatSession
+from ..services.conversation_store import ConversationStore
 from ..services.chat_provider import (
     ChatRequest,
     ProviderUnavailableError,
@@ -57,19 +63,22 @@ from ..win32.native_resize import (
     NativeResizeFilter,
 )
 from ..win32.session_lock import SessionLockFilter
-from ..win32.topmost import TopmostError, apply_topmost
+from ..win32.topmost import TopmostError, apply_topmost, remove_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
-from .answer_view import AnswerView
-from .brand_assets import load_app_icon
-from .compact_bar import CompactBar
-from .glass_renderer import draw_glass_window
+from .brand_assets import load_app_icon, title_logo_pixmap
+from .chat.input_bar import ChatInputBar
+from .chat.message_view import ChatMessageList
+from .chat.sidebar import SidebarContent
+from .chat.top_bar import ChatTopBar
+from .design.qss import build_palette, build_qss
+from .design.theme import TOKENS
+from .design.window import window_path
 from .personalized_background import GlassSurfaceRenderer
-from .question_input import QuestionInput
-from .screenshot_preview import ScreenshotPreview
 from .settings_panel import SettingsPanel, SettingsValues
 from .styles import APP_STYLE
-from .title_bar import TitleBar
 
+
+SIDEBAR_BREAKPOINT = 720
 
 HTLEFT = 10
 HTRIGHT = 11
@@ -116,12 +125,14 @@ class MainWindow(QWidget):
     browser_screen_consent_revoked = Signal()
     browser_voice_consent_revoked = Signal()
     access_method_requested = Signal(str)
+    voice_input_requested = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, session_store: ConversationStore | None = None) -> None:
         super().__init__()
         self._thread: QThread | None = None
         self._worker: ProviderChatWorker | None = None
-        self._chat_session = ChatSession()
+        self.session_store = session_store or ConversationStore()
+        self.session_store.add_listener(self._on_conversations_changed)
         self._api_config: AppConfig | None = None
         self._api_key: str | None = None
         self._pending_question = ""
@@ -138,7 +149,7 @@ class MainWindow(QWidget):
         self._acrylic_active = False
         self._acrylic_reason = ""
         self._compact_mode = False
-        self._expanded_size = QSize(420, 560)
+        self._expanded_size = QSize(980, 700)
         self._glass_cache: QPixmap | None = None
         self._glass_cache_key: tuple | None = None
         self._brand_runtime = current_brand_runtime()
@@ -173,8 +184,9 @@ class MainWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.resize(420, 560)
-        self.setStyleSheet(APP_STYLE)
+        self.resize(980, 700)
+        self._theme_mode = "light"
+        self.setStyleSheet(build_qss(self._theme_mode))
 
         self._topmost_timer = QTimer(self)
         self._topmost_timer.setInterval(1500)
@@ -185,6 +197,7 @@ class MainWindow(QWidget):
         self._expanded_minimum_size = self._derive_expanded_minimum_size()
         self.setMinimumSize(self._expanded_minimum_size)
         self._connect_signals()
+        self.apply_brand(self._brand_runtime)
         self._native_resize_filter = NativeResizeFilter(
             int(self.winId()),
             self._native_resize_hit_test,
@@ -208,114 +221,200 @@ class MainWindow(QWidget):
                 )
             )
 
+    @property
+    def conversation(self):
+        return self.session_store.active
+
+    @property
+    def _chat_session(self):
+        return self.conversation.session
+
+    def _on_conversations_changed(self) -> None:
+        handler = getattr(self, "_refresh_conversations_ui", None)
+        if handler is not None:
+            handler()
+
     def _build_ui(self) -> None:
-        window_layout = QVBoxLayout(self)
-        window_layout.setContentsMargins(
-            THEME.shadow_margin,
-            THEME.shadow_margin,
-            THEME.shadow_margin,
-            THEME.shadow_margin,
-        )
-        window_layout.setSpacing(0)
-
-        self.title_bar = TitleBar()
-        window_layout.addWidget(self.title_bar)
-
-        self._compact_bar = CompactBar()
-        self._compact_bar.setFixedHeight(64)
-        self._compact_bar.hide()
-        window_layout.addWidget(self._compact_bar)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(12, 12, 12, 12)
+        root.setSpacing(0)
 
         self._body = QWidget()
-        self._body.setObjectName("contentBody")
-        body_layout = QVBoxLayout(self._body)
-        body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(0)
+        self._body.setObjectName("ChatBody")
+        body = QHBoxLayout(self._body)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
 
+        self.sidebar = SidebarContent(self.session_store)
+        body.addWidget(self.sidebar)
+
+        self._main_column = QWidget()
+        self._main_column.setObjectName("ChatMainColumn")
+        main = QVBoxLayout(self._main_column)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(0)
+        self.title_bar = ChatTopBar()
+        main.addWidget(self.title_bar)
         self._page_stack = QStackedWidget()
         self._chat_page = self._build_chat_page()
         self.settings_panel = SettingsPanel()
+        self.settings_panel.setStyleSheet(APP_STYLE)
         self._page_stack.addWidget(self._chat_page)
         self._page_stack.addWidget(self.settings_panel)
+        main.addWidget(self._page_stack, 1)
+        self._compact_bar = ChatInputBar(compact=True)
+        self._compact_bar.hide()
+        main.addWidget(self._compact_bar)
+        body.addWidget(self._main_column, 1)
+        root.addWidget(self._body, 1)
 
-        body_layout.addWidget(self._page_stack)
-        window_layout.addWidget(self._body, 1)
+        self._settings_active = False
+        self._overlay_open = False
+        self._pinned = True
+        self._pending_persona = False
+        self._pending_source = ""
+        self._first_chunk = True
+        self._build_sidebar_overlay()
+        self._refresh_conversations_ui()
+        self._apply_sidebar_mode()
+        self._install_shortcuts()
+        self._install_tab_order()
 
     def _build_chat_page(self) -> QWidget:
         page = QWidget()
-        page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(16, 8, 16, 12)
-        page_layout.setSpacing(8)
+        page.setObjectName("ChatPage")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
+        self.message_list = ChatMessageList()
+        layout.addWidget(self.message_list, 1)
+        self.input_bar = ChatInputBar()
+        layout.addWidget(self.input_bar)
+
+        # Compatibility aliases used by the existing controller and tests.
+        self.answer_view = self.message_list
+        self._question_input = self.input_bar.input
+        self._send_button = self.input_bar.send_button
+        self._screenshot_button = self.input_bar.screenshot_button
+        self._screenshot_preview = self.input_bar.screenshot_preview
+        self._new_conversation_button = self.sidebar.new_button
+        self._status_label = self.title_bar.status_label
         self._notice_label = QLabel()
-        self._notice_label.setObjectName("noticeLabel")
-        self._notice_label.setWordWrap(True)
-        self._notice_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
         self._notice_label.hide()
-        page_layout.addWidget(self._notice_label)
-
-        self._answer_label = QLabel("回答")
-        self._answer_label.setObjectName("sectionLabel")
-        page_layout.addWidget(self._answer_label)
-
-        self.answer_view = AnswerView()
-        page_layout.addWidget(self.answer_view, 1)
-
-        self._question_label = QLabel("问题")
-        self._question_label.setObjectName("sectionLabel")
-        page_layout.addWidget(self._question_label)
-
-        self._screenshot_preview = ScreenshotPreview()
-        page_layout.addWidget(self._screenshot_preview)
-
-        self._question_input = QuestionInput()
-        page_layout.addWidget(self._question_input)
-
-        footer = QVBoxLayout()
-        footer.setSpacing(5)
-
-        action_row = QHBoxLayout()
-        action_row.setSpacing(8)
-        self._status_label = QLabel("等待设置")
-        self._status_label.setObjectName("statusLabel")
-        self._screenshot_button = QPushButton("截图")
-        self._screenshot_button.setObjectName("secondaryButton")
-        self._screenshot_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._screenshot_button.setMinimumWidth(56)
-        self._new_conversation_button = QPushButton("新对话")
-        self._new_conversation_button.setObjectName("secondaryButton")
-        self._new_conversation_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._send_button = QPushButton("发送")
-        self._send_button.setObjectName("sendButton")
-        self._send_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._send_button.setMinimumWidth(76)
-
-        action_row.addWidget(self._status_label)
-        action_row.addStretch()
-        action_row.addWidget(self._screenshot_button)
-        action_row.addWidget(self._new_conversation_button)
-        action_row.addWidget(self._send_button)
-
-        self._hotkey_hint_label = QLabel(
-            "问答 Ctrl+Alt+Q · 截图 Ctrl+Alt+A"
-        )
-        self._hotkey_hint_label.setObjectName("hotkeyHint")
+        self._hotkey_hint_label = QLabel()
         self._hotkey_hint_label.setWordWrap(True)
-
-        hint_row = QHBoxLayout()
-        hint_row.setSpacing(8)
-        shortcut_label = QLabel("Enter 发送  Shift+Enter 换行")
-        shortcut_label.setObjectName("shortcutLabel")
-        hint_row.addWidget(shortcut_label)
-        hint_row.addStretch()
-
-        footer.addLayout(action_row)
-        footer.addWidget(self._hotkey_hint_label)
-        footer.addLayout(hint_row)
-        page_layout.addLayout(footer)
+        self._hotkey_hint_label.hide()
         return page
+
+    def _build_sidebar_overlay(self) -> None:
+        self._scrim = QWidget(self)
+        self._scrim.setObjectName("ChatScrim")
+        self._scrim.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._scrim.hide()
+        self._scrim.installEventFilter(self)
+        self._overlay = QWidget(self)
+        self._overlay.setObjectName("SidebarOverlay")
+        self._overlay.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        overlay_layout = QHBoxLayout(self._overlay)
+        overlay_layout.setContentsMargins(0, 0, 0, 0)
+        overlay_layout.setSpacing(0)
+        self._overlay_sidebar = SidebarContent(self.session_store)
+        overlay_layout.addWidget(self._overlay_sidebar)
+        self._overlay.hide()
+        self._overlay_sidebar.new_requested.connect(self.start_new_conversation)
+        self._overlay_sidebar.clear_requested.connect(self.clear_conversations)
+        self._overlay_sidebar.conversation_selected.connect(self.select_conversation)
+        self._overlay_sidebar.delete_requested.connect(self.delete_conversation)
+        self._overlay_sidebar.settings_requested.connect(self._open_settings)
+        self._overlay_sidebar.persona_requested.connect(self.open_persona_page)
+        self._overlay_sidebar.status_clicked.connect(self._status_card_clicked)
+
+    def _install_shortcuts(self) -> None:
+        self._new_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        self._new_shortcut.activated.connect(self.start_new_conversation)
+        self._sidebar_shortcut = QShortcut(QKeySequence("Ctrl+B"), self)
+        self._sidebar_shortcut.activated.connect(self.toggle_sidebar)
+
+    def _install_tab_order(self) -> None:
+        self.message_list.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        order = [
+            self.sidebar.new_button,
+            self.sidebar.list,
+            self.sidebar.clear_button,
+            self.sidebar.persona_row,
+            self.sidebar.settings_row,
+            self.title_bar.menu_button,
+            self.title_bar.settings_button,
+            self.title_bar.tray_button,
+            self.title_bar.minimize_button,
+            self.title_bar.compact_button,
+            self.title_bar.pin_button,
+            self.message_list,
+            self.input_bar.input,
+            self.input_bar.screenshot_button,
+            self.input_bar.mic_button,
+            self.input_bar.send_button,
+        ]
+        for first, second in zip(order, order[1:]):
+            QWidget.setTabOrder(first, second)
+
+    def _apply_sidebar_mode(self) -> None:
+        narrow = self.width() < SIDEBAR_BREAKPOINT
+        if self._compact_mode or self._settings_active:
+            self.sidebar.hide()
+            self.title_bar.set_menu_visible(False)
+            self._close_sidebar_overlay()
+            return
+        if narrow:
+            self.sidebar.hide()
+            self.title_bar.set_menu_visible(True)
+        else:
+            self.sidebar.show()
+            self.title_bar.set_menu_visible(False)
+            self._close_sidebar_overlay()
+
+    def toggle_sidebar(self) -> None:
+        if self._compact_mode or self._settings_active:
+            return
+        if self.width() >= SIDEBAR_BREAKPOINT:
+            return
+        if self._overlay_open:
+            self._close_sidebar_overlay()
+        else:
+            self._open_sidebar_overlay()
+
+    def _open_sidebar_overlay(self) -> None:
+        self._overlay_open = True
+        self._position_sidebar_overlay()
+        self._scrim.show()
+        self._scrim.raise_()
+        self._overlay.show()
+        self._overlay.raise_()
+        self._overlay_sidebar.refresh()
+        self._overlay_sidebar.set_active(self.conversation.id)
+
+    def _close_sidebar_overlay(self) -> None:
+        self._overlay_open = False
+        self._scrim.hide()
+        self._overlay.hide()
+
+    def _position_sidebar_overlay(self) -> None:
+        top = self.title_bar.geometry().bottom() + 1
+        self._scrim.setGeometry(0, top, self.width(), max(0, self.height() - top))
+        self._overlay.setGeometry(0, top, 260, max(0, self.height() - top))
+
+    def eventFilter(self, source, event) -> bool:
+        if source is self._scrim and event.type() == QEvent.Type.MouseButtonPress:
+            self._close_sidebar_overlay()
+            return True
+        return super().eventFilter(source, event)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_sidebar_mode()
+        if self._overlay_open:
+            self._position_sidebar_overlay()
 
     def _derive_expanded_minimum_size(self) -> QSize:
         self.layout().activate()
@@ -350,16 +449,23 @@ class MainWindow(QWidget):
         self.title_bar.official_risk_requested.connect(
             self.official_risk_requested.emit
         )
-        self._question_input.send_requested.connect(self._handle_enter)
+        self.input_bar.send_requested.connect(self._handle_send_or_stop)
+        self.input_bar.stop_requested.connect(self._request_stop)
+        self.input_bar.voice_requested.connect(self.voice_input_requested.emit)
         self._compact_bar.send_requested.connect(self._handle_compact_send)
-        self._send_button.clicked.connect(self._handle_send_or_stop)
-        self._screenshot_button.clicked.connect(
-            lambda: self.screenshot_requested.emit()
-        )
-        self._new_conversation_button.clicked.connect(self.start_new_conversation)
+        self._compact_bar.stop_requested.connect(self._request_stop)
         self._screenshot_preview.remove_requested.connect(
             self._remove_pending_screenshot
         )
+        self.title_bar.pin_toggled.connect(self._pin_changed)
+        self.title_bar.menu_requested.connect(self.toggle_sidebar)
+        self.sidebar.new_requested.connect(self.start_new_conversation)
+        self.sidebar.clear_requested.connect(self.clear_conversations)
+        self.sidebar.conversation_selected.connect(self.select_conversation)
+        self.sidebar.delete_requested.connect(self.delete_conversation)
+        self.sidebar.settings_requested.connect(self._open_settings)
+        self.sidebar.persona_requested.connect(self.open_persona_page)
+        self.sidebar.status_clicked.connect(self._status_card_clicked)
         self.settings_panel.back_requested.connect(
             self.settings_back_requested.emit
         )
@@ -457,6 +563,7 @@ class MainWindow(QWidget):
             show_without_activating,
         )
         self.show()
+        self._apply_sidebar_mode()
         if show_without_activating:
             QTimer.singleShot(0, self._apply_no_activate)
         else:
@@ -496,7 +603,8 @@ class MainWindow(QWidget):
             self._expanded_size = self.size()
             self._compact_bar.set_text(self._question_input.toPlainText())
             self._compact_bar.show()
-            self._body.hide()
+            self._page_stack.hide()
+            self.sidebar.hide()
             self._compact_mode = True
             self.setMaximumSize(16777215, THEME.compact_height)
             compact_width = max(
@@ -510,7 +618,7 @@ class MainWindow(QWidget):
             compact_text = self._compact_bar.text()
             self._compact_mode = False
             self._compact_bar.hide()
-            self._body.show()
+            self._page_stack.show()
             self.setMaximumSize(16777215, 16777215)
             self.setMinimumSize(self._expanded_minimum_size)
             screens = [
@@ -539,6 +647,7 @@ class MainWindow(QWidget):
             self.title_bar.set_compact_mode(False)
 
         self._apply_acrylic_material()
+        self._apply_sidebar_mode()
         self.compact_mode_changed.emit(self._compact_mode)
         self.update()
 
@@ -592,6 +701,7 @@ class MainWindow(QWidget):
         self.title_bar.set_no_focus_mode(enabled)
         self.title_bar.set_input_mode_active(False)
         self._refresh_expanded_minimum_size()
+        self._apply_sidebar_mode()
         self._apply_no_activate()
 
     @Slot(float)
@@ -605,24 +715,27 @@ class MainWindow(QWidget):
         self.setWindowTitle(runtime.software_name)
         self.setWindowIcon(load_app_icon(str(runtime.app_icon_path)))
         self.title_bar.apply_brand(runtime)
+        pixmap = title_logo_pixmap()
+        self.sidebar.set_brand(runtime.interface_name, pixmap)
+        self._overlay_sidebar.set_brand(runtime.interface_name, pixmap)
         self._background_renderer.configure(runtime)
-        self._invalidate_glass_cache()
         self.update()
 
     def _apply_readability_opacity(self, opacity: float) -> None:
+        # The flat design keeps text opaque; below 60% the top-bar labels get a
+        # small scrim so they stay readable over the desktop.
         alpha = readability_scrim_alpha(opacity)
-        style = (
-            "background-color: transparent;"
-            if alpha == 0
-            else f"background-color: rgba(6, 9, 18, {alpha});"
+        if alpha:
+            background = f"rgba(255,255,255,{alpha})" if self._theme_mode == "light" else f"rgba(0,0,0,{alpha})"
+            style = f"background-color: {background}; border-radius: 8px; padding: 1px 6px;"
+        else:
+            style = "background-color: transparent;"
+        self.title_bar.title_label.setStyleSheet(
+            "font-size:15px; font-weight:600;" + style
         )
-        for label in (
-            self.title_bar.title_label,
-            self._answer_label,
-            self._question_label,
-        ):
-            label.setStyleSheet(style)
+        self.title_bar.status_label.setStyleSheet("font-size:12px;" + style)
         self.settings_panel.set_readability_opacity(opacity)
+        self.update()
 
     def set_acrylic_enabled(self, enabled: bool) -> None:
         self._acrylic_requested = enabled
@@ -673,16 +786,16 @@ class MainWindow(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        self._glass_cache = self._background_renderer.pixmap_for(
-            max(1, self.width()),
-            max(1, self.height()),
-            self.devicePixelRatioF(),
-            opacity=self._glass_opacity,
-            active=self.isActiveWindow(),
-            acrylic_active=self._acrylic_active,
-        )
-        if not self._glass_cache.isNull():
-            painter.drawPixmap(0, 0, self._glass_cache)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colors = TOKENS[self._theme_mode]
+        path = window_path(QRectF(self.rect()))
+        background = QColor(colors["bg"])
+        background.setAlphaF(self._glass_opacity)
+        painter.fillPath(path, background)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(colors["border"]), 1))
+        painter.drawPath(path)
+        painter.end()
 
     def _native_resize_hit_test(self, global_position: QPoint) -> int:
         if self._resize_user32 is None:
@@ -787,18 +900,29 @@ class MainWindow(QWidget):
     def show_settings_page(self) -> None:
         if self._compact_mode:
             self.set_compact_mode(False)
+        self._settings_active = True
         self.title_bar.set_settings_page_active(True)
+        self.sidebar.hide()
+        self.input_bar.hide()
+        self.title_bar.set_left_inset(0)
         self._page_stack.setCurrentWidget(self.settings_panel)
-        self.settings_panel.focus_api_key(
-            Qt.FocusReason.ShortcutFocusReason
-        )
+        if self._pending_persona:
+            self._pending_persona = False
+            self.settings_panel.show_persona_page()
+        else:
+            self.settings_panel.focus_api_key(
+                Qt.FocusReason.ShortcutFocusReason
+            )
 
     @Slot()
     def show_chat_page(self) -> None:
         if self._api_config is not None:
             self.set_window_opacity(self._api_config.opacity)
+        self._settings_active = False
         self.title_bar.set_settings_page_active(False)
+        self.input_bar.show()
         self._page_stack.setCurrentWidget(self._chat_page)
+        self._apply_sidebar_mode()
         if self._compact_mode:
             self._compact_bar.focus_input()
         else:
@@ -855,6 +979,10 @@ class MainWindow(QWidget):
         self._api_config = config
         self._api_key = api_key
         self.settings_panel.set_values(config, api_key)
+        self.set_model(config.model)
+        self.sidebar.set_api(api_key is not None)
+        self._overlay_sidebar.set_api(api_key is not None)
+        self.set_voice_available(bool(config.voice_enabled))
         self.set_no_focus_mode(config.no_focus_mode)
         self.set_window_opacity(config.opacity)
         self.set_acrylic_enabled(config.acrylic_enabled)
@@ -864,6 +992,10 @@ class MainWindow(QWidget):
     def update_api_settings(self, config: AppConfig, api_key: str) -> None:
         self._api_config = config
         self._api_key = api_key
+        self.set_model(config.model)
+        self.sidebar.set_api(api_key is not None)
+        self._overlay_sidebar.set_api(api_key is not None)
+        self.set_voice_available(bool(config.voice_enabled))
         self.set_no_focus_mode(config.no_focus_mode)
         self.set_window_opacity(config.opacity)
         self.set_acrylic_enabled(config.acrylic_enabled)
@@ -872,9 +1004,8 @@ class MainWindow(QWidget):
         self.show_status("设置已更新")
 
     def set_hotkey_hint(self, chat: str, screenshot: str) -> None:
-        self._hotkey_hint_label.setText(
-            f"问答 {chat} · 截图 {screenshot}"
-        )
+        self._hotkey_hint_label.setText(f"问答 {chat} · 截图 {screenshot}")
+        self.input_bar.screenshot_button.setToolTip(f"区域截图（{screenshot}）")
 
     @Slot(str)
     def show_status(self, message: str) -> None:
@@ -883,15 +1014,32 @@ class MainWindow(QWidget):
     @Slot(str)
     def show_notice(self, message: str) -> None:
         self._notice_label.setText(message)
-        self._notice_label.show()
+        if hasattr(self, "message_list"):
+            self.message_list.add_error(message)
 
     @Slot()
     def hide_notice(self) -> None:
         self._notice_label.clear()
-        self._notice_label.hide()
 
     def set_settings_status(self, message: str, is_error: bool = False) -> None:
         self.settings_panel.set_status(message, is_error)
+
+    def set_model(self, model: str) -> None:
+        if hasattr(self, "title_bar"):
+            self.title_bar.set_model(model)
+            self.sidebar.set_model(model)
+            self._overlay_sidebar.set_model(model)
+
+    def set_theme_mode(self, mode: str) -> None:
+        if mode not in ("light", "dark"):
+            return
+        self._theme_mode = mode
+        self.setStyleSheet(build_qss(mode))
+        app = QApplication.instance()
+        if app is not None:
+            app.setPalette(build_palette(mode))
+        self.settings_panel.setStyleSheet(APP_STYLE)
+        self.update()
 
     def set_official_mode_badge(self, visible: bool) -> None:
         self.title_bar.set_official_mode_badge(visible)
@@ -949,14 +1097,16 @@ class MainWindow(QWidget):
         if not self.isVisible() or not IS_WINDOWS:
             return
         try:
-            apply_topmost(int(self.winId()))
+            if getattr(self, "_pinned", True):
+                apply_topmost(int(self.winId()))
+            else:
+                remove_topmost(int(self.winId()))
             if self._no_focus_mode and not self._temporary_input_focus:
                 set_no_activate(int(self.winId()), True)
         except TopmostError as exc:
-            self._status_label.setText("置顶失败")
             self._status_label.setToolTip(str(exc))
         except WindowStyleError:
-            self._status_label.setText("不抢焦点设置失败")
+            self._status_label.setToolTip("不抢焦点设置失败")
 
     @Slot()
     def _apply_no_activate(self) -> None:
@@ -968,7 +1118,7 @@ class MainWindow(QWidget):
                 self._no_focus_mode and not self._temporary_input_focus,
             )
         except WindowStyleError:
-            self._status_label.setText("不抢焦点设置失败")
+            self._status_label.setToolTip("不抢焦点设置失败")
 
     @Slot()
     def _handle_enter(self) -> None:
@@ -980,6 +1130,7 @@ class MainWindow(QWidget):
     def _handle_compact_send(self) -> None:
         if self._thread is not None and self._thread.isRunning():
             return
+        self._pending_source = "quick"
         self.set_compact_mode(False)
         self._start_request()
 
@@ -1066,6 +1217,13 @@ class MainWindow(QWidget):
         if not question:
             question = "请解答这张截图中的题目。"
 
+        source = self._pending_source
+        if not source and screen_recognition:
+            source = "recognition"
+        self._pending_source = ""
+        if source:
+            self._ensure_source_conversation(source)
+
         try:
             messages = self._chat_session.begin_turn(
                 question,
@@ -1078,12 +1236,18 @@ class MainWindow(QWidget):
             return
 
         self._pending_question = question
+        self.session_store.record_question(
+            self.conversation, question, has_image=image_data_url is not None
+        )
+        self.message_list.add_user(question, image_data_url)
         self._question_input.clear()
         self._compact_bar.set_text("")
         self.hide_notice()
         self.answer_view.begin_response()
+        self._set_state("thinking")
         self._stream_kind = ""
         self._stream_message = ""
+        self._first_chunk = True
         self._active_screen_recognition = screen_recognition
         self._set_busy(True)
         if screen_recognition:
@@ -1101,7 +1265,7 @@ class MainWindow(QWidget):
         self._worker.moveToThread(self._thread)
 
         self._thread.started.connect(self._worker.run)
-        self._worker.chunk_ready.connect(self.answer_view.append_chunk)
+        self._worker.chunk_ready.connect(self._on_chunk)
         self._worker.completed.connect(self._remember_completed)
         self._worker.cancelled.connect(self._remember_cancelled)
         self._worker.failed.connect(self._remember_failed)
@@ -1114,6 +1278,26 @@ class MainWindow(QWidget):
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
+
+    @Slot(str)
+    def _ensure_source_conversation(self, source: str) -> None:
+        current = self.conversation
+        if current.source == source and not current.is_empty:
+            return
+        if current.is_empty:
+            conversation = self.session_store.create(source, activate=True)
+            self.session_store.delete(current.id)
+        else:
+            conversation = self.session_store.create(source, activate=True)
+        self.message_list.load(conversation)
+        self.title_bar.set_title(conversation.title or "新对话")
+
+    @Slot(str)
+    def _on_chunk(self, chunk: str) -> None:
+        if self._first_chunk:
+            self._first_chunk = False
+            self._set_state("answering")
+        self.answer_view.append_chunk(chunk)
 
     @Slot()
     def _request_stop(self) -> None:
@@ -1162,12 +1346,14 @@ class MainWindow(QWidget):
 
         if self._stream_kind == "completed":
             self._chat_session.complete_turn(self._stream_message)
+            self.session_store.touch(self.conversation)
             self.answer_view.end_response(True)
             self._status_label.setText(
                 "屏幕识别完成"
                 if screen_recognition
                 else f"回答完成 · 第 {self._chat_session.turn_count} 轮"
             )
+            self._set_state("idle", self._status_label.text())
         elif self._stream_kind == "cancelled":
             self._chat_session.cancel_turn()
             self.answer_view.end_response(False)
@@ -1177,6 +1363,7 @@ class MainWindow(QWidget):
                 if screen_recognition
                 else "已停止生成"
             )
+            self._set_state("idle", self._status_label.text())
         else:
             self._chat_session.cancel_turn()
             self.answer_view.show_error(self._stream_message)
@@ -1186,6 +1373,7 @@ class MainWindow(QWidget):
                 if screen_recognition
                 else "请求失败"
             )
+            self._set_state("error", "出错")
 
         self._set_busy(False)
         callback = self._after_stop_callback
@@ -1200,31 +1388,169 @@ class MainWindow(QWidget):
 
     @Slot()
     def start_new_conversation(self) -> None:
-        if self._thread is not None and self._thread.isRunning():
-            self._status_label.setText("请先停止当前生成")
+        if self.is_busy:
+            if not self._confirm_stop_current("新建会话"):
+                return
+            self.stop_request_then(self._new_conversation_now)
             return
-        self._chat_session.clear()
-        self.answer_view.show_placeholder()
-        self._question_input.clear()
-        self._compact_bar.set_text("")
-        self._screenshot_preview.clear_image()
+        self._new_conversation_now()
+
+    def _new_conversation_now(self) -> None:
+        self.session_store.new_conversation(self.conversation.source)
+        self._apply_conversation(self.conversation.id)
+        self.input_bar.focus_input()
+
+    def _confirm_stop_current(self, action: str) -> bool:
+        from PySide6.QtWidgets import QDialog
+
+        from .design.components import Dialog
+
+        dialog = Dialog("停止当前回答？", f"{action}会停止正在生成的回答。")
+        cancel = dialog.add_button("取消")
+        confirm = dialog.add_button("停止并继续", "primary")
+        cancel.clicked.connect(dialog.reject)
+        confirm.clicked.connect(dialog.accept)
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def _confirm_clear(self) -> bool:
+        from PySide6.QtWidgets import QDialog
+
+        from .design.components import Dialog
+
+        dialog = Dialog("清空全部会话？", "所有会话只保存在内存中，清空后无法恢复。")
+        cancel = dialog.add_button("取消")
+        confirm = dialog.add_button("清空", "danger")
+        cancel.clicked.connect(dialog.reject)
+        confirm.clicked.connect(dialog.accept)
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    @Slot(int)
+    def select_conversation(self, conversation_id: int) -> None:
+        if conversation_id == self.conversation.id:
+            self._close_sidebar_overlay()
+            return
+        if self.is_busy:
+            if not self._confirm_stop_current("切换会话"):
+                return
+            self.stop_request_then(
+                lambda: self._apply_conversation(conversation_id)
+            )
+            return
+        self._apply_conversation(conversation_id)
+
+    def _apply_conversation(self, conversation_id: int) -> None:
+        if not self.session_store.set_active(conversation_id):
+            return
+        conversation = self.conversation
+        self.message_list.load(conversation)
+        self.title_bar.set_title(conversation.title or "新对话")
+        self.input_bar.clear()
+        self.input_bar.clear_screenshot()
         self.hide_notice()
-        self._status_label.setText("新对话")
-        self._question_input.setFocus()
+        self._status_label.setText("待机")
+        self.sidebar.refresh()
+        self._overlay_sidebar.refresh()
+        self.sidebar.set_active(conversation.id)
+        self._overlay_sidebar.set_active(conversation.id)
+        self._close_sidebar_overlay()
+        if not self._compact_mode:
+            self.input_bar.focus_input()
+
+    @Slot(int)
+    def delete_conversation(self, conversation_id: int) -> None:
+        conversation = self.session_store.get(conversation_id)
+        if conversation is None:
+            return
+        if self.is_busy and conversation_id == self.conversation.id:
+            if not self._confirm_stop_current("删除当前会话"):
+                return
+            self.stop_request_then(lambda: self._delete_conversation_now(conversation_id))
+            return
+        self._delete_conversation_now(conversation_id)
+
+    def _delete_conversation_now(self, conversation_id: int) -> None:
+        was_active = conversation_id == self.conversation.id
+        if not self.session_store.delete(conversation_id):
+            return
+        if was_active:
+            self._apply_conversation(self.conversation.id)
+        else:
+            self.sidebar.refresh()
+            self._overlay_sidebar.refresh()
+
+    @Slot()
+    def clear_conversations(self) -> None:
+        if not self._confirm_clear():
+            return
+        if self.is_busy:
+            self.stop_request_then(self._clear_conversations_now)
+            return
+        self._clear_conversations_now()
+
+    def _clear_conversations_now(self) -> None:
+        self.session_store.clear()
+        self._apply_conversation(self.conversation.id)
+
+    def _refresh_conversations_ui(self) -> None:
+        if not hasattr(self, "sidebar"):
+            return
+        self.sidebar.refresh()
+        self._overlay_sidebar.refresh()
+        self.sidebar.set_mode(self._mode_label())
+        self._overlay_sidebar.set_mode(self._mode_label())
+        conversation = self.conversation
+        self.title_bar.set_title(conversation.title or "新对话")
+        self.sidebar.set_active(conversation.id)
+        self._overlay_sidebar.set_active(conversation.id)
+
+    def _mode_label(self) -> str:
+        return {
+            "quiz": "搜题模式",
+            "assistant": "助手模式",
+            "quick": "快速对话",
+            "recognition": "屏幕识别",
+        }.get(self.conversation.source, "搜题模式")
+
+    def _pin_changed(self, pinned: bool) -> None:
+        self._pinned = pinned
+        self._apply_topmost()
+
+    def _status_card_clicked(self) -> None:
+        if not self._api_key:
+            self._open_settings()
+        else:
+            self.show_status("API Key 已配置")
+
+    def open_persona_page(self) -> None:
+        self._pending_persona = True
+        self.settings_requested.emit()
+
+    def set_pet_status(self, text: str) -> None:
+        if hasattr(self, "sidebar"):
+            self.sidebar.set_pet(text)
+            self._overlay_sidebar.set_pet(text)
+
+    def set_voice_available(self, available: bool) -> None:
+        self.input_bar.set_voice_available(available)
+
+    def set_listening(self, listening: bool) -> None:
+        self.input_bar.set_listening(listening)
+        self._set_state("listening" if listening else "idle")
+
+    def _set_state(self, state: str, text: str = "") -> None:
+        if hasattr(self, "title_bar"):
+            self.title_bar.set_state(state, text)
 
     def _set_busy(self, busy: bool) -> None:
-        self._question_input.setEnabled(not busy)
-        self._compact_bar.input.setEnabled(not busy)
-        self._compact_bar.set_send_enabled(not busy)
+        self.input_bar.set_busy(busy)
+        self._compact_bar.set_busy(busy)
         self._screenshot_button.setEnabled(not busy)
         self._screenshot_preview.remove_button.setEnabled(not busy)
         self._new_conversation_button.setEnabled(not busy)
-        self._send_button.setEnabled(True)
-        self._send_button.setText("停止" if busy else "发送")
-        self._send_button.setProperty("danger", busy)
-        self._send_button.style().unpolish(self._send_button)
-        self._send_button.style().polish(self._send_button)
-        self._status_label.setText("正在生成" if busy else self._status_label.text())
+        if busy:
+            self._set_state("thinking")
+        elif self._status_label.text() in ("正在生成", "正在停止..."):
+            self._set_state("idle")
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._allow_close:
