@@ -43,6 +43,8 @@ from ai_quiz_overlay.ui.settings_panel import (  # noqa: E402
     PAGE_APPEARANCE,
     PAGE_HOTKEYS,
     PAGE_PERSONALIZATION,
+    PAGE_PET,
+    PAGE_PERSONA,
     PAGE_RECOGNITION,
     SettingsPanel,
 )
@@ -315,9 +317,10 @@ class GlassUITests(unittest.TestCase):
     def test_settings_tabs_keep_all_existing_controls(self) -> None:
         panel = SettingsPanel()
         panel.set_values(AppConfig(), "")
-        self.assertEqual(panel.tabs.count(), 6)
-        self.assertEqual(panel.page_stack.count(), 6)
-        self.assertEqual(panel.tabs.tabText(PAGE_ACCESS), "接入")
+        self.assertEqual(panel.tabs.count(), 7)
+        self.assertEqual(panel.page_stack.count(), 7)
+        self.assertEqual(panel.nav.count(), 7)
+        self.assertEqual(panel.tabs.tabText(PAGE_ACCESS), "接入与模式")
         self.assertEqual(panel.tabs.tabText(PAGE_HOTKEYS), "快捷键")
         self.assertEqual(panel.tabs.tabText(PAGE_APPEARANCE), "外观")
         self.assertEqual(
@@ -328,6 +331,9 @@ class GlassUITests(unittest.TestCase):
             panel.tabs.tabText(PAGE_PERSONALIZATION),
             "个性化",
         )
+        self.assertEqual(panel.tabs.tabText(PAGE_PET), "桌宠")
+        self.assertEqual(panel.tabs.tabText(PAGE_PERSONA), "人设")
+        self.assertEqual(panel.theme_segmented.current(), 2)
         for attribute in (
             "api_key_edit",
             "base_url_edit",
@@ -343,6 +349,14 @@ class GlassUITests(unittest.TestCase):
             "screen_auto_send_checkbox",
             "screen_prompt_edit",
             "screen_image_max_edge_spin",
+            "pet_scale_slider",
+            "pet_sound_checkbox",
+            "pet_volume_slider",
+            "pet_autorun_checkbox",
+            "pet_autohide_checkbox",
+            "pet_click_combo",
+            "pet_double_checkbox",
+            "pet_delay_slider",
             "screen_consent_label",
             "screen_revoke_button",
             "voice_enabled_checkbox",
@@ -731,16 +745,22 @@ class GlassUITests(unittest.TestCase):
             panel.deleteLater()
         build_opener.assert_not_called()
 
-    def test_tabs_align_with_content_and_hide_settings_button(self) -> None:
+    def test_settings_nav_turns_into_tabs_when_narrow(self) -> None:
         window = MainWindow()
+        window.resize(1100, 760)
         window.show_settings_page()
         window.show()
         self.app.processEvents()
         panel = window.settings_panel
+        self.assertFalse(panel.nav_panel.isHidden())
+        self.assertTrue(panel.tabs_row.isHidden())
+        self.assertTrue(window.title_bar.settings_button.isHidden())
+        window.resize(700, 760)
+        self.app.processEvents()
+        self.assertTrue(panel.nav_panel.isHidden())
+        self.assertFalse(panel.tabs_row.isHidden())
         first_tab_left = panel.tabs.mapTo(
-            panel,
-            panel.tabs.tabRect(0).topLeft(),
-        ).x()
+            panel, panel.tabs.tabRect(0).topLeft()).x()
         content_left = (
             panel.scroll_areas[PAGE_ACCESS].mapTo(panel, QPoint(0, 0)).x()
             + 16
@@ -749,7 +769,6 @@ class GlassUITests(unittest.TestCase):
         gap_one = panel.tabs.tabRect(1).left() - panel.tabs.tabRect(0).right()
         gap_two = panel.tabs.tabRect(2).left() - panel.tabs.tabRect(1).right()
         self.assertLessEqual(abs(gap_one - gap_two), 1)
-        self.assertTrue(window.title_bar.settings_button.isHidden())
         window.show_chat_page()
         self.assertFalse(window.title_bar.settings_button.isHidden())
         window.hide()
@@ -994,14 +1013,14 @@ class GlassUITests(unittest.TestCase):
         self.assertFalse(panel.api_key_edit.hasSelectedText())
         panel.deleteLater()
 
-    def test_large_spin_buttons_have_stable_28_by_24_targets(self) -> None:
+    def test_large_spin_buttons_have_stable_32_by_32_targets(self) -> None:
         spin = LargeSpinBox()
         spin.resize(260, 42)
         spin.show()
         self.app.processEvents()
         up_rect, down_rect = spin.step_button_rects()
-        self.assertEqual((up_rect.width(), up_rect.height()), (28, 24))
-        self.assertEqual((down_rect.width(), down_rect.height()), (28, 24))
+        self.assertEqual((up_rect.width(), up_rect.height()), (32, 32))
+        self.assertEqual((down_rect.width(), down_rect.height()), (32, 32))
         self.assertGreaterEqual(down_rect.left(), up_rect.right())
         spin.setValue(10)
         spin.stepUp()

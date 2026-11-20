@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..theme import THEME
+from .design.mode import widget_mode
+from .design.radius import BASE_RADIUS
+from .design.theme import TOKENS
 
 
 class SpinStepButton(QAbstractButton):
@@ -23,23 +25,24 @@ class SpinStepButton(QAbstractButton):
         super().__init__(parent)
         self._direction = direction
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(28, 24)
+        self.setFixedSize(32, 32)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setToolTip("增加" if direction > 0 else "减少")
         self.setAccessibleName(self.toolTip())
 
     def paintEvent(self, event: QPaintEvent) -> None:
+        colors = TOKENS[widget_mode(self)]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        background = QColor(THEME.step_button_fill)
+        background = QColor(colors["surfaceAlt"])
         if self.isDown():
-            background = QColor(THEME.accent)
-            background.setAlpha(92)
+            background = QColor(colors["border"])
         elif self.underMouse():
-            background = QColor(THEME.step_button_hover)
-        painter.setPen(QPen(QColor(THEME.control_border), 1))
+            background = QColor(colors["borderStrong"])
+        painter.setPen(QPen(QColor(colors["border"]), 1))
         painter.setBrush(background)
-        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 6, 6)
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1),
+                                BASE_RADIUS, BASE_RADIUS)
 
         center = QPointF(self.width() / 2, self.height() / 2)
         width = 5.0
@@ -58,7 +61,7 @@ class SpinStepButton(QAbstractButton):
             ]
         painter.setPen(
             QPen(
-                QColor(THEME.accent_hover),
+                QColor(colors["text"]),
                 2.0,
                 Qt.PenStyle.SolidLine,
                 Qt.PenCapStyle.RoundCap,
@@ -172,13 +175,13 @@ class LargeSpinBox(QWidget):
     def _position_children(self) -> None:
         button_height = self._up_button.height()
         y = max(1, (self.height() - button_height) // 2)
-        right = self.width() - 5
-        self._up_button.move(right - 60, y)
-        self._down_button.move(right - 30, y)
+        right = self.width() - 6
+        self._up_button.move(right - 68, y)
+        self._down_button.move(right - 32, y)
         self.editor.setGeometry(
             10,
             2,
-            max(1, self.width() - 82),
+            max(1, self.width() - 88),
             max(1, self.height() - 4),
         )
         self.editor.raise_()

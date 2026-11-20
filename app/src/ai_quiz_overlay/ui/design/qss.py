@@ -193,6 +193,16 @@ QSlider::handle:horizontal {{
     border-radius: {slider_handle}px;
     background: {colors['accent']};
 }}
+QSlider::groove:horizontal:disabled {{
+    background: {colors['border']};
+}}
+QSlider::handle:horizontal:disabled {{
+    background: {colors['textDisabled']};
+}}
+QLabel#settingsFieldLabel:disabled,
+QWidget#petForm QLabel:disabled {{
+    color: {colors['textDisabled']};
+}}
 QListWidget, QTreeWidget, QTableWidget {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
@@ -268,6 +278,164 @@ QFrame#Banner[level="error"] QLabel {{
     color: {colors['danger']};
 }}
 
+QWidget#SettingsNavPanel {{
+    background: transparent;
+    border: none;
+}}
+QListWidget#SettingsNav {{
+    background: transparent;
+    border: none;
+}}
+QListWidget#SettingsNav::item {{
+    border-radius: {base}px;
+    padding: 0;
+}}
+QLabel#settingsTitle {{
+    color: {colors['text']};
+    font-size: 20px;
+    font-weight: 600;
+    padding: 0 0 6px 0;
+}}
+QWidget#settingsFooter {{
+    background: {colors['surface']};
+    border-top: 1px solid {colors['border']};
+}}
+QScrollArea#settingsScroll, QWidget#settingsContent,
+QWidget#settingsPages, QScrollArea#settingsScroll > QWidget > QWidget,
+QScrollArea#settingsScroll QWidget#qt_scrollarea_viewport {{
+    background: transparent;
+    border: none;
+}}
+QLabel#settingsGroupTitle {{
+    color: {colors['text']};
+    font-size: 16px;
+    font-weight: 600;
+}}
+QLabel#settingsFieldLabel {{
+    color: {colors['textMuted']};
+    font-size: 12px;
+}}
+QLabel#settingsHint {{
+    color: {colors['text']};
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+    padding: 6px 8px;
+    font-size: 12px;
+}}
+QLabel#settingsStatus {{
+    color: {colors['textMuted']};
+    padding: 4px 24px;
+}}
+QFrame#settingsDivider {{
+    background: {colors['border']};
+    border: none;
+    max-height: 1px;
+}}
+QPushButton#selectionOption {{
+    color: {colors['text']};
+    text-align: left;
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+    padding: 8px 10px;
+    font-size: 12px;
+}}
+QPushButton#selectionOption:hover {{
+    background: {colors['surfaceAlt']};
+    border-color: {colors['borderStrong']};
+}}
+QPushButton#selectionOption:checked {{
+    background: {colors['accent']};
+    color: {colors['accentText']};
+    border-color: {colors['accent']};
+}}
+QPushButton#selectionOption:disabled {{
+    color: {colors['textDisabled']};
+    background: {colors['surfaceAlt']};
+}}
+QPushButton#sendButton {{
+    background: {colors['accent']};
+    color: {colors['accentText']};
+    border: 1px solid {colors['accent']};
+}}
+QPushButton#secondaryButton {{
+    background: {colors['surface']};
+    color: {colors['text']};
+    border: 1px solid {colors['border']};
+}}
+QWidget#largeSpinBox {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QLineEdit#largeSpinEditor {{
+    background: transparent;
+    border: none;
+    color: {colors['text']};
+}}
+QLineEdit#hotkeyRecorder, QLineEdit#browserAddress {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+    color: {colors['text']};
+    padding: 4px 8px;
+}}
+QToolButton#hotkeyResetButton {{
+    color: {colors['text']};
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+    padding: 4px 8px;
+}}
+QToolButton#hotkeyResetButton:hover {{
+    background: {colors['border']};
+}}
+QTabBar#settingsTabs {{
+    background: transparent;
+}}
+QTabBar#settingsTabs::tab {{
+    min-height: 32px;
+    background: {colors['surface']};
+    color: {colors['textMuted']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+    padding: 6px 10px;
+    margin: 4px 3px;
+}}
+QTabBar#settingsTabs::tab:selected {{
+    background: {colors['accent']};
+    color: {colors['accentText']};
+    border-color: {colors['accent']};
+}}
+QTabBar#settingsTabs::tab:hover:!selected {{
+    background: {colors['surfaceAlt']};
+}}
+QWidget#settingsPages QToolButton {{
+    min-width: 32px;
+    min-height: 32px;
+}}
+QWidget#settingsPages QComboBox,
+QWidget#settingsPages QLineEdit,
+QWidget#settingsPages QPlainTextEdit {{
+    min-height: 32px;
+}}
+QWidget#settingsPages QSlider,
+QWidget#settingsPages QSpinBox,
+QWidget#settingsPages QDoubleSpinBox {{
+    min-height: 32px;
+}}
+QWidget#screenshotPreview {{
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QLabel#screenshotThumbnail {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+
 QWidget#ChatSidebar {{
     background: transparent;
     border: none;
@@ -341,6 +509,20 @@ QToolButton#officialRiskBadge {{
     border-radius: {radius_for_size(24, 24)}px;
     padding: 2px 8px;
     font-size: 11px;
+}}
+QWidget#settingsPages QToolButton {{
+    min-width: 32px;
+    min-height: 32px;
+}}
+QWidget#settingsPages QComboBox,
+QWidget#settingsPages QLineEdit,
+QWidget#settingsPages QPlainTextEdit {{
+    min-height: 32px;
+}}
+QWidget#settingsPages QSlider,
+QWidget#settingsPages QSpinBox,
+QWidget#settingsPages QDoubleSpinBox {{
+    min-height: 32px;
 }}
 QWidget#screenshotPreview {{
     background: {colors['surfaceAlt']};

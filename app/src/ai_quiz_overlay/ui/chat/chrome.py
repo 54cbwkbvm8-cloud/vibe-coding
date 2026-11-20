@@ -27,6 +27,7 @@ class ChromeOverlay(QWidget):
         self._input_bar = None
         self._compact_bar = None
         self._compact = False
+        self._settings = False
 
     def set_sources(self, sidebar, title_bar, input_bar, compact_bar) -> None:
         self._sidebar = sidebar
@@ -39,7 +40,13 @@ class ChromeOverlay(QWidget):
         self._compact = compact
         self.update()
 
+    def set_settings(self, active: bool) -> None:
+        self._settings = active
+        self.update()
+
     def _start_x(self) -> int:
+        if self._settings:
+            return 0
         window = self.parentWidget()
         if window is None:
             return 12

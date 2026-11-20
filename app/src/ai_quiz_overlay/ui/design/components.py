@@ -320,9 +320,7 @@ class RoundedItemDelegate(QStyledItemDelegate):
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         widget = option.widget
-        palette = widget.palette() if widget is not None else option.palette
-        base_color = palette.color(QPalette.ColorRole.Base)
-        mode = "dark" if base_color.lightness() < 128 else "light"
+        mode = widget_mode(widget) if widget is not None else "light"
         colors = TOKENS[mode]
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)

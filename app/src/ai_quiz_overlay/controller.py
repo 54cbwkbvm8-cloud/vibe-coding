@@ -1440,6 +1440,7 @@ class ApplicationController(QObject):
         self._discard_personalization_draft()
         self._apply_brand_runtime(self._brand_runtime)
         self._settings_open = False
+        self.window.apply_theme_setting(getattr(self._config, "theme", "system"))
         if self._is_browser_mode():
             self.window.hide_overlay()
             self.assistant.input_bar.hide()
@@ -1592,6 +1593,7 @@ class ApplicationController(QObject):
                 no_focus_mode=values.no_focus_mode,
                 opacity=values.opacity,
                 acrylic_enabled=values.acrylic_enabled,
+                theme=values.theme,
                 compact_mode=self.window.is_compact,
                 base_url=validate_base_url(values.base_url),
                 model=values.model.strip(),
@@ -1739,6 +1741,7 @@ class ApplicationController(QObject):
             self.assistant.bubble.hide()
             self.assistant.ball.hide()
         self.window.update_api_settings(updated_config, values.api_key)
+        self.window.settings_panel.apply_pet_settings()
         self.window.settings_panel.set_personalization_values(
             updated_config.personalization
         )

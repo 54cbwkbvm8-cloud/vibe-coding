@@ -1687,6 +1687,11 @@ internal sealed class PetWindow : Form, IPetHost
 			"scale", settings.Scale,
 			"sound", settings.Sound,
 			"volume", settings.Volume,
+			"autohide", settings.AutoHide,
+			"click_chat", settings.ClickChat,
+			"double_click_actions", settings.DoubleClickActions,
+			"click_delay_ms", settings.ClickDelayMs,
+			"autorun", settings.AutoRun,
 			"sleeping", Motion.Sleeping || Motion.Resting,
 			"edge", edgeRight);
 	}
@@ -1737,6 +1742,35 @@ internal sealed class PetWindow : Form, IPetHost
 					settings.OnTop = (bool)pair.Value;
 					TopMost = settings.OnTop;
 					applied["top"] = settings.OnTop;
+				}
+				break;
+			case "autohide":
+				if (pair.Value is bool)
+				{
+					SetAutoHide((bool)pair.Value);
+					applied["autohide"] = settings.AutoHide;
+				}
+				break;
+			case "click_chat":
+				if (pair.Value is bool)
+				{
+					settings.ClickChat = (bool)pair.Value;
+					applied["click_chat"] = settings.ClickChat;
+				}
+				break;
+			case "double_click_actions":
+				if (pair.Value is bool)
+				{
+					settings.DoubleClickActions = (bool)pair.Value;
+					applied["double_click_actions"] = settings.DoubleClickActions;
+				}
+				break;
+			case "click_delay_ms":
+				if (pair.Value is long)
+				{
+					int delay = (int)(long)pair.Value;
+					settings.ClickDelayMs = Math.Max(250, Math.Min(600, delay));
+					applied["click_delay_ms"] = settings.ClickDelayMs;
 				}
 				break;
 			case "autorun":

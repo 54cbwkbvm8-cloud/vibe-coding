@@ -54,6 +54,7 @@ from ..config import (
     PersonalizationConfig,
 )
 from ..hotkey_definitions import HOTKEY_BY_KEY, HOTKEY_DEFINITIONS
+from ..services.pet_settings import PetSettingsService
 from ..services.provider_registry import ACCESS_METHODS
 from ..services.official_web import (
     BROWSER_MODE_RISK_VERSION,
@@ -63,7 +64,9 @@ from ..services.official_web import (
 )
 from ..theme import GLASS_OPACITY_MIN, readability_scrim_alpha
 from ..win32.hotkey import HotkeyConfigError, parse_hotkey
+from ..win32.startup import main_startup_enabled, set_main_startup
 from ..work_modes import WORK_MODES
+from .design.components import List as DesignList, Segmented
 from .glass_checkbox import GlassCheckBox
 from .hotkey_editor import HotkeyEditor
 from .large_spinbox import LargeSpinBox
@@ -75,7 +78,20 @@ PAGE_HOTKEYS = 1
 PAGE_APPEARANCE = 2
 PAGE_RECOGNITION = 3
 PAGE_PERSONALIZATION = 4
-PAGE_PERSONA = 5
+PAGE_PET = 5
+PAGE_PERSONA = 6
+
+SETTINGS_NAV_BREAKPOINT = 860
+
+TAB_LABELS = (
+    "接入与模式",
+    "快捷键",
+    "外观",
+    "识别与语音",
+    "个性化",
+    "桌宠",
+    "人设",
+)
 
 
 class KeyboardTabBar(QTabBar):
@@ -142,6 +158,7 @@ class SettingsValues:
     personalization: PersonalizationConfig = field(
         default_factory=PersonalizationConfig
     )
+    theme: str = "system"
 
     @property
     def hotkey(self) -> str:
@@ -181,6 +198,7 @@ class SettingsPanel(QWidget):
     browser_consent_revoked = Signal()
     browser_screen_consent_revoked = Signal()
     browser_voice_consent_revoked = Signal()
+    theme_preview = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -218,25 +236,46 @@ class SettingsPanel(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
+        self._syncing = False
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        self.nav_panel = QWidget()
+        self.nav_panel.setObjectName("SettingsNavPanel")
+        self.nav_panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        nav_layout = QVBoxLayout(self.nav_panel)
+        nav_layout.setContentsMargins(24, 20, 12, 12)
+        nav_layout.setSpacing(10)
+        nav_title = QLabel("设置")
+        nav_title.setObjectName("settingsTitle")
+        nav_layout.addWidget(nav_title)
+        self.nav = DesignList(list(TAB_LABELS))
+        self.nav.setObjectName("SettingsNav")
+        self.nav.setFixedWidth(196)
+        self.nav.setCurrentRow(PAGE_ACCESS)
+        nav_layout.addWidget(self.nav, 1)
+        body.addWidget(self.nav_panel)
+
+        content = QVBoxLayout()
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
         self.tabs_row = QWidget()
         tabs_row_layout = QHBoxLayout(self.tabs_row)
-        tabs_row_layout.setContentsMargins(16, 0, 16, 0)
+        tabs_row_layout.setContentsMargins(16, 8, 16, 0)
         tabs_row_layout.setSpacing(0)
         self.tabs = KeyboardTabBar()
         self.tabs.setObjectName("settingsTabs")
-        self.tabs.setExpanding(True)
+        self.tabs.setExpanding(False)
         self.tabs.setDrawBase(False)
         self.tabs.setUsesScrollButtons(True)
         self.tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self.tabs.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.tabs.setAccessibleName("设置页导航")
-        self.tabs.addTab("接入")
-        self.tabs.addTab("快捷键")
-        self.tabs.addTab("外观")
-        self.tabs.addTab("识别与语音")
-        self.tabs.addTab("个性化")
-        self.tabs.addTab("人设")
+        for label in TAB_LABELS:
+            self.tabs.addTab(label)
         tabs_row_layout.addWidget(self.tabs)
+        self.tabs_row.hide()
 
         self.page_stack = QStackedWidget()
         self.page_stack.setObjectName("settingsPages")
@@ -244,26 +283,26 @@ class SettingsPanel(QWidget):
         self.page_stack.addWidget(self._build_access_page())
         self.page_stack.addWidget(self._build_hotkey_page())
         self.page_stack.addWidget(self._build_appearance_page())
-        self.page_stack.addWidget(
-            self._build_screen_recognition_page()
-        )
+        self.page_stack.addWidget(self._build_screen_recognition_page())
         self.page_stack.addWidget(self._build_personalization_page())
+        self.page_stack.addWidget(self._build_pet_page())
         self.page_stack.addWidget(self._build_persona_page())
-        self.tabs.currentChanged.connect(self.page_stack.setCurrentIndex)
-        self.page_stack.currentChanged.connect(self.tabs.setCurrentIndex)
-        outer.addWidget(self.tabs_row)
-        outer.addWidget(self.page_stack, 1)
+        content.addWidget(self.tabs_row)
+        content.addWidget(self.page_stack, 1)
+        body.addLayout(content, 1)
+        outer.addLayout(body, 1)
 
         self.status_label = QLabel()
         self.status_label.setObjectName("settingsStatus")
         self.status_label.setWordWrap(True)
         self.status_label.hide()
-        outer.addWidget(self.status_label)
+        content.addWidget(self.status_label)
 
         footer = QWidget()
         footer.setObjectName("settingsFooter")
+        footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         buttons = QHBoxLayout(footer)
-        buttons.setContentsMargins(16, 8, 16, 10)
+        buttons.setContentsMargins(24, 8, 24, 10)
         self.back_button = QPushButton("返回")
         self.back_button.setObjectName("secondaryButton")
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -275,14 +314,40 @@ class SettingsPanel(QWidget):
         buttons.addWidget(self.back_button)
         buttons.addStretch()
         buttons.addWidget(self.save_button)
-        outer.addWidget(footer)
+        content.addWidget(footer)
+        QWidget.setTabOrder(self.back_button, self.save_button)
 
+        self.nav.currentRowChanged.connect(self._select_page)
+        self.tabs.currentChanged.connect(self._select_page)
+        self.page_stack.currentChanged.connect(self._select_page)
+        self._select_page(PAGE_ACCESS)
         self.scroll_area = self.scroll_areas[PAGE_APPEARANCE]
         self._update_tab_scroll_mode()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._update_nav_mode()
         self._update_tab_scroll_mode()
+
+    def _select_page(self, index: int) -> None:
+        if self._syncing or index < 0:
+            return
+        self._syncing = True
+        self.tabs.setCurrentIndex(index)
+        self.page_stack.setCurrentIndex(index)
+        self.nav.setCurrentRow(index)
+        self._syncing = False
+        if self.nav_panel.isVisible():
+            self.nav.setFocus()
+        elif self.tabs_row.isVisible():
+            self.tabs.setFocus()
+        if index == PAGE_PET:
+            self.refresh_pet_page()
+
+    def _update_nav_mode(self) -> None:
+        narrow = self.width() < SETTINGS_NAV_BREAKPOINT
+        self.nav_panel.setVisible(not narrow)
+        self.tabs_row.setVisible(narrow)
 
     def _update_tab_scroll_mode(self) -> None:
         available = max(1, self.tabs.width())
@@ -700,6 +765,13 @@ class SettingsPanel(QWidget):
         opacity_layout.addWidget(self.opacity_slider, 1)
         opacity_layout.addWidget(self.opacity_value_label)
 
+        self.theme_segmented = Segmented(["浅色", "深色", "跟随系统"])
+        self.theme_segmented.changed.connect(
+            lambda index: self.theme_preview.emit(
+                ("light", "dark", "system")[index]
+            )
+        )
+        add_field("主题", self.theme_segmented)
         add_field("图片长边", self.image_max_edge_spin)
         add_field("透明度", opacity_row)
         layout.addLayout(form)
@@ -1236,6 +1308,181 @@ class SettingsPanel(QWidget):
         layout.addStretch()
         return scroll
 
+    def _build_pet_page(self) -> QScrollArea:
+        scroll, layout = self._new_page(PAGE_PET)
+        heading = QLabel("桌宠")
+        heading.setObjectName("settingsGroupTitle")
+        layout.addWidget(heading)
+        self.pet_hint = QLabel("正在连接桌宠…")
+        self.pet_hint.setObjectName("settingsHint")
+        self.pet_hint.setWordWrap(True)
+        layout.addWidget(self.pet_hint)
+        self.pet_retry_button = QPushButton("重新连接")
+        self.pet_retry_button.setObjectName("secondaryButton")
+        self.pet_retry_button.clicked.connect(self.refresh_pet_page)
+        layout.addWidget(self.pet_retry_button)
+
+        self.pet_form = QWidget()
+        self.pet_form.setObjectName("petForm")
+        form = QFormLayout(self.pet_form)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+
+        def label(text: str) -> QLabel:
+            item = QLabel(text)
+            item.setObjectName("settingsFieldLabel")
+            return item
+
+        self.pet_scale_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_scale_slider.setRange(50, 150)
+        self.pet_scale_slider.setValue(100)
+        self.pet_scale_value = QLabel("100")
+        self.pet_scale_value.setMinimumWidth(44)
+        self.pet_scale_slider.valueChanged.connect(
+            lambda value: self.pet_scale_value.setText(str(value))
+        )
+        scale_row = QWidget()
+        scale_layout = QHBoxLayout(scale_row)
+        scale_layout.setContentsMargins(0, 0, 0, 0)
+        scale_layout.addWidget(self.pet_scale_slider, 1)
+        scale_layout.addWidget(self.pet_scale_value)
+        form.addRow(label("大小"), scale_row)
+
+        self.pet_sound_checkbox = GlassCheckBox("启用声音")
+        form.addRow(label("声音"), self.pet_sound_checkbox)
+
+        self.pet_volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_volume_slider.setRange(0, 100)
+        self.pet_volume_slider.setValue(70)
+        self.pet_volume_value = QLabel("70")
+        self.pet_volume_value.setMinimumWidth(44)
+        self.pet_volume_slider.valueChanged.connect(
+            lambda value: self.pet_volume_value.setText(f"{value}%")
+        )
+        volume_row = QWidget()
+        volume_layout = QHBoxLayout(volume_row)
+        volume_layout.setContentsMargins(0, 0, 0, 0)
+        volume_layout.addWidget(self.pet_volume_slider, 1)
+        volume_layout.addWidget(self.pet_volume_value)
+        form.addRow(label("音量"), volume_row)
+
+        self.pet_mute_checkbox = GlassCheckBox("静音")
+        self.pet_mute_checkbox.toggled.connect(self._pet_mute_changed)
+        form.addRow(label("静音"), self.pet_mute_checkbox)
+
+        self.pet_autorun_checkbox = GlassCheckBox("开机自启（主程序）")
+        form.addRow(label("开机自启"), self.pet_autorun_checkbox)
+
+        self.pet_autohide_checkbox = GlassCheckBox("全屏时自动隐藏")
+        form.addRow(label("全屏隐藏"), self.pet_autohide_checkbox)
+
+        self.pet_click_combo = QComboBox()
+        self.pet_click_combo.addItems(["打开对话", "无"])
+        form.addRow(label("单击行为"), self.pet_click_combo)
+
+        self.pet_double_checkbox = GlassCheckBox("双击触发表情动作")
+        form.addRow(label("双击动作"), self.pet_double_checkbox)
+
+        self.pet_delay_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_delay_slider.setRange(250, 600)
+        self.pet_delay_slider.setValue(350)
+        self.pet_delay_value = QLabel("350 ms")
+        self.pet_delay_value.setMinimumWidth(60)
+        self.pet_delay_slider.valueChanged.connect(
+            lambda value: self.pet_delay_value.setText(f"{value} ms")
+        )
+        delay_row = QWidget()
+        delay_layout = QHBoxLayout(delay_row)
+        delay_layout.setContentsMargins(0, 0, 0, 0)
+        delay_layout.addWidget(self.pet_delay_slider, 1)
+        delay_layout.addWidget(self.pet_delay_value)
+        form.addRow(label("单击延迟"), delay_row)
+
+        self._pet_controls = [
+            self.pet_scale_slider, self.pet_sound_checkbox,
+            self.pet_volume_slider, self.pet_mute_checkbox,
+            self.pet_autorun_checkbox, self.pet_autohide_checkbox,
+            self.pet_click_combo, self.pet_double_checkbox,
+            self.pet_delay_slider,
+        ]
+        self._pet_service = PetSettingsService()
+        self._pet_volume_back = 70
+        self.pet_form.setEnabled(False)
+        layout.addWidget(self.pet_form)
+        layout.addStretch()
+        return scroll
+
+    def _pet_mute_changed(self, muted: bool) -> None:
+        if muted:
+            if self.pet_volume_slider.value() > 0:
+                self._pet_volume_back = self.pet_volume_slider.value()
+            self.pet_volume_slider.setValue(0)
+            self.pet_volume_slider.setEnabled(False)
+        else:
+            self.pet_volume_slider.setEnabled(True)
+            self.pet_volume_slider.setValue(max(1, self._pet_volume_back))
+
+    def refresh_pet_page(self) -> None:
+        data = self._pet_service.connect()
+        if not data:
+            self.pet_hint.setText(
+                "桌宠未连接。请先以桥接模式启动桌宠（--bridge）；"
+                "连接后点击“重新连接”。"
+            )
+            self.pet_form.setEnabled(False)
+            self.pet_retry_button.setEnabled(True)
+            self.pet_autorun_checkbox.setChecked(main_startup_enabled())
+            return
+        self.pet_hint.setText("已连接桌宠。修改后点击“保存”写入桌宠。")
+        self.pet_form.setEnabled(True)
+        self.pet_retry_button.setEnabled(True)
+        scale = int(data.get("scale", 100))
+        volume = int(data.get("volume", 70))
+        self.pet_scale_slider.setValue(max(50, min(150, scale)))
+        self.pet_sound_checkbox.setChecked(bool(data.get("sound", True)))
+        self.pet_volume_slider.setValue(max(0, min(100, volume)))
+        self._pet_volume_back = volume if volume > 0 else 70
+        self.pet_mute_checkbox.blockSignals(True)
+        self.pet_mute_checkbox.setChecked(volume == 0)
+        self.pet_mute_checkbox.blockSignals(False)
+        self.pet_volume_slider.setEnabled(volume > 0)
+        self.pet_autohide_checkbox.setChecked(bool(data.get("autohide", True)))
+        self.pet_click_combo.setCurrentIndex(
+            0 if bool(data.get("click_chat", True)) else 1
+        )
+        self.pet_double_checkbox.setChecked(
+            bool(data.get("double_click_actions", True))
+        )
+        self.pet_delay_slider.setValue(
+            max(250, min(600, int(data.get("click_delay_ms", 350))))
+        )
+        self.pet_autorun_checkbox.setChecked(main_startup_enabled())
+
+    def pet_values(self) -> dict[str, object]:
+        return {
+            "scale": self.pet_scale_slider.value(),
+            "sound": self.pet_sound_checkbox.isChecked(),
+            "volume": 0 if self.pet_mute_checkbox.isChecked()
+            else self.pet_volume_slider.value(),
+            "autohide": self.pet_autohide_checkbox.isChecked(),
+            "click_chat": self.pet_click_combo.currentIndex() == 0,
+            "double_click_actions": self.pet_double_checkbox.isChecked(),
+            "click_delay_ms": self.pet_delay_slider.value(),
+        }
+
+    def apply_pet_settings(self) -> None:
+        if not self._pet_service.connected:
+            return
+        applied = self._pet_service.apply(self.pet_values())
+        set_main_startup(self.pet_autorun_checkbox.isChecked())
+        if applied is None:
+            self.pet_hint.setText("写入桌宠失败；请检查桥接连接。")
+            self.pet_form.setEnabled(False)
+        else:
+            self.pet_hint.setText("桌宠设置已保存。")
+
     def _build_persona_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONA)
         heading = QLabel("人设")
@@ -1266,6 +1513,7 @@ class SettingsPanel(QWidget):
             QSizePolicy.Policy.Ignored,
             QSizePolicy.Policy.Ignored,
         )
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         content = QWidget()
         content.setObjectName("settingsContent")
         layout = QVBoxLayout(content)
@@ -1427,6 +1675,10 @@ class SettingsPanel(QWidget):
         self._acrylic_desired_enabled = config.acrylic_enabled
         with QSignalBlocker(self.acrylic_checkbox):
             self.acrylic_checkbox.setChecked(config.acrylic_enabled)
+            theme_index = {"light": 0, "dark": 1, "system": 2}.get(
+                getattr(config, "theme", "system"), 2
+            )
+            self.theme_segmented._group.button(theme_index).setChecked(True)
         self.acrylic_checkbox.setEnabled(True)
         self.acrylic_status_label.clear()
         self.acrylic_status_label.hide()
@@ -1462,6 +1714,9 @@ class SettingsPanel(QWidget):
             no_focus_mode=self.no_focus_checkbox.isChecked(),
             opacity=self.opacity_slider.value() / 100,
             acrylic_enabled=self._acrylic_desired_enabled,
+            theme=("light", "dark", "system")[
+                max(0, min(2, self.theme_segmented.current()))
+            ],
             assistant_ball_persistent=(
                 self.assistant_ball_persistent_checkbox.isChecked()
             ),

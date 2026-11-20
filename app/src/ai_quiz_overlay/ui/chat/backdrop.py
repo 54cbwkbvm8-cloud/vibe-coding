@@ -71,3 +71,39 @@ class SidebarBackdrop(QWidget):
         painter.setPen(QPen(QColor(colors["border"]), 1))
         painter.drawPath(path)
         painter.end()
+
+
+class SettingsNavBackdrop(QWidget):
+    """Full-bleed settings navigation background below the top bar."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("SettingsNavBackdrop")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+
+    def paintEvent(self, _event) -> None:
+        colors = TOKENS[widget_mode(self)]
+        width, height = self.width(), self.height()
+        if width <= 0 or height <= 0:
+            return
+        radius = min(BASE_RADIUS, width // 2, height // 2)
+        inset = 0.5
+        path = QPainterPath()
+        path.moveTo(inset, inset)
+        path.lineTo(width - inset, inset)
+        path.lineTo(width - inset, height - inset)
+        path.lineTo(radius + inset, height - inset)
+        path.arcTo(QRectF(inset, height - inset - 2 * radius, 2 * radius, 2 * radius),
+                   270, -90)
+        path.lineTo(inset, inset)
+        path.closeSubpath()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["surfaceAlt"]))
+        painter.drawPath(path)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(colors["border"]), 1))
+        painter.drawPath(path)
+        painter.end()

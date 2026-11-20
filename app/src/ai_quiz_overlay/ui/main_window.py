@@ -66,7 +66,7 @@ from ..win32.session_lock import SessionLockFilter
 from ..win32.topmost import TopmostError, apply_topmost, remove_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
 from .brand_assets import load_app_icon, title_logo_pixmap
-from .chat.backdrop import RoundedScrim, SidebarBackdrop
+from .chat.backdrop import RoundedScrim, SettingsNavBackdrop, SidebarBackdrop
 from .chat.chrome import ChromeOverlay
 from .chat.input_bar import ChatInputBar
 from .chat.message_view import ChatMessageList
@@ -77,7 +77,6 @@ from .design.theme import TOKENS
 from .design.window import window_path
 from .personalized_background import GlassSurfaceRenderer
 from .settings_panel import SettingsPanel, SettingsValues
-from .styles import APP_STYLE
 
 
 SIDEBAR_BREAKPOINT = 732
@@ -188,7 +187,13 @@ class MainWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.resize(980, 700)
         self._theme_mode = "light"
+        self._theme_setting = "system"
         self.setStyleSheet(build_qss(self._theme_mode))
+        hints = QGuiApplication.styleHints()
+        try:
+            hints.colorSchemeChanged.connect(self._system_theme_changed)
+        except AttributeError:
+            pass
 
         self._topmost_timer = QTimer(self)
         self._topmost_timer.setInterval(1500)
@@ -264,7 +269,6 @@ class MainWindow(QWidget):
         self._page_stack = QStackedWidget()
         self._chat_page = self._build_chat_page()
         self.settings_panel = SettingsPanel()
-        self.settings_panel.setStyleSheet(APP_STYLE)
         self._page_stack.addWidget(self._chat_page)
         self._page_stack.addWidget(self.settings_panel)
         main.addWidget(self._page_stack, 1)
@@ -273,6 +277,9 @@ class MainWindow(QWidget):
         main.addWidget(self._compact_bar)
         body.addWidget(self._main_column, 1)
         root.addWidget(self._body, 1)
+
+        self._settings_backdrop = SettingsNavBackdrop(self)
+        self._settings_backdrop.hide()
 
         self._chrome = ChromeOverlay(self)
         self._chrome.set_sources(self.sidebar, self.title_bar, self.input_bar,
@@ -430,6 +437,8 @@ class MainWindow(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._sidebar_backdrop.setGeometry(0, 0, 272, self.height())
+        if self._settings_active:
+            self._update_settings_backdrop()
         self._chrome.setGeometry(0, 0, self.width(), self.height())
         self._apply_sidebar_mode()
         if self._overlay_open:
@@ -488,6 +497,7 @@ class MainWindow(QWidget):
         self.settings_panel.back_requested.connect(
             self.settings_back_requested.emit
         )
+        self.settings_panel.theme_preview.connect(self.apply_theme_setting)
         self.settings_panel.save_requested.connect(
             self.settings_save_requested.emit
         )
@@ -922,9 +932,11 @@ class MainWindow(QWidget):
         self._settings_active = True
         self.title_bar.set_settings_page_active(True)
         self.sidebar.hide()
+        self._sidebar_backdrop.hide()
         self.input_bar.hide()
         self.title_bar.set_left_inset(0)
         self._page_stack.setCurrentWidget(self.settings_panel)
+        self._update_settings_backdrop()
         if self._pending_persona:
             self._pending_persona = False
             self.settings_panel.show_persona_page()
@@ -933,12 +945,32 @@ class MainWindow(QWidget):
                 Qt.FocusReason.ShortcutFocusReason
             )
 
+    def _update_settings_backdrop(self) -> None:
+        if not self._settings_active:
+            self._settings_backdrop.hide()
+            return
+        narrow = (self.settings_panel.width() or (self.width() - 24)) < 860
+        if narrow:
+            self._settings_backdrop.hide()
+            self._chrome.set_settings(False)
+            return
+        top = self.title_bar.geometry().bottom()
+        self._settings_backdrop.setGeometry(0, top, 232,
+                                            max(0, self.height() - top))
+        self._settings_backdrop.show()
+        self._settings_backdrop.raise_()
+        self._body.raise_()
+        self._chrome.raise_()
+        self._chrome.set_settings(True)
+
     @Slot()
     def show_chat_page(self) -> None:
         if self._api_config is not None:
             self.set_window_opacity(self._api_config.opacity)
         self._settings_active = False
         self.title_bar.set_settings_page_active(False)
+        self._settings_backdrop.hide()
+        self._chrome.set_settings(False)
         self.input_bar.show()
         self._page_stack.setCurrentWidget(self._chat_page)
         self._apply_sidebar_mode()
@@ -998,6 +1030,7 @@ class MainWindow(QWidget):
         self._api_config = config
         self._api_key = api_key
         self.settings_panel.set_values(config, api_key)
+        self.apply_theme_setting(getattr(config, "theme", "system"))
         self.set_model(config.model)
         self.sidebar.set_api(api_key is not None)
         self._overlay_sidebar.set_api(api_key is not None)
@@ -1011,6 +1044,7 @@ class MainWindow(QWidget):
     def update_api_settings(self, config: AppConfig, api_key: str) -> None:
         self._api_config = config
         self._api_key = api_key
+        self.apply_theme_setting(getattr(config, "theme", "system"))
         self.set_model(config.model)
         self.sidebar.set_api(api_key is not None)
         self._overlay_sidebar.set_api(api_key is not None)
@@ -1043,6 +1077,20 @@ class MainWindow(QWidget):
     def set_settings_status(self, message: str, is_error: bool = False) -> None:
         self.settings_panel.set_status(message, is_error)
 
+    def apply_theme_setting(self, mode: str) -> None:
+        self._theme_setting = mode if mode in ("light", "dark", "system") else "system"
+        self.set_theme_mode(self._resolved_theme(self._theme_setting))
+
+    def _system_theme_changed(self, _scheme) -> None:
+        if self._theme_setting == "system":
+            self.set_theme_mode(self._resolved_theme("system"))
+
+    def _resolved_theme(self, mode: str) -> str:
+        if mode in ("light", "dark"):
+            return mode
+        hints = QGuiApplication.styleHints()
+        return "dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light"
+
     def set_model(self, model: str) -> None:
         if hasattr(self, "title_bar"):
             self.title_bar.set_model(model)
@@ -1057,7 +1105,6 @@ class MainWindow(QWidget):
         app = QApplication.instance()
         if app is not None:
             app.setPalette(build_palette(mode))
-        self.settings_panel.setStyleSheet(APP_STYLE)
         self.update()
 
     def set_official_mode_badge(self, visible: bool) -> None:
