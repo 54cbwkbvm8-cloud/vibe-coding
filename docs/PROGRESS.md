@@ -6,15 +6,15 @@
 
 | 套件 | 命令 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| Python 全套 | `.venv\Scripts\python.exe -m unittest discover -s tests -v` | **331 tests，0 失败 0 跳过** | `docs/baseline/p3/suite-radius2/final/python-tests.log` |
-| 桌宠自检 | `奶蛙桌宠.exe --self-test` | **98 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final/pet-self-test/self-test.txt` |
-| 桥接自检 | `奶蛙桌宠.exe --bridge-self-test` | **81 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final/bridge-self-test/bridge-self-test.txt` |
-| C# 构建 | `dotnet build -c Release -t:Rebuild` | 0 退出码 | `docs/baseline/p3/suite-radius2/final/dotnet-build.log` |
+| Python 全套 | `.venv\Scripts\python.exe -m unittest discover -s tests -v` | **332 tests，0 失败 0 跳过** | `docs/baseline/p3/suite-radius2/final2/python-tests.log` |
+| 桌宠自检 | `奶蛙桌宠.exe --self-test` | **98 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final2/pet-self-test/self-test.txt` |
+| 桥接自检 | `奶蛙桌宠.exe --bridge-self-test` | **81 PASS，0 FAIL，RESULT PASS** | `docs/baseline/p3/suite-radius2/final2/bridge-self-test/bridge-self-test.txt` |
+| C# 构建 | `dotnet build -c Release -t:Rebuild` | 0 退出码 | `docs/baseline/p3/suite-radius2/final2/dotnet-build.log` |
 
 本轮开工前的真实状态（12:30/12:34 两次）：Python 325 项，第一次 1 项失败
 （`test_bridge_streaming`，桌宠 exe 被占用导致复制失败），第二次 3 项失败
 （桌宠 exe 以 -1 退出、自检无输出）。重启虚拟机后桌宠自检恢复 98/0，
-随后全量 331/0/0、RESULT=PASS。两次失败均为虚拟机运行态，不是代码断言；
+随后全量恢复全绿、RESULT=PASS。两次失败均为虚拟机运行态，不是代码断言；
 日志保留在 `docs/baseline/p3/suite-radius2/baseline{,2}/`。
 
 运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
@@ -75,28 +75,27 @@
 
 - **唯一令牌** `radius.base = 14`；窗口、卡片、面板、对话框、气泡、按钮、输入框、
   选中条、页签、分段、下拉、列表项、菜单项、工具提示、进度条全部使用它。
-  小元素按 `min(base, 较短边 // 2)` 收窄（复选框 8、开关 12、滑块柄 8、进度条 4、
-  滚动条 3）；嵌套内层 ≤ 外层；截图选框直角。
+  小元素按 `min(base, 较短边 // 2)` 收窄（开关 12、滑块柄 8、进度条 4、
+  滚动条 3）；复选框按用户决定保留 4 px 功能例外；嵌套内层 ≤ 外层；截图选框直角。
 - 侧栏选中条改为 `RoundedItemDelegate` 自绘（Qt 原生 item 选中不遵守 QSS
   border-radius）；焦点环、滑块焦点环、分段首尾、C# 气泡半径同步。
 - 窗口预览用 `ui/design/window.py` 在纯色衬底上合成（浅 #BFBFBF / 深 #3A3A3A），
   外框半径 14；深色不再用黑底导致角落看不见。
 - 测量：窗口取实际 `QPainterPath` 的 45° 对角线交点；QSS 控件用覆盖度亚像素
   边缘拟合。1x：card 14.06 / button 14.07 / input 14.07 / window 14.00 /
-  list-item 12.17（token 12）；2x：14.09 / 14.09 / 14.09 / 14.00 / 12.00。
-  最大误差 0.17 px（1x）、0.09 px（2x），均 ≤1 px。证据
+  list-item 14.21；2x：14.09 / 14.09 / 14.09 / 14.00 / 14.02。
+  最大误差 0.21 px（1x）、0.09 px（2x），均 ≤1 px。证据
   `docs/baseline/p3/radius-v2/measure-{1x,2x}.json`。
-- 自动测试：`test_radius_tokens.py`（7 项）、`test_corner_radius.py`（2 项）、
+- 自动测试：`test_radius_tokens.py`（8 项）、`test_corner_radius.py`（2 项）、
   `test_rendered_corners.py`（3 项：全部预览控件外角、选中条、分段外轮廓）。
 - 预览与对比：`docs/baseline/p3/previews-v2/`（浅/深 × 1x/2x，含 gallery）；
   `docs/baseline/p3/radius-v2/compare-{main,settings,others}-{light,dark}.png`。
   BEFORE 从 160cd61 的预览合成旧窗口半径 27，AFTER 为本轮 14。
-- 全套：**331 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0
-  （`docs/baseline/p3/suite-radius2/final/SUMMARY.txt`）。
-- **待用户决定**：①列表项行高 26 px（点击目标 <32），按半高规则只能 12 px，
-  视觉接近胶囊；建议行高 32（同时满足点击目标），未擅自改尺寸。
-  ②16 px 复选框按半高规则变圆形，与单选缺少区分；建议复选框保留 4 px
-  功能例外或加对勾图标（加图标需要用户同意改图标）。
+- 全套：**332 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0
+  （`docs/baseline/p3/suite-radius2/final2/SUMMARY.txt`）。
+- **用户已决定并实现**：列表行高 32 px，选中条 14 px 且点击目标达标（新增
+  `test_list_rows_meet_min_target`）；复选框保留 4 px 功能例外
+  （`radius.checkbox`），单选仍为圆形。
 
 ## P4 计划（下一会话从这里继续）
 
@@ -112,7 +111,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p3/suite-radius2/final/SUMMARY.txt`：**331 项 0 失败 0 跳过**，
+`docs/baseline/p3/suite-radius2/final2/SUMMARY.txt`：**332 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）
