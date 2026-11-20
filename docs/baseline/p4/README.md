@@ -46,7 +46,7 @@
 
 ## 全量与遗留验收
 
-- `suite-final/SUMMARY.txt`：Python 360 项 0 失败 0 跳过，桌宠 98 PASS，
+- `suite-final2/SUMMARY.txt`：Python 360 项 0 失败 0 跳过，桌宠 98 PASS，
   桥接 81 PASS，C# 构建 0，`RESULT=PASS`。
 - `p2-leftovers/`：右键菜单 7 项在断开时全 0、连接时全 1；一次性文件拖入后
   回收站条目 1→2、饥饿 5→6、原文件消失，`RESULT=PASS`。

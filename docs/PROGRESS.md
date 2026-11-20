@@ -129,7 +129,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/suite-final/SUMMARY.txt`：**360 项 0 失败 0 跳过**，
+`docs/baseline/p4/suite-final2/SUMMARY.txt`：**360 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）
