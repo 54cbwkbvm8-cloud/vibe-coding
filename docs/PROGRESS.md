@@ -1,6 +1,6 @@
 # 融合项目进度
 
-更新：2026-11-19。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
+更新：2026-11-20。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
 
 ## 真实基线（2026-11-20 12:55，虚拟机实测）
 
@@ -107,7 +107,7 @@
   紧凑模式只留顶栏 + 单行输入。焦点顺序见 DESIGN_SYSTEM §14，测试覆盖前四段。
 - **测试**：`test_conversation_store.py`（9）、`test_main_window_sessions.py`（17）、
   `test_chat_shell_edges.py`（2）、`test_chat_session.py` 新增 2 项；
-  Python 全套 **364 项 0 失败 0 跳过**。
+  Python 全套 **373 项 0 失败 0 跳过**。
 - **气泡内层边框移除**：`MarkdownView` 的 frame/lineWidth 归零、viewport 背景透明，
   外层气泡 1px 边框和内边距不变；像素测试确认只有一层边框，文字位移 1px。
   证据：`p4/compare-bubble-{light,dark}.png`、`p4/bubble-before/`。
@@ -129,7 +129,37 @@
 - **已知未完成**：C# 桌宠 `bubble.event` 未接入 Python 事件循环（Qt 助手已接入）；
   设置页仍是旧深色样式，主题开关控件随设置页迁移。
 
+## P4 设置七页（2026-11-20，已完成）
+
+- 左侧 7 项导航 + 内容列；导航全出血到窗口左/下边，分隔线连续；底部返回/保存
+  固定在内容列。窄于 860 px 收成顶部可滚动页签（不截断），隐藏导航背景。
+- 页：接入与模式、快捷键、外观、识别与语音、个性化、桌宠、人设占位。
+- 主题：`AppConfig.theme` light/dark/system；选择即预览，取消恢复，保存持久化，
+  启动应用；跟随系统监听 colorSchemeChanged。
+- 桌宠页：大小/声音/音量/静音/开机自启/全屏隐藏/单击行为/双击动作/单击延迟
+  250–600；`pet.query`/`pet.set` 读写；未连接整页置灰并可重连；开机自启写
+  主程序启动项并移除桌宠旧项。C# 新增 autohide/click_chat/
+  double_click_actions/click_delay_ms 键。
+- 测试：`test_settings_redesign.py`（9 项：导航、主题、桌宠、32×32 点击目标、
+  键盘、底栏独立滚动、导航背景）、`test_startup_entry.py`（3 项：主程序启动项
+  写入并移除桌宠旧项、关闭时删除两项、非 Windows 无操作）；全套 **376 项
+  0 失败 0 跳过**，桌宠 98、桥接 81
+  （`docs/baseline/p4/settings/suite-final4/SUMMARY.txt`）。
+- 证据：`docs/baseline/p4/settings/{1x,2x}`（7 页 × 宽/窄 × 浅/深 × 100/200%，
+  56 张）、`overview-{light,dark}.png`、`settings-connected/`（桌宠桥接联调 8 张）、
+  `probe_pet_settings.py` 实测 PASS。README 在 `docs/baseline/p4/settings/README.md`。
+- 看图修掉：导航文字/选中态模式、底栏跨整窗、窄屏残留导航竖线、复选框圆形、
+  多个控件点击目标不足 32、主题只保存后生效；桌宠未连接时表单原先看不出
+  禁用（滑块柄/标签仍为正常色），改为 `textDisabled`/`border` 令牌并同步
+  滑块初始值（100/70/350 ms），避免显示值与滑块位置不一致。
+
 ## P4 剩余界面（下一步）
+
+- 先做 bubble.event 接入（C# 桌宠气泡的复制/关闭/在主窗口查看 → Python 事件循环，
+  主题 `bubble.theme` 同步），必须在 P5 之前完成。
+- 再按顺序：屏幕识别预览窗 → 截图遮罩（选框直角）→ 同意弹窗 → 模型下载 →
+  个性化裁剪 → 官网浏览器壳 → 托盘菜单。每迁移一个提交并更新本文件、出渲染图。
+
 
 1. 设置 7 页 → 屏幕识别预览 → 区域截图遮罩 → 同意弹窗 ×2 → 语音模型下载 →
    个性化裁剪 → 官网浏览器壳 → 紧凑模式（新布局已就绪，需按设计系统重做）→ 托盘菜单。
@@ -139,7 +169,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/suite-bubble/SUMMARY.txt`：**364 项 0 失败 0 跳过**，
+`docs/baseline/p4/settings/suite-final4/SUMMARY.txt`：**376 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）

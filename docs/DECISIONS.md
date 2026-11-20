@@ -271,3 +271,28 @@
 88. **气泡内层边框已移除（2026-11-20 用户决定）**：MarkdownView 的 frame 设为
    NoFrame、lineWidth/midLineWidth 0、viewport 背景透明；只保留外层气泡 1px
    边框、圆角和内边距。像素测试确认没有第二层边框，文字位置移动 1px。
+
+## P4 设置页（2026-11-20）
+
+89. **设置壳沿用主窗口规则**：左侧 7 项导航 + 内容列；导航背景全出血到窗口
+   左/下边，分隔线连续；内容列底部固定返回/保存。窄于 860 px 时导航收成顶部
+   可滚动页签（页签不截断），隐藏导航背景。设置页不再使用旧 `APP_STYLE`，
+   由新 QSS + 令牌统一。
+90. **主题开关**：`AppConfig.theme`（light/dark/system），选择即预览（取消/返回
+   恢复已保存值），保存后持久化并在启动时应用；跟随系统监听
+   `colorSchemeChanged`。气泡 `bubble.theme` 同步随 bubble.event 接入。
+91. **桌宠页走桥接**：`services/pet_settings.py` 通过 `pet.query`/`pet.set` 读写；
+   C# `pet.query`/`pet.set` 新增 autohide/click_chat/double_click_actions/
+   click_delay_ms，原有 scale/sound/volume 保留。未连接时整页置灰并保留重连；
+   区域截图状态不在此页。
+92. **开机自启统一主程序**：`win32/startup.py` 写 `HKCU\...\Run\NaiwaGlory`，
+   启用时删除 `NaiwaDesktopPet` 旧项；桌宠不再自己注册启动项。桌宠页未连接时
+   该控件随整页置灰。
+93. **点击目标**：设置页所有表单控件 ≥32×32；数值框加减按钮从 28×24 改为
+   32×32，复选框行高 32；滚动条保持细条。原有热键事务、DPAPI、配置迁移、
+   取消还原、重启提示逻辑不变。
+94. **禁用态不靠透明度**：桌宠未连接时整页置灰，标签/滑块槽/滑块柄/复选框
+   指示器/组合框文字改用 `textDisabled` 与 `border` 令牌，而不是给整页加
+   opacity（避免文字对比度被一起压低）。同时在三根滑块创建时写入初始值
+   100/70/350 ms，使未连接状态下滑块位置与右侧数值一致；连接后仍以
+   `pet.query` 返回值为准。
