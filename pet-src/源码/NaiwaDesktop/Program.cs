@@ -44,6 +44,11 @@ internal static class Program
 			Tests.Demo(args[1]);
 			return;
 		}
+		if (args.Length >= 3 && args[0] == "--menu-probe")
+		{
+			Tests.MenuProbe(args[1], args[2] == "1");
+			return;
+		}
 		if (args.Length >= 2 && args[0] == "--drop-test")
 		{
 			Tests.DropTest(args[1]);

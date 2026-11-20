@@ -540,6 +540,37 @@ internal static class Tests
 		b6.Save(Path.Combine(folder, "idle6_0.png"), ImageFormat.Png);
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
+	private struct SHQUERYRBINFO
+	{
+		public int cbSize;
+		public long i64Size;
+		public long i64NumItems;
+	}
+
+	[DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+	private static extern int SHQueryRecycleBin(string pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+
+	private static long RecycleCount(string file)
+	{
+		string root = Path.GetPathRoot(Path.GetFullPath(file));
+		SHQUERYRBINFO info = default(SHQUERYRBINFO);
+		info.cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO));
+		if (SHQueryRecycleBin(root, ref info) != 0)
+		{
+			return -1;
+		}
+		return info.i64NumItems;
+	}
+
+	internal static void MenuProbe(string outFile, bool connected)
+	{
+		using Assets assets = new Assets(AppDomain.CurrentDomain.BaseDirectory);
+		using PetWindow petWindow = new PetWindow(assets, test: true);
+		petWindow.SetBridgeConnected(connected);
+		File.WriteAllText(outFile, petWindow.MenuStateSnapshot(), new UTF8Encoding(false));
+	}
+
 	internal static void DropTest(string file)
 	{
 		string path = Path.Combine(Settings.Folder, "drop-test.txt");
@@ -551,7 +582,10 @@ internal static class Tests
 			petWindow.Show();
 			Application.DoEvents();
 			petWindow.RenderNow(force: true);
+			petWindow.SetRecycleForTest(true);
 			bool flag = File.Exists(file);
+			long recycleBefore = RecycleCount(file);
+			int hungerBefore = petWindow.HungerValue;
 			DataObject dataObject = new DataObject();
 			dataObject.SetData(DataFormats.FileDrop, new string[1] { file });
 			petWindow.SimulateHoverEnter();
@@ -641,8 +675,13 @@ internal static class Tests
 				flag4 = num4 > 500;
 			}
 			bool flag5 = File.Exists(file);
-			File.WriteAllText(path, "ExistedBefore=" + flag + "\r\nHoverOpen=" + hoverOpen + "\r\nHoverRendered=" + flag2 + "\r\nHoverClosed=" + flag3 + "\r\nFeedingAfterLeave=" + feeding + "\r\nDragging=" + dragging + "\r\nDragRendered=" + flag4 + "\r\nFeedingAfterDrop=" + feeding2 + "\r\nFileExistsAfter=" + flag5 + "\r\nRESULT=" + ((flag && hoverOpen && flag2 && flag3 && feeding && dragging && flag4 && !feeding2 && !flag5) ? "PASS" : "FAIL"), Encoding.UTF8);
-			Console.WriteLine("drop-test: hoverOpen=" + hoverOpen + " hoverRendered=" + flag2 + " hoverClosed=" + flag3 + " feedingAfterLeave=" + feeding + " dragging=" + dragging + " dragRendered=" + flag4 + " feedingAfterDrop=" + feeding2 + " existsAfter=" + flag5);
+			long recycleAfter = RecycleCount(file);
+			int hungerAfter = petWindow.HungerValue;
+			bool recycled = recycleBefore >= 0 && recycleAfter > recycleBefore;
+			bool hungerChanged = hungerAfter == Math.Min(10, hungerBefore + 1);
+			bool pass = flag && hoverOpen && flag2 && flag3 && feeding && dragging && flag4 && !feeding2 && !flag5 && recycled && hungerChanged;
+			File.WriteAllText(path, "ExistedBefore=" + flag + "\r\nHoverOpen=" + hoverOpen + "\r\nHoverRendered=" + flag2 + "\r\nHoverClosed=" + flag3 + "\r\nFeedingAfterLeave=" + feeding + "\r\nDragging=" + dragging + "\r\nDragRendered=" + flag4 + "\r\nFeedingAfterDrop=" + feeding2 + "\r\nFileExistsAfter=" + flag5 + "\r\nRecycleBefore=" + recycleBefore + "\r\nRecycleAfter=" + recycleAfter + "\r\nHungerBefore=" + hungerBefore + "\r\nHungerAfter=" + hungerAfter + "\r\nRecycled=" + recycled + "\r\nHungerChanged=" + hungerChanged + "\r\nRESULT=" + (pass ? "PASS" : "FAIL"), Encoding.UTF8);
+			Console.WriteLine("drop-test: hoverOpen=" + hoverOpen + " recycled=" + recycled + " hunger=" + hungerBefore + "->" + hungerAfter + " result=" + (pass ? "PASS" : "FAIL"));
 			petWindow.Close();
 		}
 		catch (Exception ex)

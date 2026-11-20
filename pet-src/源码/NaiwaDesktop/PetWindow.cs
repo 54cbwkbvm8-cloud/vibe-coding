@@ -1442,6 +1442,26 @@ internal sealed class PetWindow : Form, IPetHost
 		bridgeMode = value;
 	}
 
+	internal int HungerValue => settings.Hunger;
+
+	internal void SetRecycleForTest(bool value)
+	{
+		settings.Recycle = value;
+	}
+
+	internal string MenuStateSnapshot()
+	{
+		StringBuilder builder = new StringBuilder();
+		foreach (ToolStripMenuItem item in bridgeMenuItems)
+		{
+			builder.Append(item.Text);
+			builder.Append('=');
+			builder.Append(item.Enabled ? '1' : '0');
+			builder.Append('\n');
+		}
+		return builder.ToString();
+	}
+
 	internal void SetBridgeConnected(bool connected)
 	{
 		if (InvokeRequired)

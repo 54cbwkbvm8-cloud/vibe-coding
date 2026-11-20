@@ -161,6 +161,7 @@ def build_state(name: str, theme: str):
         window._compact_bar.set_text("快速对话内容")
         window.show()
         QApplication.processEvents()
+        window._compact_bar.input.setFocus()
         return window
     raise SystemExit(f"unknown state: {name}")
 
