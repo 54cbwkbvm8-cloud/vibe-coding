@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from .radius import BASE_RADIUS, radius_for_size
-from .theme import FONT_FAMILY, SPACE, TOKENS
+from .theme import FONT_FAMILY, RADIUS, SPACE, TOKENS
 
 
 def build_qss(mode: str) -> str:
     colors = TOKENS[mode]
     base = BASE_RADIUS
     # Small painted elements: their own thickness caps the radius.
-    check = radius_for_size(16, 16)
+    check = int(RADIUS["checkbox"])  # user-approved functional exception
+    radio = radius_for_size(16, 16)
     scroll = radius_for_size(6, 24)
     progress = radius_for_size(8, 8)
     slider_groove = radius_for_size(4, 4)
@@ -155,14 +156,18 @@ QCheckBox::indicator, QRadioButton::indicator {{
     background: {colors['surface']};
 }}
 QCheckBox::indicator {{ border-radius: {check}px; }}
-QRadioButton::indicator {{ border-radius: {check}px; }}
+QRadioButton::indicator {{ border-radius: {radio}px; }}
 QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
     background: {colors['accent']};
     border-color: {colors['accent']};
 }}
-QCheckBox:focus, QRadioButton:focus {{
+QCheckBox:focus {{
     border: 2px solid {colors['focus']};
     border-radius: {check}px;
+}}
+QRadioButton:focus {{
+    border: 2px solid {colors['focus']};
+    border-radius: {radio}px;
 }}
 QProgressBar {{
     background: {colors['surfaceAlt']};

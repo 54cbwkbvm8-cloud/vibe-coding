@@ -40,6 +40,15 @@ class AccessibilityTests(unittest.TestCase):
             self.assertGreaterEqual(width, 32, type(widget).__name__)
             self.assertGreaterEqual(height, 32, type(widget).__name__)
 
+    def test_list_rows_meet_min_target(self) -> None:
+        view = C.List(["搜题对话 · 3 条", "助手对话 · 12 条"])
+        view.resize(240, 160)
+        view.show()
+        self.app.processEvents()
+        rect = view.visualItemRect(view.item(0))
+        self.assertGreaterEqual(rect.height(), 32)
+        view.hide()
+
     def test_button_text_fits_at_200_percent(self) -> None:
         button = C.Button("发送", "primary")
         font = QFont(button.font())

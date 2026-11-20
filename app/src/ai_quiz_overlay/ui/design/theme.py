@@ -68,6 +68,7 @@ SPACE = {
 
 RADIUS = {
     "base": 14,
+    "checkbox": 4,
 }
 
 STROKE = {

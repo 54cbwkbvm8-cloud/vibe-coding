@@ -319,6 +319,11 @@ class RoundedItemDelegate(QStyledItemDelegate):
     reliable way to keep every selectable item on the same radius token.
     """
 
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        size = super().sizeHint(option, index)
+        size.setHeight(max(size.height(), CONTROL["minTarget"]))
+        return size
+
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         widget = option.widget
         palette = widget.palette() if widget is not None else option.palette

@@ -20,9 +20,10 @@ from ai_quiz_overlay.ui.design.radius import BASE_RADIUS, radius_for_height, rad
 
 
 class RadiusTokenTests(unittest.TestCase):
-    def test_single_base_token(self) -> None:
-        self.assertEqual(TOKENS["radius"], {"base": 14})
+    def test_base_token_and_one_functional_exception(self) -> None:
+        self.assertEqual(TOKENS["radius"], {"base": 14, "checkbox": 4})
         self.assertEqual(BASE_RADIUS, 14)
+        self.assertEqual(TOKENS["radius"]["checkbox"], 4)
 
     def test_small_element_rule(self) -> None:
         # Radius is base or half of the shorter side, whichever is smaller.
@@ -52,8 +53,10 @@ class RadiusTokenTests(unittest.TestCase):
 
     def test_no_multi_level_radius_names(self) -> None:
         source = "".join(path.read_text(encoding="utf-8") for path in DESIGN.glob("*.py"))
-        for name in ("window", "container", "control", "checkbox", "scrollbar", "bubble"):
+        for name in ("window", "container", "control", "scrollbar", "bubble"):
             self.assertNotIn(f'RADIUS["{name}"]', source, name)
+        # The only extra name is the user-approved checkbox functional exception.
+        self.assertIn('RADIUS["checkbox"]', source)
 
     def test_real_window_shell_uses_base(self) -> None:
         from ai_quiz_overlay.theme import THEME
