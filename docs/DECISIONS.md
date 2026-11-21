@@ -412,3 +412,18 @@
     导航/会话行由生产 delegate 按真实状态位绘制，悬停与按下共用
     `State_MouseOver`；下拉“按下”不冒充展开态。附件芯片只是配色替身，真实
     附件 UI/子进程/同意门尚未接入。离屏渲染不替代屏幕像素验收。
+
+## P4 自定义头像（2026-11-22）
+
+125. **两个独立头像槽位**：`personalization.user_avatar_asset` 与
+    `naiwa_avatar_asset`，写入 `config.json → personalization.avatars`；
+    我的默认是线性人物图标（不写盘），奶蛙默认是标题栏 logo（跟随个性化
+    logo）。设置 → 个性化 → 头像分别提供预览、选择图片、恢复默认。
+126. **安全与清晰度**：复用现有裁剪对话框与 `load_local_image()` 白名单/
+    尺寸/像素限制；`stage_avatar()` 输出 1024 圆形遮罩 PNG 并去除元数据，
+    草稿目录原子提交，保存后清理旧资源。显示用 `load_avatar_icon()` 生成
+    1x/2x/3x 三档，非方图中心方裁；`Avatar` 透明背景 + 圆形裁剪，28/36px，
+    无方角/黑边。
+127. **集成范围**：消息气泡、状态卡使用自定义奶蛙/我的头像；空状态大 logo
+    仍跟随标题 logo；C# 桌宠形象仍由 `ball_image_asset` 控制，互不混用。
+    证据 `docs/baseline/p4/avatars/`（浅深 ×1x/2x/3x、设置页、7 项测试）。
