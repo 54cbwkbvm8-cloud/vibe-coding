@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 from ..config import AppConfig, WindowGeometry
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
+from ..services.attachment_session import CONSENT_VERSION, compose_prompt
 from ..services.conversation_store import ConversationStore
 from ..services.chat_provider import (
     ChatRequest,
@@ -77,6 +78,8 @@ from .brand_assets import (
 from .chat.backdrop import RoundedScrim, SettingsNavBackdrop, SidebarBackdrop
 from .chat.chrome import ChromeOverlay
 from .chat.input_bar import ChatInputBar
+from .chat.attachment_manager import AttachmentManager
+from .chat.attachment_ui import AttachmentConsentDialog, DropOverlay
 from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
@@ -365,6 +368,18 @@ class MainWindow(QWidget):
         layout.addWidget(self.message_list, 1)
         self.input_bar = ChatInputBar()
         layout.addWidget(self.input_bar)
+        self.attachment_manager = AttachmentManager(self)
+        self.input_bar.set_attachment_manager(self.attachment_manager)
+        self.input_bar.files_requested.connect(self._choose_attachment_files)
+        self.input_bar.files_dropped.connect(
+            self.attachment_manager.add_paths)
+        self.input_bar.files_pasted.connect(
+            self.attachment_manager.add_paths)
+        self.attachment_manager.notice.connect(self.show_notice)
+        self.attachment_manager.consent_required.connect(
+            self._attachment_consent)
+        self.drop_overlay = DropOverlay(self)
+        self.setAcceptDrops(True)
         self.message_list.suggestion_clicked.connect(self.input_bar.set_text)
         self.message_list.suggestion_clicked.connect(
             lambda _text: self.input_bar.input.setFocus()
@@ -1162,6 +1177,8 @@ class MainWindow(QWidget):
         self._api_key = api_key
         self.settings_panel.set_values(config, api_key)
         self.apply_emphasis_setting(getattr(config, "control_emphasis", "更轻"))
+        self.apply_attachment_consent(
+            getattr(config, "attachment_consent_version", 0))
         self.apply_theme_setting(getattr(config, "theme", "system"))
         self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
@@ -1178,6 +1195,8 @@ class MainWindow(QWidget):
         self._api_config = config
         self._api_key = api_key
         self.apply_emphasis_setting(getattr(config, "control_emphasis", "更轻"))
+        self.apply_attachment_consent(
+            getattr(config, "attachment_consent_version", 0))
         self.apply_theme_setting(getattr(config, "theme", "system"))
         self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
@@ -1218,6 +1237,57 @@ class MainWindow(QWidget):
 
     def apply_motion_setting(self, mode: str) -> None:
         MotionService.instance().set_mode(mode)
+
+    def _choose_attachment_files(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        paths, _filter = QFileDialog.getOpenFileNames(
+            self, "添加文件", "", "所有文件 (*)")
+        if paths:
+            self.attachment_manager.add_paths(paths)
+
+    def _attachment_consent(self, paths: list[str]) -> None:
+        dialog = AttachmentConsentDialog(self)
+        if dialog.exec():
+            self.attachment_manager.grant_consent(paths)
+            self.attachment_consent_granted.emit()
+        else:
+            self.attachment_manager.decline_consent()
+
+    def apply_attachment_consent(self, version: int) -> None:
+        self.attachment_manager.set_consent_version(version)
+        if version < CONSENT_VERSION:
+            self.attachment_manager.revoke_consent()
+        self.settings_panel.set_attachment_consent(version)
+
+    def dragEnterEvent(self, event) -> None:
+        if self._compact_mode:
+            event.ignore()
+            return
+        if ChatInputBar._local_files(event.mimeData()):
+            event.acceptProposedAction()
+            self.drop_overlay.show_hint()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:
+        if not self._compact_mode and ChatInputBar._local_files(
+                event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event) -> None:
+        self.drop_overlay.hide_hint()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        files = ChatInputBar._local_files(event.mimeData())
+        self.drop_overlay.hide_hint()
+        if files and not self._compact_mode:
+            event.acceptProposedAction()
+            self.attachment_manager.add_paths(files)
+        else:
+            event.ignore()
 
     def apply_emphasis_setting(self, name: str) -> None:
         emphasis.apply(name)
@@ -1378,7 +1448,11 @@ class MainWindow(QWidget):
 
         question = self._question_input.toPlainText().strip()
         pending_image = self.pending_screenshot()
-        if not question and pending_image is None:
+        drafts = self.attachment_manager.ready_drafts
+        if self.attachment_manager.has_parsing:
+            self._status_label.setText("附件解析中，请稍候")
+            return
+        if not question and pending_image is None and not drafts:
             self._status_label.setText("请先输入问题")
             self._question_input.setFocus()
             return
@@ -1440,7 +1514,11 @@ class MainWindow(QWidget):
                 return
 
         if not question:
-            question = "请解答这张截图中的题目。"
+            question = (
+                "请解答这张截图中的题目。" if pending_image is not None
+                else "请阅读这些附件。"
+            )
+        api_text, display_text, skipped = compose_prompt(question, drafts)
 
         source = self._pending_source
         if not source and screen_recognition:
@@ -1450,9 +1528,13 @@ class MainWindow(QWidget):
             self._ensure_source_conversation(source)
 
         try:
+            if drafts:
+                self._chat_session.prune_attachment_history(480_000)
             messages = self._chat_session.begin_turn(
-                question,
+                api_text,
                 image_data_url=image_data_url,
+                display_text=display_text,
+                attachment_names=[draft.name for draft in drafts],
             )
         except (RuntimeError, ValueError) as exc:
             if screen_recognition:
@@ -1460,14 +1542,19 @@ class MainWindow(QWidget):
             self._status_label.setText(str(exc))
             return
 
-        self._pending_question = question
+        self._pending_question = display_text
         self.session_store.record_question(
-            self.conversation, question, has_image=image_data_url is not None
+            self.conversation, display_text,
+            has_image=image_data_url is not None,
         )
-        self.message_list.add_user(question, image_data_url)
+        self.message_list.add_user(display_text, image_data_url)
+        if drafts:
+            self.attachment_manager.clear()
         self._question_input.clear()
         self._compact_bar.set_text("")
         self.hide_notice()
+        if skipped:
+            self.show_notice(f"已跳过 {len(skipped)} 个超出预算的附件")
         self.answer_view.begin_response()
         self._set_state("thinking")
         self._stream_kind = ""
@@ -1664,6 +1751,9 @@ class MainWindow(QWidget):
         self._apply_conversation(conversation_id)
 
     def _apply_conversation(self, conversation_id: int) -> None:
+        manager = getattr(self, "attachment_manager", None)
+        if manager is not None:
+            manager.clear()
         if not self.session_store.set_active(conversation_id):
             return
         conversation = self.conversation
@@ -1683,6 +1773,9 @@ class MainWindow(QWidget):
 
     @Slot(int)
     def delete_conversation(self, conversation_id: int) -> None:
+        manager = getattr(self, "attachment_manager", None)
+        if manager is not None:
+            manager.clear()
         conversation = self.session_store.get(conversation_id)
         if conversation is None:
             return
@@ -1705,6 +1798,9 @@ class MainWindow(QWidget):
 
     @Slot()
     def clear_conversations(self) -> None:
+        manager = getattr(self, "attachment_manager", None)
+        if manager is not None:
+            manager.clear()
         if not self._confirm_clear():
             return
         if self.is_busy:
@@ -1778,6 +1874,9 @@ class MainWindow(QWidget):
             self._set_state("idle")
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        manager = getattr(self, "attachment_manager", None)
+        if manager is not None:
+            manager.clear()
         if not self._allow_close:
             self.hide()
             event.ignore()

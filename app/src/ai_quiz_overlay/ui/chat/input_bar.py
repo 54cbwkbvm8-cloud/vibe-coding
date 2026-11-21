@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import os
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QMimeData, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -25,12 +25,14 @@ from ..design.radius import BASE_RADIUS
 from ..design.mode import widget_mode
 from ..design.theme import TOKENS
 from ..screenshot_preview import ScreenshotPreview
+from .attachment_ui import AttachmentStrip, DropOverlay
 
 HINT = "Enter 发送 · Shift+Enter 换行 · 回答可能有误，重要内容请自行核对"
 
 
 class AutoTextEdit(QPlainTextEdit):
     send_requested = Signal()
+    files_pasted = Signal(list)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -61,6 +63,17 @@ class AutoTextEdit(QPlainTextEdit):
             self.setFixedHeight(target)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if (
+            event.key() == Qt.Key.Key_V
+            and event.modifiers() & Qt.KeyboardModifier.ControlModifier
+        ):
+            from PySide6.QtWidgets import QApplication
+            files = ChatInputBar._local_files(
+                QApplication.clipboard().mimeData())
+            if files:
+                self.files_pasted.emit(files)
+                event.accept()
+                return
         is_enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         has_shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         if is_enter and not has_shift:
@@ -131,11 +144,16 @@ class ChatInputBar(QWidget):
     screenshot_requested = Signal()
     voice_requested = Signal()
     text_changed = Signal(str)
+    files_requested = Signal()
+    files_dropped = Signal(list)
+    files_pasted = Signal(list)
 
     def __init__(self, parent=None, compact: bool = False) -> None:
         super().__init__(parent)
         self.setObjectName("ChatInputBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAcceptDrops(True)
+        self._attachment_strip: AttachmentStrip | None = None
         self._busy = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 4, 24, 8)
@@ -159,10 +177,17 @@ class ChatInputBar(QWidget):
         self.screenshot_preview = ScreenshotPreview()
         self.screenshot_preview.remove_requested.connect(self.clear_screenshot)
         card.addWidget(self.screenshot_preview)
+        self._attachment_host = QWidget()
+        self._attachment_host_layout = QVBoxLayout(self._attachment_host)
+        self._attachment_host_layout.setContentsMargins(0, 0, 0, 0)
+        self._attachment_host_layout.setSpacing(0)
+        self._attachment_host.hide()
+        card.addWidget(self._attachment_host)
 
         self.input = AutoTextEdit()
         self.input.setObjectName("composerInput")
         self.input.send_requested.connect(self._send_or_stop)
+        self.input.files_pasted.connect(self.files_pasted.emit)
         self.input.textChanged.connect(self._text_changed)
         card.addWidget(self.input)
 
@@ -176,6 +201,12 @@ class ChatInputBar(QWidget):
         self.mic_button.setEnabled(False)
         self.mic_button.clicked.connect(self.voice_requested.emit)
         toolbar.addWidget(self.mic_button)
+        self.attach_button = LineIconButton(
+            "paperclip",
+            "添加文件（文本、代码、PDF、Office 文档、压缩包、图片）",
+        )
+        self.attach_button.clicked.connect(self.files_requested.emit)
+        toolbar.addWidget(self.attach_button)
         toolbar.addStretch(1)
         self.send_button = SendButton()
         self.send_button.setToolTip("发送")
@@ -205,8 +236,79 @@ class ChatInputBar(QWidget):
         self._update_send_enabled()
         self.text_changed.emit(self.input.toPlainText())
 
+    def set_attachment_manager(self, manager) -> None:
+        self._attachment_manager = manager
+        self._attachment_strip = AttachmentStrip(manager)
+        self._attachment_host_layout.addWidget(self._attachment_strip)
+        self._attachment_host.setVisible(True)
+        manager.changed.connect(self._update_send_enabled)
+        manager.notice.connect(lambda _text: self._update_send_enabled())
+
     def _update_send_enabled(self) -> None:
-        self.send_button.setEnabled(self._busy or bool(self.input.toPlainText().strip()))
+        manager = getattr(self, "_attachment_manager", None)
+        parsing = bool(manager and manager.has_parsing)
+        self.send_button.setEnabled(
+            (not parsing)
+            and (self._busy or bool(self.input.toPlainText().strip()))
+        )
+        if manager is not None and manager.drafts:
+            ready = len(manager.ready_drafts)
+            errors = sum(
+                1 for draft in manager.drafts if draft.status == "error")
+            self.hint.setText(
+                f"将发送 {ready} 个文件，约 {manager.tokens} tokens"
+                + (f"；已跳过 {errors} 个" if errors else "")
+            )
+        else:
+            self.hint.setText(HINT)
+
+    @staticmethod
+    def _local_files(mime: QMimeData) -> list[str]:
+        if mime is None or not mime.hasUrls():
+            return []
+        return [
+            url.toLocalFile()
+            for url in mime.urls()
+            if url.isLocalFile() and url.toLocalFile()
+        ]
+
+    def dragEnterEvent(self, event) -> None:
+        files = self._local_files(event.mimeData())
+        if files:
+            event.acceptProposedAction()
+            self._drop_active = True
+            self._drop_hint(True)
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:
+        if self._local_files(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event) -> None:
+        self._drop_hint(False)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:
+        files = self._local_files(event.mimeData())
+        self._drop_hint(False)
+        if files:
+            event.acceptProposedAction()
+            self.files_dropped.emit(files)
+        else:
+            super().dropEvent(event)
+
+    def _drop_hint(self, active: bool) -> None:
+        window = self.window()
+        overlay = getattr(window, "drop_overlay", None)
+        if overlay is None:
+            return
+        if active:
+            overlay.show_hint()
+        else:
+            overlay.hide_hint()
 
     def text(self) -> str:
         return self.input.toPlainText()

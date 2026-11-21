@@ -378,6 +378,41 @@ QPushButton#emptyChip {{
 QPushButton#emptyChip:hover {{
     background: {colors['hover']};
 }}
+QFrame#AttachmentChip {{
+    background: {colors['control']};
+    border: 1px solid {colors['controlBorder']};
+    border-radius: {inner}px;
+}}
+QFrame#AttachmentChip:hover {{
+    background: {colors['controlHover']};
+    border-color: {colors['controlBorderHover']};
+}}
+QFrame#AttachmentChip[state="error"] {{
+    border-color: {colors['danger']};
+}}
+QLabel#AttachmentBadge {{
+    color: {colors['textMuted']};
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 24px;
+}}
+QLabel#AttachmentName {{
+    color: {colors['text']};
+    font-size: 12px;
+}}
+QToolButton#attachmentClose {{
+    background: transparent;
+    border: none;
+    border-radius: {slider_handle}px;
+    color: {colors['textMuted']};
+    min-width: 24px;
+    min-height: 24px;
+    font-size: 14px;
+}}
+QToolButton#attachmentClose:hover {{
+    background: {colors['controlPressed']};
+    color: {colors['text']};
+}}
 QFrame#CodeBlock {{
     background: {colors['well']};
     border: 1px solid {colors['border']};

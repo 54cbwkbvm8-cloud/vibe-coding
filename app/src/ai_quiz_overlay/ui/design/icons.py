@@ -119,6 +119,12 @@ def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
         painter.drawArc(QRectF(cx - w * 0.24, y + h * 0.36, w * 0.48, h * 0.34),
                         200 * 16, 140 * 16)
         painter.drawLine(QPointF(cx, y + h * 0.72), QPointF(cx, y + h * 0.82))
+    elif kind == "paperclip":
+        painter.drawRoundedRect(
+            QRectF(x + w * 0.34, y + h * 0.12, w * 0.32, h * 0.76),
+            w * 0.16, w * 0.16)
+        painter.drawLine(QPointF(x + w * 0.5, y + h * 0.3),
+                         QPointF(x + w * 0.5, y + h * 0.7))
     elif kind == "camera":
         painter.drawRoundedRect(QRectF(x + w * 0.18, y + h * 0.32,
                                        w * 0.64, h * 0.42), w * 0.08, w * 0.08)

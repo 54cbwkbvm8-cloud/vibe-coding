@@ -325,7 +325,7 @@ class GlassUITests(unittest.TestCase):
         self.assertEqual(panel.tabs.tabText(PAGE_APPEARANCE), "外观")
         self.assertEqual(
             panel.tabs.tabText(PAGE_RECOGNITION),
-            "识别与语音",
+            "识别、语音与文件",
         )
         self.assertEqual(
             panel.tabs.tabText(PAGE_PERSONALIZATION),

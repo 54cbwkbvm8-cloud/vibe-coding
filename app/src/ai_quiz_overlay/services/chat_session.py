@@ -48,6 +48,8 @@ class ChatSession:
         self,
         question: str,
         image_data_url: str | None = None,
+        display_text: str | None = None,
+        attachment_names: list[str] | None = None,
     ) -> list[dict[str, object]]:
         """加入本轮问题并返回可直接发送的完整消息列表。"""
         if self._pending_user:
@@ -78,8 +80,9 @@ class ChatSession:
         self._messages.append({"role": "user", "content": api_content})
         self._display.append({
             "role": "user",
-            "content": clean_question,
+            "content": clean_question if display_text is None else display_text,
             "image": image_data_url,
+            "attachments": list(attachment_names or []),
         })
         self._pending_user = True
         self._pending_history_content = history_content
@@ -87,6 +90,10 @@ class ChatSession:
             {"role": "system", "content": self._system_prompt},
             *self._messages,
         ])
+
+    def prune_attachment_history(self, max_chars: int = 480_000) -> int:
+        from .attachment_session import prune_old_attachments
+        return prune_old_attachments(self._messages, max_chars)
 
     def complete_turn(self, answer: str) -> None:
         if not self._pending_user:

@@ -101,7 +101,7 @@ TAB_LABELS = (
     "接入与模式",
     "快捷键",
     "外观",
-    "识别与语音",
+    "识别、语音与文件",
     "个性化",
     "桌宠",
     "人设",
@@ -316,6 +316,7 @@ class SettingsPanel(QWidget):
     save_requested = Signal()
     back_requested = Signal()
     opacity_preview = Signal(float)
+    attachment_consent_revoked = Signal()
     hotkey_recording_started = Signal()
     hotkey_recording_finished = Signal()
     assistant_ball_size_preview = Signal(int)
@@ -1266,8 +1267,38 @@ class SettingsPanel(QWidget):
             self.browser_clipboard_auto_clear_checkbox.isChecked()
         )
 
+        layout.addWidget(self._group_title("文件"))
+        file_hint = QLabel(
+            "附件只在内存中解析，原文件不被修改。文本会随提问发送给 "
+            "DeepSeek API；每条最多 5 个文件、每个 20 MiB。日志不记录"
+            "文件名、路径或内容。"
+        )
+        file_hint.setObjectName("settingsHint")
+        file_hint.setWordWrap(True)
+        layout.addWidget(file_hint)
+        self.attachment_consent_label = QLabel("尚未同意：添加文件时会先询问")
+        self.attachment_consent_label.setObjectName("settingsHint")
+        self.attachment_consent_label.setWordWrap(True)
+        layout.addWidget(self.attachment_consent_label)
+        self.attachment_revoke_button = AnimatedButton("撤回文件内容同意")
+        self.attachment_revoke_button.setObjectName("secondaryButton")
+        self.attachment_revoke_button.setEnabled(False)
+        self.attachment_revoke_button.clicked.connect(
+            self.attachment_consent_revoked.emit)
+        layout.addWidget(
+            self.attachment_revoke_button, 0,
+            Qt.AlignmentFlag.AlignLeft)
+
         layout.addStretch()
         return scroll
+
+    def set_attachment_consent(self, version: int) -> None:
+        consented = int(version) >= 1
+        self.attachment_consent_label.setText(
+            "已同意：文件文本可随本次提问发送给 DeepSeek API"
+            if consented else "尚未同意：添加文件时会先询问"
+        )
+        self.attachment_revoke_button.setEnabled(consented)
 
     def _build_personalization_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONALIZATION)

@@ -145,6 +145,7 @@ class AppConfig:
     voice_max_record_seconds: int = DEFAULT_VOICE_MAX_RECORD_SECONDS
     voice_start_tone_enabled: bool = DEFAULT_VOICE_START_TONE_ENABLED
     voice_consent_version: int = 0
+    attachment_consent_version: int = 0
     official_login_consent_version: int = 0
     official_login_terms_read_date: str = ""
     official_login_consent_at: str = ""
@@ -349,6 +350,7 @@ def _config_data(config: AppConfig) -> dict[str, object]:
         "voice_max_record_seconds": config.voice_max_record_seconds,
         "voice_start_tone_enabled": config.voice_start_tone_enabled,
         "voice_consent_version": config.voice_consent_version,
+        "attachment_consent_version": config.attachment_consent_version,
         "official_login_consent_version": (
             config.official_login_consent_version
         ),
@@ -703,6 +705,16 @@ def load_config(path: Path | None = None) -> AppConfig:
             "screen_recognition_consent_version 必须是 0 或 1。"
         )
 
+    attachment_consent_version = raw.get("attachment_consent_version", 0)
+    if (
+        isinstance(attachment_consent_version, bool)
+        or not isinstance(attachment_consent_version, int)
+        or not 0 <= attachment_consent_version <= 1
+    ):
+        raise ConfigError(
+            "attachment_consent_version 必须是 0 或 1。"
+        )
+
     voice_enabled = raw.get("voice_enabled", DEFAULT_VOICE_ENABLED)
     if not isinstance(voice_enabled, bool):
         raise ConfigError("voice_enabled 必须是 true 或 false。")
@@ -939,6 +951,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         voice_max_record_seconds=voice_max_record_seconds,
         voice_start_tone_enabled=voice_start_tone_enabled,
         voice_consent_version=voice_consent_version,
+        attachment_consent_version=attachment_consent_version,
         official_login_consent_version=official_login_consent_version,
         official_login_terms_read_date=official_login_terms_read_date.strip(),
         official_login_consent_at=official_login_consent_at.strip(),

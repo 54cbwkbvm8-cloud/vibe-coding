@@ -645,6 +645,18 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_config(path)
 
+    def test_attachment_consent_round_trip_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            save_config(AppConfig(attachment_consent_version=1), path)
+            self.assertEqual(load_config(path).attachment_consent_version, 1)
+            path.write_text(
+                json.dumps({"attachment_consent_version": 3}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_config(path)
+
     def test_control_emphasis_round_trip_and_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"

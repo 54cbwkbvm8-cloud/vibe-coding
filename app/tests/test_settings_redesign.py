@@ -127,6 +127,21 @@ class SettingsRedesignTests(unittest.TestCase):
                 "user_avatar"].text())
         panel.deleteLater()
 
+    def test_attachment_consent_group_and_revoke(self) -> None:
+        panel = SettingsPanel()
+        panel.set_attachment_consent(0)
+        self.assertIn("尚未同意", panel.attachment_consent_label.text())
+        self.assertFalse(panel.attachment_revoke_button.isEnabled())
+        panel.set_attachment_consent(1)
+        self.assertIn("已同意", panel.attachment_consent_label.text())
+        self.assertTrue(panel.attachment_revoke_button.isEnabled())
+        emitted: list[bool] = []
+        panel.attachment_consent_revoked.connect(
+            lambda: emitted.append(True))
+        panel.attachment_revoke_button.click()
+        self.assertEqual(emitted, [True])
+        panel.deleteLater()
+
     def test_pet_page_is_greyed_out_without_bridge(self) -> None:
         panel = SettingsPanel()
         panel._select_page(PAGE_PET)

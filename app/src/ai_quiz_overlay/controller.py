@@ -285,6 +285,12 @@ class ApplicationController(QObject):
         self.window.shutdown_complete.connect(self.finish_exit)
         self.window.settings_requested.connect(self.open_settings)
         self.window.settings_back_requested.connect(self.close_settings)
+        self.window.attachment_consent_granted.connect(
+            self.grant_attachment_consent)
+        self.window.attachment_consent_revoked.connect(
+            self.revoke_attachment_consent)
+        self.window.settings_panel.attachment_consent_revoked.connect(
+            self.revoke_attachment_consent)
         self.window.screenshot_requested.connect(self.start_screenshot_capture)
         self.window.settings_save_requested.connect(self.save_settings)
         self.window.hotkey_recording_started.connect(
@@ -1435,6 +1441,34 @@ class ApplicationController(QObject):
         self.window.show_overlay()
 
     @Slot()
+    def grant_attachment_consent(self) -> None:
+        from .services.attachment_session import CONSENT_VERSION
+        updated = replace(
+            self._config,
+            attachment_consent_version=CONSENT_VERSION,
+        )
+        try:
+            save_config(updated, self._config_path)
+        except OSError:
+            self.window.set_settings_status(
+                "保存文件发送同意失败。", is_error=True)
+            return
+        self._config = updated
+        self.window.apply_attachment_consent(CONSENT_VERSION)
+
+    @Slot()
+    def revoke_attachment_consent(self) -> None:
+        updated = replace(self._config, attachment_consent_version=0)
+        try:
+            save_config(updated, self._config_path)
+        except OSError:
+            self.window.set_settings_status(
+                "撤回文件发送同意失败。", is_error=True)
+            return
+        self._config = updated
+        self.window.apply_attachment_consent(0)
+
+    @Slot()
     def close_settings(self) -> None:
         self._cancel_all_voice()
         self._discard_personalization_draft()
@@ -1601,6 +1635,7 @@ class ApplicationController(QObject):
                 acrylic_enabled=values.acrylic_enabled,
                 theme=values.theme,
                 motion_mode=values.motion_mode,
+                attachment_consent_version=self._config.attachment_consent_version,
                 control_emphasis=values.control_emphasis,
                 compact_mode=self.window.is_compact,
                 base_url=validate_base_url(values.base_url),
