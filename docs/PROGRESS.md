@@ -192,6 +192,24 @@
   主窗口 36 张、画廊 4 张、对比/总览/2× 裁图），最终套件 `suite-final3`：
   **Python 387 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0，`RESULT=PASS`。
 
+## P4 动效系统（2026-11-21）
+
+- `MotionService`：instant/fast/base/slow = 0/120/180/260ms，enter/exit/standard
+  三条 Bezier；keyed retarget、可打断、测试时钟、减少动画倍率 0、活动定时器
+  在空闲时停止。外观页新增“界面动画：跟随系统/开启/关闭”，保存 `motion_mode`，
+  Windows 设置变化用原生 WM_SETTINGCHANGE 过滤器刷新。
+- 已落地：图标悬停/焦点、开关、分段、设置/会话导航指示块、侧栏浮层、窗口显隐、
+  主题快照淡化、Composer 高度、发送/停止交叉淡化、复制勾、平滑滚轮、对话框
+  淡入、C# 气泡 alpha+6px。GIF/帧序列在 `docs/baseline/p4/motion/`。
+- 未完成：QSS 按钮/输入控件补间、主窗口↔设置、设置分页 8px 上移（残影回退）、
+  紧凑/侧栏宽度、消息入场/思考点/回到底部/截图缩略图/会话增删/芯片错峰、
+  菜单/下拉、滑块/进度/状态点、窗口 0.98 缩放、对话框缩放、C# 高度/状态叠加层；
+  逐项在 `motion/README.md`。
+- 验证：`test_motion_service.py`（6 项）覆盖三帧、retarget、500 次打断、减少动画、
+  终态/定时器；全套 **394 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0，
+  `motion/suite-final3/SUMMARY.txt` PASS。离屏帧耗时 p95：switch 0.32ms、
+  segmented 0.64ms、设置导航全窗 19.11ms；动画版空闲 CPU 0.000%。
+
 ## P4 剩余界面（下一步）
 
 1. **先做 bubble.event 接入**：C# 桌宠气泡的复制/关闭/在主窗口查看完整回答 →
@@ -203,7 +221,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/style-study/suite-final3/SUMMARY.txt`：**387 项 0 失败 0 跳过**，
+`docs/baseline/p4/motion/suite-final3/SUMMARY.txt`：**394 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）

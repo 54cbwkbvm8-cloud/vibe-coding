@@ -348,3 +348,25 @@
     0.18–0.37% 噪声内，不增加；证据 `style-study/idle-cpu.txt`。
 110. **C# 气泡**：从 tokens 生成 BodyFontName/BodyFontSize/HeadingFontSize/
     CodeFontName/CodeFontSize/HintFontSize，与主程序同一套颜色、圆角、字号。
+
+## P4 动效系统（2026-11-21）
+
+111. **MotionService**：单一 16ms QTimer 驱动活动动画；keyed 动画从当前值
+    retarget，快速悬停/页签/点击不会排队。令牌 `instant 0 / fast 120 /
+    base 180 / slow 260`；进入 `(0.2,0,0,1)`、退出 `(0.3,0,1,1)`、状态
+    `(0.4,0,0.2,1)`。测试时钟可手动 `advance`；`NAIWA_REDUCE_MOTION` / Windows
+    “显示动画”关闭时倍率 0，所有动画即时落终态。
+112. **界面动画设置**：外观页三选一 `motion_mode: system/on/off`，即时应用、
+    保存持久化、取消恢复；Windows 设置变化用 `WM_SETTINGCHANGE` 原生过滤器
+    刷新，无常驻轮询定时器。
+113. **已落地**：图标按钮悬停/焦点、开关滑块、分段滑块、设置/会话导航指示块、
+    侧栏浮层 150→180ms 滑入滑出、窗口显隐、主题快照淡化、Composer 高度、
+    发送/停止交叉淡化、复制勾、平滑滚轮、对话框淡入、C# 气泡 alpha+6px。
+114. **未完成**：QSS 按钮/输入控件的悬停/按下补间、主窗口↔设置整体过渡、
+    设置分页 8px 上移（快照版有残影，已回退）、紧凑/侧栏宽度动画、消息入场/
+    思考点/回到底部/截图缩略图/会话增删/芯片错峰、菜单与下拉、滑块/进度/
+    状态点呼吸、窗口 0.98 缩放、对话框缩放、C# 气泡高度/状态叠加层。
+    这些在 `docs/baseline/p4/motion/README.md` 明确列为未做。
+115. **验证**：`test_motion_service.py` 覆盖 0/50/100、retarget、500 次打断、
+    减少动画、终态与定时器停止；全套 394/98/81/PASS。离屏帧耗时和空闲 CPU
+    见 `docs/baseline/p4/motion/`，真实屏幕帧率未验证。

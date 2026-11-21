@@ -34,9 +34,16 @@ Composer 结构，但不复制品牌、图标、文案或品牌色。唯一数�
 - 主按钮/选中用 `accent` 反色实心；悬停 `hover`，按下 `pressed`；禁用
   `textDisabled` + `borderSubtle`，不降低整页透明度。
 - 焦点 2px `focus`，半径与控件一致；鼠标点击不显示焦点环。
-- 动效：`MOTION.fast=100ms`、`normal=150ms`、`overlay=150ms`；侧栏浮层
-  150ms ease-out；`motion.animations_enabled()` 读取 Windows
-  `SPI_GETCLIENTAREAANIMATION`（或 `NAIWA_REDUCE_MOTION=1`）时归零。
+- 动效：`instant 0 / fast 120 / base 180 / slow 260`。进入 `(0.2,0,0,1)`、
+  退出 `(0.3,0,1,1)`、状态 `(0.4,0,0.2,1)`，由 `MotionService` 的
+  `_bezier` 实现；`fast` 用于悬停/按下、开关、分段、图标交叉淡化、滚动；
+  `base` 用于导航指示块、主题淡化、浮层/对话框；`slow` 用于窗口显隐。
+- 全局动画倍率：生产 1，测试/动画关闭 0；`MotionService` 读
+  Windows `SPI_GETCLIENTAREAANIMATION`，并用 `WM_SETTINGCHANGE` 原生过滤器
+  刷新；`NAIWA_REDUCE_MOTION=1` 可强制关闭。设置页外观提供
+  跟随系统/开启/关闭，保存到 `motion_mode`。
+- 所有 keyed 动画从当前值 retarget，不排队；最后一个动画结束后唯一的
+  16ms QTimer 停止。
 
 ## 3. 圆角
 
