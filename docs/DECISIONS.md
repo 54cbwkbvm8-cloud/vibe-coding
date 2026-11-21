@@ -370,3 +370,18 @@
 115. **验证**：`test_motion_service.py` 覆盖 0/50/100、retarget、500 次打断、
     减少动画、终态与定时器停止；全套 394/98/81/PASS。离屏帧耗时和空闲 CPU
     见 `docs/baseline/p4/motion/`，真实屏幕帧率未验证。
+
+## 柔和控件、头像与附件解析（2026-11-21）
+
+116. **控件灰阶状态**：新增 control/controlHover/controlPressed/
+    controlDisabled/controlBorder 令牌；主按钮和选中改暖炭灰 `#3A342E`
+    （深色 `#E3DCD1`），文字对比 ≥7；focus 改 `#8A7D6E`/`#B8AC9C` 柔和 2px 环。
+    轮廓门槛写进测试：填充/表面 ≥1.15、边框/填充 ≥1.3。
+117. **AnimatedButton**：自绘悬停/按下/焦点，按下 0.98 内陷；设置页按钮全部
+    换用。QSS 输入/下拉仍是即时状态，AnimatedInput 未做。
+118. **头像默认**：AI/空状态/状态卡使用标题栏 logo（跟随个性化），用户头像
+    使用线性人物；自定义“我的头像/奶蛙头像”尚未接入。
+119. **附件解析模块**：`services/file_attachments.py` 纯标准库，支持文本/CSV/
+    Office/ZIP/基础 PDF/图片描述符；固定限制、ZIP 防护、敏感文件、提示词
+    `<attachments>` 边界。55 项测试通过。**未接入 UI、未使用子进程/超时/
+    内存硬限制、同意门未做**；因此附件功能不能标记完成。

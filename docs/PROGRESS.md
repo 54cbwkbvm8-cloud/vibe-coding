@@ -210,6 +210,21 @@
   `motion/suite-final4/SUMMARY.txt` PASS。离屏帧耗时 p95：switch 0.32ms、
   segmented 0.64ms、设置导航全窗 19.11ms；动画版空闲 CPU 0.000%。
 
+## P4 柔和配色、头像与附件解析（2026-11-21）
+
+- 控件改为灰色状态：control/controlHover/controlPressed/controlDisabled/
+  controlBorder，主按钮与选中改暖炭灰，focus 改柔和 2px 环；测试强制
+  control/surface ≥1.15、border ≥1.3、正文 ≥4.5、反色 ≥7、focus ≥3。
+- `AnimatedButton` 自绘按钮；设置页按钮换用；保存显示“已保存 ✓”；侧栏清空
+  24px、人设/设置图标居中、置顶提示说明状态。
+- 头像：AI/空状态/状态卡品牌 logo，用户线性人物；自定义头像未接入。
+- 附件解析模块 `services/file_attachments.py` + 55 项测试：文本/CSV/Office/
+  ZIP/基础 PDF/图片描述符，安全限制、敏感文件、提示词隔离；**UI 未接入**。
+- 全套 **450 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0，
+  `color-review/suite/SUMMARY.txt` PASS。
+- 配色预览在 `docs/baseline/p4/color-review/`；完整状态矩阵、AnimatedInput、
+  附件 UI/子进程/同意门仍未做，见该 README。
+
 ## P4 剩余界面（下一步）
 
 1. **先做 bubble.event 接入**：C# 桌宠气泡的复制/关闭/在主窗口查看完整回答 →
@@ -221,7 +236,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/motion/suite-final4/SUMMARY.txt`：**394 项 0 失败 0 跳过**，
+`docs/baseline/p4/color-review/suite/SUMMARY.txt`：**450 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）

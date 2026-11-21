@@ -27,6 +27,18 @@ Composer 结构，但不复制品牌、图标、文案或品牌色。唯一数�
 - 卡片只用“填充差 + 1px 边”；阴影只给菜单、对话框、工具提示、侧栏浮层。
 - 允许 `shadow = {color: #00000033, blur: 24, offsetY: 8}` 一档，不加发光/彩色。
 
+## 2. 柔和控件与状态
+
+- 控件默认灰面 `control` + `controlBorder`；悬停 `controlHover`，按下
+  `controlPressed` + 0.98 内陷，禁用 `controlDisabled`；主按钮/选中为暖炭灰
+  `accent`（深色主题反向为暖浅灰），文字 `accentText` 对比 ≥7:1。
+- `AnimatedButton` 自绘所有标准按钮，fast 补间；`AnimatedButton` 的焦点环
+  使用 2px `focus`，选中/主按钮使用 `accentText` 以保证 ≥3:1。
+- QSS 标准输入框/下拉仍使用灰面 `control` 与柔和 focus 边框；尚未换成
+  `AnimatedInput`（见 color-review README）。
+- 图片头像：AI 消息/空状态/状态卡默认标题栏 logo，跟随个性化 logo；用户头像
+  默认线性人物图标。自定义头像尚未接入。
+
 ## 2. 轮廓与状态
 
 - 按钮、图标按钮、导航项、文字按钮、未选中列表行、页签、开关、下拉、
