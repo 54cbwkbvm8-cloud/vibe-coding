@@ -385,3 +385,30 @@
     Office/ZIP/基础 PDF/图片描述符；固定限制、ZIP 防护、敏感文件、提示词
     `<attachments>` 边界。55 项测试通过。**未接入 UI、未使用子进程/超时/
     内存硬限制、同意门未做**；因此附件功能不能标记完成。
+
+## P4 柔和配色返工（2026-11-21）
+
+120. **控件与表面同色相**：`control/controlHover/controlPressed/controlBorder/
+    controlBorderHover/field/fieldHover/accent/accentStrong` 全部由表面色在
+    OKLCH 中按同一 hue/chroma 生成；测试强制色相差 ≤3°、彩度差 ≤0.005。
+    同时设**上限**：填充/表面 1.02–1.15、静止描边 1.08–1.15，静态描边不得
+    超过 1.2；主操作 OKLCH 亮度浅色 ≥0.70、深色 ≤0.45，不再出现黑色块。
+121. **三档强度**：`轻` / `更轻` / `极淡` 的完整令牌保存在
+    `tokens.json → controlEmphasis.presets`，生成到 `theme.EMPHASIS`；
+    `ThemeManager.set_emphasis()` 即时切换；设置 → 外观 → **控件强度**
+    （`config.control_emphasis`）即时预览、保存持久化。默认 **更轻**：极淡虽满足数值，
+    但次要按钮/分段轨道在纯页面底色上 100% 时几乎看不见形状；更轻是“文字
+    全部清晰且仍能看出形状”的最淡一档。三档对比与数值见
+    `docs/baseline/p4/color-review-v2/`。
+122. **AnimatedInput**：QLineEdit、QComboBox、QPlainTextEdit/QTextEdit 的
+    悬停/按下/焦点边框由 `ui/design/inputs.py` 自绘补间，不再靠 QSS 瞬间
+    切换；滚动区在 viewport 上绘制，避免 `grab()` 时 QPainter 失败。焦点 2px
+    环只在键盘焦点出现；鼠标焦点只有稍强边框。输入框按下只加强描边，不压暗
+    填充，避免与页面底色重合。
+123. **开关与分段**：开关关闭为浅灰轨道 + 描边 + 浅色滑块（不是黑色圆点），
+    开启为柔和强调轨道、白色滑块、对勾；悬停已补间。分段为淡轨道 + 浅色
+    卡面选中块 + 淡边；未选中文字 ≥4.5；轨道悬停/按下已补间。
+124. **证据与限制**：状态矩阵 6 状态 × 12 控件、浅/深 × 100%/200%；
+    导航/会话行由生产 delegate 按真实状态位绘制，悬停与按下共用
+    `State_MouseOver`；下拉“按下”不冒充展开态。附件芯片只是配色替身，真实
+    附件 UI/子进程/同意门尚未接入。离屏渲染不替代屏幕像素验收。
