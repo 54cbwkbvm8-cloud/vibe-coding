@@ -144,9 +144,10 @@ SHADOW = {
 }
 
 MOTION = {
-    "fast": 100,
-    "normal": 150,
-    "overlay": 150,
+    "instant": 0,
+    "fast": 120,
+    "base": 180,
+    "slow": 260,
 }
 
 STROKE = {

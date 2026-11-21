@@ -17,6 +17,7 @@ from ..design.mode import palette_mode, widget_mode
 from ..design.theme import TOKENS
 from ..design.icons import paint_icon
 from ..design.components import RoundedScrollBar
+from ..design.motion import MotionService
 
 ID_ROLE = int(Qt.ItemDataRole.UserRole) + 10
 SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 11
@@ -40,22 +41,33 @@ class ConversationDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if selected:
-            fill = QColor(colors["accent"])
-            border = QColor(colors["accent"])
+            near = False
+            if widget is not None and hasattr(widget, "_indicator"):
+                near = abs(widget._indicator - index.row()) <= 1.0
+            fg = QColor(colors["accentText"] if near else colors["text"])
+            muted = QColor(colors["accentText"] if near else colors["textMuted"])
+            if not hovered:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            else:
+                painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+                painter.setBrush(QColor(colors["hover"]))
+                painter.drawRoundedRect(surface, radius, radius)
         elif hovered:
-            fill = QColor(colors["hover"])
-            border = QColor(colors["borderStrong"])
+            fg = QColor(colors["text"])
+            muted = QColor(colors["textMuted"])
+            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+            painter.setBrush(QColor(colors["hover"]))
+            painter.drawRoundedRect(surface, radius, radius)
         else:
-            fill = QColor(colors["surfaceAlt"])
-            border = QColor(colors["borderStrong"])
-        painter.setPen(QPen(border, 1))
-        painter.setBrush(fill)
-        painter.drawRoundedRect(surface, radius, radius)
+            fg = QColor(colors["text"])
+            muted = QColor(colors["textMuted"])
+            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+            painter.setBrush(QColor(colors["surfaceAlt"]))
+            painter.drawRoundedRect(surface, radius, radius)
 
         title = index.data(Qt.ItemDataRole.DisplayRole) or ""
         source = index.data(SOURCE_ROLE) or ""
-        fg = QColor(colors["accentText"] if selected else colors["text"])
-        muted = QColor(colors["surfaceAlt"] if selected else colors["textMuted"])
 
         source_width = 40
         delete = hovered
@@ -106,8 +118,45 @@ class ConversationList(QListWidget):
         self.setSpacing(4)
         self._loading = False
         self._hover_row = -1
+        self._indicator = 0.0
         self.currentItemChanged.connect(self._current_changed)
+        self.currentRowChanged.connect(self._slide_to)
         self.itemEntered.connect(self._item_entered)
+
+    def _slide_to(self, row: int) -> None:
+        if row < 0:
+            return
+        if self._loading:
+            self._indicator = float(row)
+            return
+        MotionService.instance().animate_value(
+            f"conversation-indicator-{id(self)}",
+            self._indicator, float(row), self._set_indicator,
+            duration_key="base", easing="standard",
+        )
+
+    def _set_indicator(self, value: float) -> None:
+        self._indicator = value
+        self.viewport().update()
+
+    def paintEvent(self, event) -> None:
+        if self.count():
+            low = max(0, min(self.count() - 1, int(self._indicator)))
+            high = min(self.count() - 1, low + 1)
+            fraction = self._indicator - low
+            a = self.visualItemRect(self.item(low))
+            b = self.visualItemRect(self.item(high))
+            y = a.top() + (b.top() - a.top()) * fraction
+            h = a.height() + (b.height() - a.height()) * fraction
+            rect = QRectF(2, y + 1, self.viewport().width() - 4, h - 2)
+            painter = QPainter(self.viewport())
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(TOKENS[widget_mode(self)]["accent"]))
+            painter.drawRoundedRect(rect, radius_for_size(rect.width(), rect.height()),
+                                    radius_for_size(rect.width(), rect.height()))
+            painter.end()
+        super().paintEvent(event)
 
     def set_conversations(self, rows: list[dict], active_id: int | None) -> None:
         self._loading = True

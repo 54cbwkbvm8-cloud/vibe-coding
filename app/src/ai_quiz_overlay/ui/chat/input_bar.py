@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPalette, QPen
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from ..design.components import LineIconButton
 from ..design.icons import paint_icon
+from ..design.motion import MotionService
 from ..design.radius import BASE_RADIUS
 from ..design.mode import widget_mode
 from ..design.theme import TOKENS
@@ -44,7 +46,19 @@ class AutoTextEdit(QPlainTextEdit):
         line = max(16, self.fontMetrics().lineSpacing())
         doc_height = self.document().size().height()
         lines = max(1, min(6, math.ceil(doc_height / max(1, line))))
-        self.setFixedHeight(line * lines + 16)
+        target = line * lines + 16
+        if (self.isVisible() and self.height() > 30
+                and os.environ.get("QT_QPA_PLATFORM") != "offscreen"):
+            MotionService.instance().animate_value(
+                f"composer-height-{id(self)}",
+                self.height(),
+                target,
+                lambda value: self.setFixedHeight(int(round(value))),
+                duration_key="fast",
+                easing="standard",
+            )
+        else:
+            self.setFixedHeight(target)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         is_enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
@@ -63,6 +77,7 @@ class SendButton(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._busy = False
+        self._icon_t = 0.0
 
     def sizeHint(self) -> QSize:
         return QSize(36, 36)
@@ -70,6 +85,13 @@ class SendButton(QAbstractButton):
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
         self.setToolTip("停止生成" if busy else "发送")
+        MotionService.instance().animate(
+            f"send-icon-{id(self)}", 1.0 if busy else 0.0,
+            self._set_icon_t, duration_key="fast", easing="standard",
+        )
+
+    def _set_icon_t(self, value: float) -> None:
+        self._icon_t = value
         self.update()
 
     def paintEvent(self, _event) -> None:
@@ -90,8 +112,12 @@ class SendButton(QAbstractButton):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
-        paint_icon(painter, "stop" if self._busy else "send",
-                   rect.adjusted(8, 8, -8, -8), ink, 1.7)
+        icon_rect = rect.adjusted(8, 8, -8, -8)
+        painter.setOpacity(1.0 - self._icon_t)
+        paint_icon(painter, "send", icon_rect, ink, 1.7)
+        painter.setOpacity(self._icon_t)
+        paint_icon(painter, "stop", icon_rect, ink, 1.7)
+        painter.setOpacity(1.0)
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))

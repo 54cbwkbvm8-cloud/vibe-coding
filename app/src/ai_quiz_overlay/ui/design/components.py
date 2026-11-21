@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QScrollBar,
     QSlider,
     QStyle,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from .icons import paint_icon
+from .motion import MotionService
 from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
 from .theme import CONTROL, LAYOUT, SHADOW, TOKENS
@@ -76,14 +78,44 @@ class LineIconButton(QAbstractButton):
         self.setFixedSize(32, 32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._hover_t = 0.0
+        self._focus_t = 0.0
 
     def enterEvent(self, event) -> None:
-        self.update()
+        MotionService.instance().animate(
+            f"icon-hover-{id(self)}", 1.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:
-        self.update()
+        MotionService.instance().animate(
+            f"icon-hover-{id(self)}", 0.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
         super().leaveEvent(event)
+
+    def focusInEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"icon-focus-{id(self)}", 1.0, self._set_focus,
+            duration_key="fast", easing="standard",
+        )
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"icon-focus-{id(self)}", 0.0, self._set_focus,
+            duration_key="fast", easing="standard",
+        )
+        super().focusOutEvent(event)
+
+    def _set_hover(self, value: float) -> None:
+        self._hover_t = value
+        self.update()
+
+    def _set_focus(self, value: float) -> None:
+        self._focus_t = value
+        self.update()
 
     def paintEvent(self, _event) -> None:
         mode = widget_mode(self)
@@ -98,8 +130,13 @@ class LineIconButton(QAbstractButton):
         elif self.isDown():
             painter.setBrush(QColor(colors["pressed"]))
             painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
-        elif self.underMouse():
-            painter.setBrush(QColor(colors["hover"]))
+        elif self._hover_t > 0.0:
+            base = QColor(colors["surfaceAlt"])
+            hover = QColor(colors["hover"])
+            base.setRedF(base.redF() + (hover.redF() - base.redF()) * self._hover_t)
+            base.setGreenF(base.greenF() + (hover.greenF() - base.greenF()) * self._hover_t)
+            base.setBlueF(base.blueF() + (hover.blueF() - base.blueF()) * self._hover_t)
+            painter.setBrush(base)
             painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
         else:
             painter.setBrush(QColor(colors["surfaceAlt"]))
@@ -107,9 +144,11 @@ class LineIconButton(QAbstractButton):
         painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
         paint_icon(painter, self.kind, QRectF(6, 6, self.width() - 12, self.height() - 12),
                    QColor(colors["accentText"] if checked else colors["text"]), 1.5)
-        if self.hasFocus():
+        if self._focus_t > 0.0:
+            focus = QColor(colors["focus"])
+            focus.setAlphaF(self._focus_t)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(colors["focus"]), 2))
+            painter.setPen(QPen(focus, 2))
             rect = QRectF(self.rect().adjusted(1, 1, -2, -2))
             painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
 
@@ -148,6 +187,18 @@ class Switch(QAbstractButton):
         self.setFixedSize(44, 32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._thumb_t = 1.0 if checked else 0.0
+        self.toggled.connect(self._animate_thumb)
+
+    def _animate_thumb(self, checked: bool) -> None:
+        MotionService.instance().animate(
+            f"switch-{id(self)}", 1.0 if checked else 0.0,
+            self._set_thumb, duration_key="fast", easing="standard",
+        )
+
+    def _set_thumb(self, value: float) -> None:
+        self._thumb_t = value
+        self.update()
 
     def sizeHint(self) -> QSize:
         return QSize(44, 32)
@@ -167,7 +218,7 @@ class Switch(QAbstractButton):
         track_radius = radius_for_height(track.height())
         painter.drawRoundedRect(track, track_radius, track_radius)
         handle = self.height() - 8
-        x = self.width() - handle - 4 if self.isChecked() else 4
+        x = 4 + (self.width() - handle - 8) * self._thumb_t
         painter.setBrush(QColor(colors["accentText"] if self.isChecked() else colors["text"]))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QRectF(x, 5, handle, handle))
@@ -241,9 +292,6 @@ class SegmentButton(QAbstractButton):
         colors = TOKENS[mode]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        checked = self.isChecked()
-        painter.setPen(QColor(colors["accentText"] if checked else colors["text"]))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
         if self.hasFocus():
             radius = max(0, BASE_RADIUS - 3)
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -275,7 +323,23 @@ class Segmented(QWidget):
             button.toggled.connect(self.update)
         if self._buttons:
             self._buttons[0].setChecked(True)
+        self._indicator = 0.0
+        for index, button in enumerate(self._buttons):
+            button.toggled.connect(
+                lambda checked, i=index: self._animate_to(i) if checked else None
+            )
+        self._group.idClicked.connect(self._animate_to)
         self._group.idClicked.connect(self.changed.emit)
+
+    def _animate_to(self, index: int) -> None:
+        MotionService.instance().animate_value(
+            f"segment-{id(self)}", self._indicator, float(index),
+            self._set_indicator, duration_key="base", easing="standard",
+        )
+
+    def _set_indicator(self, value: float) -> None:
+        self._indicator = value
+        self.update()
 
     def current(self) -> int:
         return self._group.checkedId()
@@ -289,13 +353,30 @@ class Segmented(QWidget):
         painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
         painter.setBrush(QColor(colors["surfaceAlt"]))
         painter.drawRoundedRect(track, BASE_RADIUS, BASE_RADIUS)
-        checked = self._group.checkedButton()
-        if checked is not None:
-            area = QRectF(checked.geometry()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if self._buttons:
+            low = max(0, min(len(self._buttons) - 1, int(self._indicator)))
+            high = min(len(self._buttons) - 1, low + 1)
+            fraction = self._indicator - low
+            a = QRectF(self._buttons[low].geometry())
+            b = QRectF(self._buttons[high].geometry())
+            left = a.left() + (b.left() - a.left()) * fraction
+            width = a.width() + (b.width() - a.width()) * fraction
+            area = QRectF(left, a.top(), width, a.height()).adjusted(
+                0.5, 0.5, -0.5, -0.5
+            )
             painter.setPen(QPen(QColor(colors["accent"]), 1))
             painter.setBrush(QColor(colors["accent"]))
             inner_radius = max(0, BASE_RADIUS - 3)
             painter.drawRoundedRect(area, inner_radius, inner_radius)
+            from PySide6.QtGui import QFont
+            font = QFont(self.font())
+            font.setPixelSize(14)
+            painter.setFont(font)
+            for index, button in enumerate(self._buttons):
+                near = abs(self._indicator - index) <= 0.6
+                painter.setPen(QColor(colors["accentText"] if near else colors["text"]))
+                painter.drawText(button.geometry(),
+                                 Qt.AlignmentFlag.AlignCenter, button.text())
         painter.end()
 
 
@@ -381,6 +462,17 @@ class Dialog(QDialog):
         self.buttons.addWidget(button)
         return button
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if MotionService.instance().multiplier > 0:
+            self.setWindowOpacity(0.0)
+            MotionService.instance().animate(
+                f"dialog-{id(self)}", 1.0, self.setWindowOpacity,
+                duration_key="base", easing="enter", start=0.0,
+            )
+        else:
+            self.setWindowOpacity(1.0)
+
 
 class Progress(QProgressBar):
     def __init__(self, value: int = 0, parent=None) -> None:
@@ -415,6 +507,29 @@ class Slider(QSlider):
         painter.setPen(QPen(QColor(colors["focus"]), 2))
         painter.drawRoundedRect(rect, radius, radius)
         painter.end()
+
+
+class SmoothScrollArea(QScrollArea):
+    """Wheel scrolling eased for wheel devices, direct for precision devices."""
+
+    def wheelEvent(self, event) -> None:
+        pixel = event.pixelDelta().y()
+        if pixel:
+            super().wheelEvent(event)
+            return
+        delta = event.angleDelta().y()
+        if not delta:
+            super().wheelEvent(event)
+            return
+        bar = self.verticalScrollBar()
+        target = bar.value() - delta / 120.0 * max(48, self.viewport().height() // 8)
+        target = max(bar.minimum(), min(bar.maximum(), target))
+        MotionService.instance().animate_value(
+            f"scroll-{id(bar)}", bar.value(), target,
+            lambda value: bar.setValue(int(round(value))),
+            duration_key="fast", easing="standard",
+        )
+        event.accept()
 
 
 class RoundedScrollBar(QScrollBar):
@@ -463,9 +578,11 @@ class RoundedItemDelegate(QStyledItemDelegate):
     reliable way to keep every selectable item on the same radius token.
     """
 
-    def __init__(self, parent=None, icons: list[str] | None = None) -> None:
+    def __init__(self, parent=None, icons: list[str] | None = None,
+                 sliding: bool = False) -> None:
         super().__init__(parent)
         self._icons = icons or []
+        self._sliding = sliding
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         size = super().sizeHint(option, index)
@@ -484,7 +601,21 @@ class RoundedItemDelegate(QStyledItemDelegate):
         surface = QRectF(option.rect.adjusted(1, 1, -1, -1))
         surface_radius = radius_for_size(surface.width(), surface.height())
         enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
-        if selected:
+        sliding_near = (
+            self._sliding
+            and widget is not None
+            and hasattr(widget, "_indicator")
+            and abs(widget._indicator - index.row()) < 0.75
+        )
+        if sliding_near:
+            text_color = QColor(colors["accentText"])
+            if hovered:
+                painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+                painter.setBrush(QColor(colors["hover"]))
+                painter.drawRoundedRect(surface, surface_radius, surface_radius)
+        elif selected and self._sliding:
+            text_color = QColor(colors["text"])
+        elif selected:
             fill = QColor(colors["accent"])
             border = QColor(colors["accent"])
             text_color = QColor(colors["accentText"])
@@ -500,9 +631,10 @@ class RoundedItemDelegate(QStyledItemDelegate):
             fill = QColor(colors["surface"])
             border = QColor(colors["borderSubtle"])
             text_color = QColor(colors["textDisabled"])
-        painter.setPen(QPen(border, 1))
-        painter.setBrush(fill)
-        painter.drawRoundedRect(surface, surface_radius, surface_radius)
+        if not sliding_near and not (selected and self._sliding):
+            painter.setPen(QPen(border, 1))
+            painter.setBrush(fill)
+            painter.drawRoundedRect(surface, surface_radius, surface_radius)
 
         icon_kind = self._icons[index.row()] if index.row() < len(self._icons) else ""
         left = 12
@@ -531,11 +663,48 @@ class RoundedItemDelegate(QStyledItemDelegate):
 
 class List(QListWidget):
     def __init__(self, items: list[str] | None = None, parent=None,
-                 icons: list[str] | None = None) -> None:
+                 icons: list[str] | None = None, sliding: bool = False) -> None:
         super().__init__(parent)
         if items:
             self.addItems(items)
         self.setMinimumHeight(120)
         self.setSpacing(LAYOUT["navItemGap"])
         self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
-        self.setItemDelegate(RoundedItemDelegate(self, icons))
+        self._sliding = sliding
+        self._indicator = float(max(0, self.currentRow()))
+        self.setItemDelegate(
+            RoundedItemDelegate(self, icons, sliding=sliding)
+        )
+        if sliding:
+            self.currentRowChanged.connect(self._slide_to)
+
+    def _slide_to(self, row: int) -> None:
+        if row < 0:
+            return
+        MotionService.instance().animate_value(
+            f"list-indicator-{id(self)}", self._indicator, float(row),
+            self._set_indicator, duration_key="base", easing="standard",
+        )
+
+    def _set_indicator(self, value: float) -> None:
+        self._indicator = value
+        self.viewport().update()
+
+    def paintEvent(self, event) -> None:
+        if self._sliding and self.count():
+            low = max(0, min(self.count() - 1, int(self._indicator)))
+            high = min(self.count() - 1, low + 1)
+            fraction = self._indicator - low
+            a = self.visualItemRect(self.item(low))
+            b = self.visualItemRect(self.item(high))
+            y = a.top() + (b.top() - a.top()) * fraction
+            h = a.height() + (b.height() - a.height()) * fraction
+            rect = QRectF(2, y + 1, self.viewport().width() - 4, h - 2)
+            painter = QPainter(self.viewport())
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(TOKENS[widget_mode(self)]["accent"]))
+            radius = radius_for_size(rect.width(), rect.height())
+            painter.drawRoundedRect(rect, radius, radius)
+            painter.end()
+        super().paintEvent(event)

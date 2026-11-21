@@ -1305,7 +1305,7 @@ internal sealed class PetWindow : Form, IPetHost
 			crowdWindows = new List<CrowdWindow>();
 			if (bubble != null)
 			{
-				bubble.Hide();
+				bubble.HideAnimated();
 			}
 			crowdSoundStarted = false;
 			crowdCreatedAt = Now;
@@ -1593,7 +1593,7 @@ internal sealed class PetWindow : Form, IPetHost
 		{
 			if (bubble != null)
 			{
-				bubble.Hide();
+				bubble.HideAnimated();
 			}
 		});
 	}
@@ -2516,7 +2516,7 @@ internal sealed class PetWindow : Form, IPetHost
 			}
 			if (bubble != null)
 			{
-				bubble.Hide();
+				bubble.HideAnimated();
 			}
 			Hide();
 			timer.Interval = 150;

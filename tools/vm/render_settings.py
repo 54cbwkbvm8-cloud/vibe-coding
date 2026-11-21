@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "app" / "src"))
 from ai_quiz_overlay.config import AppConfig  # noqa: E402
 from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
+from ai_quiz_overlay.ui.design.motion import MotionService  # noqa: E402
 from ai_quiz_overlay.ui.design.window import render_window_preview  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
 from ai_quiz_overlay.ui.settings_panel import TAB_LABELS  # noqa: E402
@@ -59,6 +60,7 @@ def main() -> int:
         QApplication.processEvents()
         window.show_settings_page()
         window.settings_panel._select_page(index)
+        MotionService.instance().finish_all()
         QApplication.processEvents()
         image = render_window_preview(window, args.theme)
         target = out / f"settings-{args.size}-{SLUGS[index]}-{args.theme}.png"

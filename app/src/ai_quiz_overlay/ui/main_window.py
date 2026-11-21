@@ -75,7 +75,11 @@ from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
-from .design.motion import duration as motion_duration
+from .design.motion import (
+    MotionService,
+    duration as motion_duration,
+    install_system_setting_filter,
+)
 from .design.theme import TOKENS
 from .design.window import window_path
 from .personalized_background import GlassSurfaceRenderer
@@ -92,6 +96,29 @@ HTTOPRIGHT = 14
 HTBOTTOM = 15
 HTBOTTOMLEFT = 16
 HTBOTTOMRIGHT = 17
+
+
+class ThemeFadeOverlay(QWidget):
+    """Snapshot layer for a cross-fade without QGraphicsEffect."""
+
+    def __init__(self, pixmap, parent=None) -> None:
+        super().__init__(parent)
+        self._pixmap = pixmap
+        self._opacity = 1.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+
+    def set_opacity(self, value: float) -> None:
+        self._opacity = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        if self._pixmap is None or self._pixmap.isNull():
+            return
+        painter = QPainter(self)
+        painter.setOpacity(self._opacity)
+        painter.drawPixmap(0, 0, self._pixmap)
+        painter.end()
 
 
 class MainWindow(QWidget):
@@ -191,6 +218,7 @@ class MainWindow(QWidget):
         self.resize(980, 700)
         self._theme_mode = "light"
         self._theme_setting = "system"
+        self._motion_filter = install_system_setting_filter()
         self.setStyleSheet(build_qss(self._theme_mode))
         hints = QGuiApplication.styleHints()
         try:
@@ -435,7 +463,7 @@ class MainWindow(QWidget):
         self._overlay.raise_()
         self._overlay_sidebar.refresh()
         self._overlay_sidebar.set_active(self.conversation.id)
-        ms = motion_duration("overlay")
+        ms = motion_duration("base")
         if ms > 0:
             start = QRect(-self._overlay.width(), 0,
                           self._overlay.width(), self._overlay.height())
@@ -454,7 +482,7 @@ class MainWindow(QWidget):
     def _close_sidebar_overlay(self, animated: bool = False) -> None:
         self._overlay_open = False
         self._scrim.hide()
-        ms = motion_duration("overlay") if animated else 0
+        ms = motion_duration("base") if animated else 0
         if ms > 0 and self._overlay.isVisible():
             end = QRect(-self._overlay.width(), 0,
                         self._overlay.width(), self._overlay.height())
@@ -547,6 +575,7 @@ class MainWindow(QWidget):
             self.settings_back_requested.emit
         )
         self.settings_panel.theme_preview.connect(self.apply_theme_setting)
+        self.settings_panel.motion_preview.connect(self.apply_motion_setting)
         self.settings_panel.page_changed.connect(self._settings_page_changed)
         self.settings_panel.save_requested.connect(
             self.settings_save_requested.emit
@@ -641,7 +670,14 @@ class MainWindow(QWidget):
             Qt.WidgetAttribute.WA_ShowWithoutActivating,
             show_without_activating,
         )
+        self.setWindowOpacity(0.0)
         self.show()
+        MotionService.instance().animate(
+            "window-opacity", 1.0,
+            self.setWindowOpacity,
+            duration_key="base", easing="enter",
+            start=0.0,
+        )
         self._apply_sidebar_mode()
         if show_without_activating:
             QTimer.singleShot(0, self._apply_no_activate)
@@ -739,7 +775,17 @@ class MainWindow(QWidget):
                 Qt.WidgetAttribute.WA_ShowWithoutActivating,
                 True,
             )
-        self.hide()
+        def hide_now() -> None:
+            self.setWindowOpacity(1.0)
+            self.hide()
+
+        MotionService.instance().animate(
+            "window-opacity", 0.0,
+            self.setWindowOpacity,
+            duration_key="slow", easing="exit",
+            start=self.windowOpacity(),
+            done=hide_now,
+        )
         if self._no_focus_mode:
             QTimer.singleShot(0, self._apply_no_activate)
 
@@ -1098,6 +1144,7 @@ class MainWindow(QWidget):
         self._api_key = api_key
         self.settings_panel.set_values(config, api_key)
         self.apply_theme_setting(getattr(config, "theme", "system"))
+        self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
         self.sidebar.set_api(api_key is not None)
         self._overlay_sidebar.set_api(api_key is not None)
@@ -1112,6 +1159,7 @@ class MainWindow(QWidget):
         self._api_config = config
         self._api_key = api_key
         self.apply_theme_setting(getattr(config, "theme", "system"))
+        self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
         self.sidebar.set_api(api_key is not None)
         self._overlay_sidebar.set_api(api_key is not None)
@@ -1148,6 +1196,9 @@ class MainWindow(QWidget):
         self._theme_setting = mode if mode in ("light", "dark", "system") else "system"
         self.set_theme_mode(self._resolved_theme(self._theme_setting))
 
+    def apply_motion_setting(self, mode: str) -> None:
+        MotionService.instance().set_mode(mode)
+
     def _system_theme_changed(self, _scheme) -> None:
         if self._theme_setting == "system":
             self.set_theme_mode(self._resolved_theme("system"))
@@ -1167,12 +1218,26 @@ class MainWindow(QWidget):
     def set_theme_mode(self, mode: str) -> None:
         if mode not in ("light", "dark"):
             return
+        overlay = None
+        if self.isVisible() and MotionService.instance().multiplier > 0:
+            snap = self.grab()
+            overlay = ThemeFadeOverlay(snap, self)
+            overlay.setGeometry(self.rect())
+            overlay.show()
+            overlay.raise_()
         self._theme_mode = mode
         self.setStyleSheet(build_qss(mode))
         app = QApplication.instance()
         if app is not None:
             app.setPalette(build_palette(mode))
         self.update()
+        if overlay is not None:
+            MotionService.instance().animate(
+                "theme-fade", 0.0,
+                lambda value: overlay.set_opacity(1.0 - value),
+                duration_key="base", easing="enter", start=1.0,
+                done=overlay.deleteLater,
+            )
 
     def set_official_mode_badge(self, visible: bool) -> None:
         self.title_bar.set_official_mode_badge(visible)

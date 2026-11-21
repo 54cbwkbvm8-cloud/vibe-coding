@@ -35,7 +35,8 @@ from PySide6.QtWidgets import (
 from ..design.components import repolish
 from ..design.mode import palette_mode, widget_mode
 from ..design.theme import FONT_MONO, LAYOUT, TOKENS
-from ..design.components import RoundedScrollBar
+from ..design.components import RoundedScrollBar, SmoothScrollArea
+from ..design.motion import MotionService
 from .avatar import Avatar
 
 CODE_RE = re.compile(r"```(?:[^\n`]*)\n.*?```", re.S)
@@ -363,6 +364,8 @@ class MessageBubble(QWidget):
 
     def _copy(self) -> None:
         QApplication.clipboard().setText(self._copy_text)
+        self.copy_button.setText("✓")
+        QTimer.singleShot(1200, lambda: self.copy_button.setText("复制"))
 
     def _copy_code(self) -> None:
         if self._code_blocks:
@@ -506,7 +509,7 @@ class EmptyState(QWidget):
         self.chip_layout.addStretch(1)
 
 
-class ChatMessageList(QScrollArea):
+class ChatMessageList(SmoothScrollArea):
     suggestion_clicked = Signal(str)
 
     def __init__(self, parent=None) -> None:
@@ -630,4 +633,8 @@ class ChatMessageList(QScrollArea):
 
     def _scroll_bottom(self) -> None:
         bar = self.verticalScrollBar()
-        bar.setValue(bar.maximum())
+        MotionService.instance().animate_value(
+            f"message-scroll-{id(bar)}", bar.value(), bar.maximum(),
+            lambda value: bar.setValue(int(round(value))),
+            duration_key="fast", easing="standard",
+        )

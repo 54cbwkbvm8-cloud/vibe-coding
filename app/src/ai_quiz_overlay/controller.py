@@ -1441,6 +1441,9 @@ class ApplicationController(QObject):
         self._apply_brand_runtime(self._brand_runtime)
         self._settings_open = False
         self.window.apply_theme_setting(getattr(self._config, "theme", "system"))
+        self.window.apply_motion_setting(
+            getattr(self._config, "motion_mode", "system")
+        )
         if self._is_browser_mode():
             self.window.hide_overlay()
             self.assistant.input_bar.hide()
@@ -1594,6 +1597,7 @@ class ApplicationController(QObject):
                 opacity=values.opacity,
                 acrylic_enabled=values.acrylic_enabled,
                 theme=values.theme,
+                motion_mode=values.motion_mode,
                 compact_mode=self.window.is_compact,
                 base_url=validate_base_url(values.base_url),
                 model=values.model.strip(),

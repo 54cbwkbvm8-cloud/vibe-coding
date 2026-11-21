@@ -537,6 +537,9 @@ QListWidget#ConversationList {{
     background: transparent;
     border: none;
 }}
+QListWidget#ConversationList::item:selected {{
+    background: transparent;
+}}
 QLabel#sessionTitle {{
     color: {colors['text']};
     font-size: 15px;

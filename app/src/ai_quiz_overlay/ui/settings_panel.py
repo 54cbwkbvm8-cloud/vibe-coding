@@ -73,6 +73,7 @@ from .design.components import (
     List as DesignList,
     RoundedScrollBar,
     Segmented,
+    SmoothScrollArea,
     SwitchRow,
 )
 from .design.theme import LAYOUT, SHADOW, SPACE
@@ -294,6 +295,7 @@ class SettingsValues:
         default_factory=PersonalizationConfig
     )
     theme: str = "system"
+    motion_mode: str = "system"
 
     @property
     def hotkey(self) -> str:
@@ -334,6 +336,7 @@ class SettingsPanel(QWidget):
     browser_screen_consent_revoked = Signal()
     browser_voice_consent_revoked = Signal()
     theme_preview = Signal(str)
+    motion_preview = Signal(str)
     page_changed = Signal(int)
     nav_mode_changed = Signal(bool)
 
@@ -388,7 +391,9 @@ class SettingsPanel(QWidget):
         nav_title = QLabel("设置")
         nav_title.setObjectName("settingsTitle")
         nav_layout.addWidget(nav_title)
-        self.nav = DesignList(list(TAB_LABELS), icons=list(NAV_ICONS))
+        self.nav = DesignList(
+            list(TAB_LABELS), icons=list(NAV_ICONS), sliding=True
+        )
         self.nav.setObjectName("SettingsNav")
         self.nav.setFixedWidth(192)
         self.nav.setCurrentRow(PAGE_ACCESS)
@@ -938,6 +943,13 @@ class SettingsPanel(QWidget):
             )
         )
         layout.addWidget(self._setting_row("主题", self.theme_segmented, 420))
+        self.motion_segmented = Segmented(["跟随系统", "开启", "关闭"])
+        self.motion_segmented.changed.connect(
+            lambda index: self.motion_preview.emit(
+                ("system", "on", "off")[index]
+            )
+        )
+        layout.addWidget(self._setting_row("界面动画", self.motion_segmented, 420))
         layout.addWidget(self._setting_row("图片长边", self.image_max_edge_spin))
         layout.addWidget(self._setting_row("透明度", opacity_row))
 
@@ -1636,7 +1648,7 @@ class SettingsPanel(QWidget):
         self.tabs.setCurrentIndex(PAGE_PERSONA)
 
     def _new_page(self, index: int) -> tuple[QScrollArea, QVBoxLayout]:
-        scroll = QScrollArea()
+        scroll = SmoothScrollArea()
         scroll.setObjectName("settingsScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -1855,6 +1867,10 @@ class SettingsPanel(QWidget):
                 getattr(config, "theme", "system"), 2
             )
             self.theme_segmented._group.button(theme_index).setChecked(True)
+            motion_index = {"system": 0, "on": 1, "off": 2}.get(
+                getattr(config, "motion_mode", "system"), 0
+            )
+            self.motion_segmented._group.button(motion_index).setChecked(True)
         self.acrylic_checkbox.setEnabled(True)
         self.acrylic_status_label.clear()
         self.acrylic_status_label.hide()
@@ -1892,6 +1908,9 @@ class SettingsPanel(QWidget):
             acrylic_enabled=self._acrylic_desired_enabled,
             theme=("light", "dark", "system")[
                 max(0, min(2, self.theme_segmented.current()))
+            ],
+            motion_mode=("system", "on", "off")[
+                max(0, min(2, self.motion_segmented.current()))
             ],
             assistant_ball_persistent=(
                 self.assistant_ball_persistent_checkbox.isChecked()

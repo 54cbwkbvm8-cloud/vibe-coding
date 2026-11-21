@@ -82,6 +82,11 @@ internal sealed class BubbleWindow : Form
 	}
 	private Rectangle copyRect;
 	private Rectangle closeRect;
+	private readonly Timer fadeTimer = new Timer();
+	private int fadeAlpha = 255;
+	private int fadeTarget = 255;
+	private double fadeOffset;
+	private bool fadeHideOnDone;
 
 	internal event Action<string> ActionRequested;
 
@@ -116,6 +121,8 @@ internal sealed class BubbleWindow : Form
 		followTimer.Tick += delegate { Follow(); };
 		hideTimer.Interval = 500;
 		hideTimer.Tick += delegate { AutoHideTick(); };
+		fadeTimer.Interval = 15;
+		fadeTimer.Tick += delegate { FadeTick(); };
 	}
 
 	internal void SetTheme(string value)
@@ -323,7 +330,60 @@ internal sealed class BubbleWindow : Form
 	{
 		if (!Visible)
 		{
+			fadeAlpha = 0;
+			fadeOffset = 6;
+			fadeTarget = 255;
+			fadeHideOnDone = false;
 			Show();
+			RenderBubble();
+			fadeTimer.Start();
+		}
+		else
+		{
+			fadeTarget = 255;
+			fadeHideOnDone = false;
+			if (!fadeTimer.Enabled)
+			{
+				fadeTimer.Start();
+			}
+		}
+	}
+
+	internal void HideAnimated()
+	{
+		if (!Visible)
+		{
+			return;
+		}
+		fadeTarget = 0;
+		fadeHideOnDone = true;
+		fadeTimer.Start();
+	}
+
+	private void FadeTick()
+	{
+		int step = 18;
+		if (fadeAlpha < fadeTarget)
+		{
+			fadeAlpha = Math.Min(fadeTarget, fadeAlpha + step);
+		}
+		else if (fadeAlpha > fadeTarget)
+		{
+			fadeAlpha = Math.Max(fadeTarget, fadeAlpha - step);
+		}
+		if (fadeOffset > 0)
+		{
+			fadeOffset = Math.Max(0, fadeOffset - 1);
+		}
+		RenderBubble();
+		if (fadeAlpha == fadeTarget)
+		{
+			fadeTimer.Stop();
+			if (fadeHideOnDone && fadeTarget == 0)
+			{
+				Hide();
+				fadeAlpha = 255;
+			}
 		}
 	}
 
@@ -526,7 +586,9 @@ internal sealed class BubbleWindow : Form
 	{
 		if (cache != null && cache.Width == width && cache.Height == height && !dirty)
 		{
-			surface.Update(Handle, cache, Location, dimmed ? BubbleColors.SleepAlpha : 255);
+			surface.Update(Handle, cache,
+				new Point(Location.X, Location.Y + (int)Math.Round(fadeOffset)),
+				fadeAlpha * (dimmed ? BubbleColors.SleepAlpha : 255) / 255);
 			return;
 		}
 		if (cache != null)
@@ -604,7 +666,9 @@ internal sealed class BubbleWindow : Form
 			graphics.ResetClip();
 			DrawScrollbar(graphics, rect);
 		}
-		surface.Update(Handle, cache, Location, dimmed ? BubbleColors.SleepAlpha : 255);
+		surface.Update(Handle, cache,
+			new Point(Location.X, Location.Y + (int)Math.Round(fadeOffset)),
+			fadeAlpha * (dimmed ? BubbleColors.SleepAlpha : 255) / 255);
 	}
 
 	private static GraphicsPath RoundedRect(Rectangle rect, int radius)
@@ -746,7 +810,7 @@ internal sealed class BubbleWindow : Form
 
 	private void CloseByUser()
 	{
-		Hide();
+		HideAnimated();
 		ActionRequested?.Invoke("close");
 	}
 
@@ -760,7 +824,7 @@ internal sealed class BubbleWindow : Form
 		streaming = false;
 		if (!hovering && now - lastAppend > 8000)
 		{
-			Hide();
+			HideAnimated();
 		}
 	}
 

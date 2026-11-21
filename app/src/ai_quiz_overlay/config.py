@@ -115,6 +115,7 @@ class AppConfig:
     opacity: float = DEFAULT_OPACITY
     acrylic_enabled: bool = DEFAULT_ACRYLIC_ENABLED
     theme: str = "system"
+    motion_mode: str = "system"
     compact_mode: bool = DEFAULT_COMPACT_MODE
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
@@ -294,6 +295,7 @@ def _config_data(config: AppConfig) -> dict[str, object]:
         "opacity": config.opacity,
         "acrylic_enabled": config.acrylic_enabled,
         "theme": config.theme,
+        "motion_mode": config.motion_mode,
         "compact_mode": config.compact_mode,
         "base_url": validate_base_url(config.base_url),
         "model": config.model.strip(),
@@ -484,6 +486,12 @@ def load_config(path: Path | None = None) -> AppConfig:
         "theme",
         "system",
         {"light", "dark", "system"},
+    )
+    motion_mode = _parse_choice(
+        raw,
+        "motion_mode",
+        "system",
+        {"system", "on", "off"},
     )
 
     raw_hotkeys = raw.get("hotkeys")
@@ -876,6 +884,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         opacity=clamp_glass_opacity(float(opacity)),
         acrylic_enabled=acrylic_enabled,
         theme=theme,
+        motion_mode=motion_mode,
         compact_mode=compact_mode,
         base_url=validate_base_url(base_url),
         model=model.strip(),

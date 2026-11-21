@@ -66,8 +66,10 @@ class SettingsRedesignTests(unittest.TestCase):
     def test_theme_config_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
-            save_config(AppConfig(theme="dark"), path)
-            self.assertEqual(load_config(path).theme, "dark")
+            save_config(AppConfig(theme="dark", motion_mode="off"), path)
+            loaded = load_config(path)
+            self.assertEqual(loaded.theme, "dark")
+            self.assertEqual(loaded.motion_mode, "off")
 
     def test_theme_selection_emits_preview(self) -> None:
         panel = SettingsPanel()
@@ -75,6 +77,15 @@ class SettingsRedesignTests(unittest.TestCase):
         panel.theme_preview.connect(emitted.append)
         panel.theme_segmented._group.button(1).click()
         self.assertEqual(emitted, ["dark"])
+        panel.deleteLater()
+
+    def test_motion_selection_and_values(self) -> None:
+        panel = SettingsPanel()
+        emitted: list[str] = []
+        panel.motion_preview.connect(emitted.append)
+        panel.motion_segmented._group.button(2).click()
+        self.assertEqual(emitted, ["off"])
+        self.assertEqual(panel.values().motion_mode, "off")
         panel.deleteLater()
 
     def test_pet_page_is_greyed_out_without_bridge(self) -> None:
