@@ -169,7 +169,7 @@
   前后对比 6 张）。
 - 新增/更新测试：`test_surface_system.py`、`test_rendered_corners.py`、
   `test_corner_radius.py`、`test_settings_redesign.py` 等。最终全量
-  `design-ab/suite-final4/SUMMARY.txt`：**382 项 0 失败 0 跳过**，桌宠 98、
+  `design-ab/suite-final3/SUMMARY.txt`：**382 项 0 失败 0 跳过**，桌宠 98、
   桥接 81、构建 0，`RESULT=PASS`。
 
 ## P4 风格研究与应用（2026-11-21，已完成）
@@ -189,7 +189,7 @@
   2 次采样在 0.18–0.37% 噪声内，未增加，证据 `style-study/idle-cpu.txt`。
 - C# 气泡从同一令牌生成颜色/圆角/字号/字体常量。
 - 证据：`docs/baseline/p4/style-study/`（调色/消息 A/B 24 张、设置 56 张、
-  主窗口 36 张、画廊 4 张、对比/总览/2× 裁图），最终套件 `suite-final4`：
+  主窗口 36 张、画廊 4 张、对比/总览/2× 裁图），最终套件 `suite-final3`：
   **Python 387 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0，`RESULT=PASS`。
 
 ## P4 动效系统（2026-11-21）
