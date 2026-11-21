@@ -323,3 +323,28 @@
 102. **系统扫描**：新增 `test_surface_system.py`（层亮度、边框对比度、文字
     层级、组件/卡片圆角、未登记不透明填充块）、`test_rendered_corners.py`
     全预览外角、`test_corner_radius.py` 几何测量；扫描不再只看控件四角。
+
+## P4 风格研究与应用（2026-11-21）
+
+103. **参考 Claude / Codex，不复制品牌**：逐张测量留白、内容列 730、Composer
+    700–735、行高 56–64、圆角 12–20、边框 1px 等，写 `docs/STYLE_REFERENCE.md`。
+    推断项（消息正文流、示例芯片、代码头、动效）明确标注。
+104. **微暖中性灰入选**：浅色 `#ECEAE6/#F9F7F3/#FFFFFF`，深色
+    `#0F0E0D/#191817/#232120`；只偏暖 1–4 个 sRGB 级，不发黄。纯中性 A/B
+    对比见 `style-study/final/ab/palette-compare-*`。
+105. **消息样式选 B（无框正文流）**：助手 24px 头像 + 无外框正文，列宽 760
+    居中；用户右对齐反色气泡 78%；错误/系统保留 L1 气泡。A（外框）对比见
+    `style-study/final/ab/message-compare-*`。
+106. **Composer**：L1 圆角卡片，顶部截图、内部多行输入、底部工具栏，提示在
+    卡片外；最大宽度 760 与消息列一致。空状态为 logo + 问候 + 3 个示例芯片，
+    点击只填输入框。
+107. **设置页同主窗口结构**：导航 240 从窗口最顶边到最底边；顶栏只在内容列，
+    显示页面标题 + 窗口控制；内容列 720 居中；底栏从导航分隔线铺到右/下边。
+    修掉上一版顶部 12px 残块和“导航低于顶栏”的层级问题。
+108. **代码块独立卡片**：语言 + 复制头，Cascadia Mono 12，well 底；表格加 1px
+    边框与 6px 内边距；等宽字体回退 Consolas。
+109. **动效与空闲 CPU**：`fast=100ms`、`normal=150ms`、`overlay=150ms`；
+    侧栏浮层动画读取 Windows 减少动画开关。空闲 CPU 新旧各 2 次采样在
+    0.18–0.37% 噪声内，不增加；证据 `style-study/idle-cpu.txt`。
+110. **C# 气泡**：从 tokens 生成 BodyFontName/BodyFontSize/HeadingFontSize/
+    CodeFontName/CodeFontSize/HintFontSize，与主程序同一套颜色、圆角、字号。

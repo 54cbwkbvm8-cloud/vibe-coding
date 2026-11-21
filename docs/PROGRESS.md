@@ -1,6 +1,6 @@
 # 融合项目进度
 
-更新：2026-11-20。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
+更新：2026-11-21。新会话从这里接手；以本文件与 `docs/DECISIONS.md` 为准。
 
 ## 真实基线（2026-11-20 12:55，虚拟机实测）
 
@@ -172,6 +172,26 @@
   `design-ab/suite-final3/SUMMARY.txt`：**382 项 0 失败 0 跳过**，桌宠 98、
   桥接 81、构建 0，`RESULT=PASS`。
 
+## P4 风格研究与应用（2026-11-21，已完成）
+
+- 逐张查看 Claude / Codex 桌面截图，测量并写 `docs/STYLE_REFERENCE.md`；
+  虚拟机实测 Microsoft YaHei UI、Segoe UI Variable Text、Cascadia Mono 均存在。
+- 调色 A/B（纯中性 vs 微暖中性）：选**微暖中性灰**；消息样式 A/B（外框气泡 vs
+  无框正文流）：选**无框正文流**。理由见 `docs/baseline/p4/style-study/README.md`。
+- Composer：L1 大圆角卡片 + 内部多行输入 + 底部工具栏；最大宽度 760，与消息列
+  一致并居中；提示在卡片外。空会话改为品牌 logo + 问候 + 3 个示例芯片，点击只
+  填入输入框不发送，来源不同示例不同。
+- 设置页：导航 240px 从窗口最顶边铺到最底边，顶栏只覆盖内容列并显示页面标题；
+  内容列 720 居中；卡片内长提示改 well 无边框提示块，页面级提示保留边框。
+- 助手消息改无框正文流 + 24px 头像；代码块拆为独立卡片（语言 + 复制头）；
+  表格加边框/内边距；用户消息仍右对齐反色气泡。
+- 动效：侧栏浮层 150ms 滑入/滑出，读取 Windows 减少动画；空闲 CPU 新旧各
+  2 次采样在 0.18–0.37% 噪声内，未增加，证据 `style-study/idle-cpu.txt`。
+- C# 气泡从同一令牌生成颜色/圆角/字号/字体常量。
+- 证据：`docs/baseline/p4/style-study/`（调色/消息 A/B 24 张、设置 56 张、
+  主窗口 36 张、画廊 4 张、对比/总览/2× 裁图），最终套件 `suite-final3`：
+  **Python 387 项 0 失败 0 跳过**、桌宠 98、桥接 81、构建 0，`RESULT=PASS`。
+
 ## P4 剩余界面（下一步）
 
 1. **先做 bubble.event 接入**：C# 桌宠气泡的复制/关闭/在主窗口查看完整回答 →
@@ -183,7 +203,7 @@
 
 ## 最新全量结果
 
-`docs/baseline/p4/design-ab/suite-final3/SUMMARY.txt`：**382 项 0 失败 0 跳过**，
+`docs/baseline/p4/style-study/suite-final3/SUMMARY.txt`：**387 项 0 失败 0 跳过**，
 桌宠自检 98 PASS、桥接自检 81 PASS、C# 构建 0，`RESULT=PASS`。
 
 ## 环境状态（2026-11-19 15:2x）
