@@ -269,10 +269,27 @@
   构建 0，`RESULT=PASS`。
 - **未完成**：非整数缩放（150%/250%）未逐一截图；真实照片取景由裁剪决定。
 
+## P4 附件完整接入（2026-11-22）
+
+- Composer 纸夹、整窗/Composer 拖放 + 圆角淡入提示、Ctrl+V 文件、芯片
+  （类型/名称/大小/状态/token/删除）、详情/同意对话框、发送摘要与
+  解析中禁用；紧凑/快捷对话不接入。
+- 每文件独立子进程（10s 超时、384 MB Job Object + 工作集兜底、取消/崩溃
+  隔离）；stdout 单行 JSON；路径/文件名/正文/异常不进结果或日志。
+- 首次同意 `attachment_consent_version`；设置“文件”组可撤回；正文只在内存，
+  切换/删除/清空/关闭释放；上下文 48k tokens 预算、旧附件块移除通知。
+- 证据：`docs/baseline/p4/attachments/`（浅深界面面板、README）；测试
+  `test_attachment_worker.py` 8 项、`test_attachment_flow.py` 12 项、
+  `test_file_attachments.py` 55+1 项。全量
+  `attachments/suite/SUMMARY.txt`：**490 项 0 失败 0 跳过**、桌宠 98、
+  桥接 81、构建 0，`RESULT=PASS`。
+- **未核实**：DeepSeek 官方最新上下文/价格/图片支持（网络阻断）；
+  Job Object 路径内存结果码为 `error` 而非 `memory`（兜底路径为 `memory`）。
+
 ## P4 剩余界面（下一步）
 
-1. **配色与自定义头像已完成，下一步附件完整 UI**（纸夹、拖放、粘贴、芯片、
-   子进程、同意门），然后补完剩余动画 → `bubble.event` 接入。
+1. **配色、头像、附件已完成，下一步补完剩余动画**，然后 `bubble.event`
+   接入。
 2. `bubble.event`：C# 桌宠气泡的复制/关闭/在主窗口查看完整回答 → Python
    事件循环；`bubble.show` 的 `theme` 字段随主题切换重发。必须在 P5 前完成。
 3. 再按顺序：屏幕识别预览窗 → 截图遮罩（选框保持直角）→ 同意弹窗
