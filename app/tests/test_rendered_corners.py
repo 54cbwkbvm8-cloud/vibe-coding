@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 
 from ai_quiz_overlay.ui.design import components as C  # noqa: E402
 from ai_quiz_overlay.ui.design.previews import build_all  # noqa: E402
+from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
 
 MATTE = QColor("#FF00FF")
@@ -146,7 +147,9 @@ class RenderedCornerTests(unittest.TestCase):
         right = rect.right() + frame.x() - 2
         bottom = rect.bottom() + frame.y() - 1
         accent = image.pixelColor((left + right) // 2, (top + bottom) // 2)
-        self.assertLess(accent.lightness(), 40, "selected row should be the dark accent")
+        expected = QColor(TOKENS["light"]["accent"]).lightness()
+        self.assertLessEqual(abs(accent.lightness() - expected), 12,
+                             "selected row should use the charcoal accent")
         for name, (x, y) in (
             ("top-left", (left, top)),
             ("top-right", (right, top)),

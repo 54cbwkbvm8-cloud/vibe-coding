@@ -38,6 +38,7 @@ from ..design.theme import FONT_MONO, LAYOUT, TOKENS
 from ..design.components import RoundedScrollBar, SmoothScrollArea
 from ..design.motion import MotionService
 from .avatar import Avatar
+from ..brand_assets import title_logo_pixmap
 
 CODE_RE = re.compile(r"```(?:[^\n`]*)\n.*?```", re.S)
 MATH_REPLACEMENTS = {
@@ -327,12 +328,15 @@ class MessageBubble(QWidget):
 
         if role == "user":
             outer.addStretch(1)
-            self.user_avatar = Avatar("你", 24)
+            self.user_avatar = Avatar("", 24, icon="person")
             outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
             outer.addWidget(self.user_avatar, 0, Qt.AlignmentFlag.AlignTop)
         else:
             icon = "error" if role == "error" else "info" if role == "system" else ""
-            self.avatar = Avatar("奶", 24 if self.frameless else 28, icon=icon)
+            self.avatar = Avatar(
+                "奶", 24 if self.frameless else 28,
+                pixmap=title_logo_pixmap(), icon=icon,
+            )
             outer.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignTop)
             if self.frameless:
                 outer.addWidget(self.bubble, 1, Qt.AlignmentFlag.AlignTop)
@@ -459,7 +463,7 @@ class EmptyState(QWidget):
         self._layout.setContentsMargins(24, 24, 24, 24)
         self._layout.setSpacing(16)
         self._layout.addStretch(1)
-        self.logo = Avatar("奶", 56)
+        self.logo = Avatar("奶", 56, pixmap=title_logo_pixmap())
         self._layout.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignHCenter)
         self.greeting = QLabel("今天想解决什么？")
         self.greeting.setObjectName("emptyGreeting")

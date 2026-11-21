@@ -50,20 +50,20 @@ class ConversationDelegate(QStyledItemDelegate):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
             else:
-                painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
-                painter.setBrush(QColor(colors["hover"]))
+                painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+                painter.setBrush(QColor(colors["controlHover"]))
                 painter.drawRoundedRect(surface, radius, radius)
         elif hovered:
             fg = QColor(colors["text"])
             muted = QColor(colors["textMuted"])
-            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
-            painter.setBrush(QColor(colors["hover"]))
+            painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            painter.setBrush(QColor(colors["controlHover"]))
             painter.drawRoundedRect(surface, radius, radius)
         else:
             fg = QColor(colors["text"])
             muted = QColor(colors["textMuted"])
-            painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
-            painter.setBrush(QColor(colors["surfaceAlt"]))
+            painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            painter.setBrush(QColor(colors["control"]))
             painter.drawRoundedRect(surface, radius, radius)
 
         title = index.data(Qt.ItemDataRole.DisplayRole) or ""
@@ -148,7 +148,7 @@ class ConversationList(QListWidget):
             b = self.visualItemRect(self.item(high))
             y = a.top() + (b.top() - a.top()) * fraction
             h = a.height() + (b.height() - a.height()) * fraction
-            rect = QRectF(2, y + 1, self.viewport().width() - 4, h - 2)
+            rect = QRectF(a.left() + 1, y + 1, a.width() - 2, h - 2)
             painter = QPainter(self.viewport())
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(Qt.PenStyle.NoPen)

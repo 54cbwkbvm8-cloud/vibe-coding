@@ -105,7 +105,9 @@ class ChatTopBar(QWidget):
         layout.addWidget(self.pin_button)
 
     def _pin_changed(self, checked: bool) -> None:
-        self.pin_button.setToolTip("取消置顶" if checked else "置顶")
+        self.pin_button.setToolTip(
+            "已置顶，再次点击取消" if checked else "置顶"
+        )
         self.pin_toggled.emit(checked)
 
     def set_left_inset(self, inset: int) -> None:
@@ -137,7 +139,9 @@ class ChatTopBar(QWidget):
         self.pin_button.blockSignals(True)
         self.pin_button.setChecked(pinned)
         self.pin_button.blockSignals(False)
-        self.pin_button.setToolTip("取消置顶" if pinned else "置顶")
+        self.pin_button.setToolTip(
+            "已置顶，再次点击取消" if pinned else "置顶"
+        )
 
     def apply_brand(self, runtime) -> None:
         self._brand_name = getattr(runtime, "software_name", "")

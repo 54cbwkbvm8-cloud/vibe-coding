@@ -37,7 +37,7 @@ def build_qss(mode: str, direction: str = "A") -> str:
     # Direction B deliberately strengthens the same tokens; it is used only by
     # the A/B preview tooling, never by the shipped theme.
     control_border = (
-        colors["borderStrong"] if direction == "A" else colors["textMuted"]
+        colors["controlBorder"] if direction == "A" else colors["controlBorderHover"]
     )
     hover_fill = colors["hover"] if direction == "A" else colors["pressed"]
     return f"""
@@ -124,7 +124,7 @@ QLabel[subheading="true"] {{
     {_type('groupTitle')}
 }}
 QPushButton, QToolButton {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     color: {colors['text']};
     border: 1px solid {control_border};
     border-radius: {base}px;
@@ -142,7 +142,7 @@ QPushButton:pressed, QToolButton:pressed {{
 }}
 QPushButton:disabled, QToolButton:disabled {{
     color: {colors['textDisabled']};
-    background: {colors['surface']};
+    background: {colors['controlDisabled']};
     border-color: {colors['borderSubtle']};
 }}
 QPushButton:focus, QToolButton:focus {{
@@ -162,7 +162,7 @@ QPushButton[role="primary"]:pressed, QPushButton#sendButton:pressed {{
     border-color: {colors['accentPressed']};
 }}
 QPushButton[role="primary"]:disabled, QPushButton#sendButton:disabled {{
-    background: {colors['surface']};
+    background: {colors['controlDisabled']};
     color: {colors['textDisabled']};
     border-color: {colors['borderSubtle']};
 }}
@@ -172,7 +172,7 @@ QPushButton[role="danger"] {{
     border-color: {colors['danger']};
 }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     padding: 4px 10px;
@@ -186,7 +186,7 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
 QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled,
 QComboBox:disabled {{
     color: {colors['textDisabled']};
-    background: {colors['surface']};
+    background: {colors['controlDisabled']};
     border-color: {colors['borderSubtle']};
 }}
 QComboBox QAbstractItemView {{
@@ -210,7 +210,7 @@ QCheckBox::indicator, QRadioButton::indicator {{
     width: 16px;
     height: 16px;
     border: 1px solid {control_border};
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border-radius: {check}px;
 }}
 QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
@@ -267,7 +267,7 @@ QTabBar {{
     background: transparent;
 }}
 QTabBar::tab {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     color: {colors['textMuted']};
     border: 1px solid {control_border};
     border-radius: {base}px;
@@ -344,7 +344,7 @@ QLabel#emptySubtitle {{
     line-height: 22px;
 }}
 QPushButton#emptyChip {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {colors['borderStrong']};
     border-radius: {base}px;
     color: {colors['text']};
@@ -395,8 +395,8 @@ QFrame#AssistantStream {{
     border: none;
 }}
 QFrame#Composer {{
-    background: {colors['surface']};
-    border: 1px solid {colors['borderStrong']};
+    background: {colors['control']};
+    border: 1px solid {control_border};
     border-radius: {base}px;
 }}
 QPlainTextEdit#composerInput {{
@@ -451,7 +451,7 @@ QScrollArea#settingsScroll QWidget#qt_scrollarea_viewport {{
 QPushButton#selectionOption {{
     color: {colors['text']};
     text-align: left;
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     padding: 10px 14px;
@@ -469,11 +469,11 @@ QPushButton#selectionOption:checked {{
 }}
 QPushButton#selectionOption:disabled {{
     color: {colors['textDisabled']};
-    background: {colors['surface']};
+    background: {colors['controlDisabled']};
     border-color: {colors['borderSubtle']};
 }}
 QWidget#largeSpinBox {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {base}px;
 }}
@@ -484,7 +484,7 @@ QLineEdit#largeSpinEditor {{
     padding: 0;
 }}
 QLineEdit#hotkeyRecorder, QLineEdit#browserAddress {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     color: {colors['text']};
@@ -492,7 +492,7 @@ QLineEdit#hotkeyRecorder, QLineEdit#browserAddress {{
 }}
 QToolButton#hotkeyResetButton, QToolButton#secondaryButton {{
     color: {colors['text']};
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     padding: 0 12px;
@@ -518,7 +518,7 @@ QWidget#screenshotPreview {{
     border-radius: {base}px;
 }}
 QLabel#screenshotThumbnail {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {colors['border']};
     border-radius: {base}px;
 }}
@@ -572,7 +572,7 @@ QLabel#BubbleImage {{
     border-radius: {base}px;
 }}
 QToolButton#bubbleCopy {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {radius_for_size(22, 22)}px;
     color: {colors['textMuted']};
@@ -583,11 +583,15 @@ QToolButton#bubbleCopy:hover {{
     color: {colors['text']};
 }}
 QToolButton#sidebarClear {{
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
-    border-radius: {radius_for_size(28, 28)}px;
+    border-radius: {radius_for_size(24, 24)}px;
     color: {colors['textMuted']};
-    padding: 1px 8px;
+    padding: 0 6px;
+    min-width: 32px;
+    min-height: 24px;
+    max-height: 24px;
+    font-size: 12px;
 }}
 QToolButton#sidebarClear:hover {{
     background: {hover_fill};
@@ -595,7 +599,7 @@ QToolButton#sidebarClear:hover {{
 }}
 QToolButton#officialRiskBadge {{
     color: {colors['text']};
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {radius_for_size(24, 24)}px;
     padding: 2px 8px;
@@ -603,7 +607,7 @@ QToolButton#officialRiskBadge {{
 }}
 QToolButton#deleteScreenshotButton {{
     color: {colors['text']};
-    background: {colors['surfaceAlt']};
+    background: {colors['control']};
     border: 1px solid {control_border};
     border-radius: {radius_for_size(24, 24)}px;
     padding: 3px 8px;

@@ -139,7 +139,7 @@ class SidebarContent(QWidget):
         self.name_label.setText(QFontMetrics(self.name_label.font()).elidedText(
             name, Qt.TextElideMode.ElideRight, 196))
         self.logo.set_pixmap(pixmap)
-        self.logo.set_pixmap(pixmap)
+        self.status.avatar.set_pixmap(pixmap)
 
     def set_model(self, model: str) -> None:
         self._model = model

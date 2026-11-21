@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 )
 
 from ai_quiz_overlay.config import AppConfig, load_config, save_config  # noqa: E402
+from ai_quiz_overlay.ui.design.motion import MotionService  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
 from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
 from ai_quiz_overlay.ui.settings_panel import (  # noqa: E402
@@ -204,6 +205,35 @@ class SettingsRedesignTests(unittest.TestCase):
         self.assertFalse(window._settings_backdrop.isVisible())
         window.hide()
         window.deleteLater()
+
+    def test_nav_indicator_lands_on_current_item_after_500_switches(self) -> None:
+        import random
+        panel = SettingsPanel()
+        panel.resize(1100, 760)
+        panel.show()
+        self.app.processEvents()
+        service = MotionService.instance()
+        service.set_mode("on")
+        service.use_test_clock(True)
+        rng = random.Random(11)
+        panel._syncing = True
+        for _ in range(500):
+            panel.nav.setCurrentRow(rng.randrange(panel.nav.count()))
+            service.advance(rng.choice((0, 3, 17, 55)))
+        service.finish_all()
+        row = panel.nav.currentRow()
+        self.assertAlmostEqual(panel.nav._indicator, float(row), places=3)
+        panel.nav.viewport().repaint()
+        target = panel.nav.visualItemRect(panel.nav.item(row))
+        indicator = panel.nav.indicator_rect
+        self.assertIsNotNone(indicator)
+        self.assertAlmostEqual(indicator.top(), target.top() + 1, delta=1)
+        self.assertAlmostEqual(indicator.height(), target.height() - 2, delta=1)
+        self.assertAlmostEqual(indicator.width(), target.width() - 2, delta=1)
+        panel._syncing = False
+        panel.hide()
+        panel.deleteLater()
+        service.set_mode("system")
 
     def test_settings_footer_is_outside_the_page_scroll(self) -> None:
         panel = SettingsPanel()

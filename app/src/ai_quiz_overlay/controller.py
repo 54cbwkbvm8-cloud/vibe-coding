@@ -1778,6 +1778,7 @@ class ApplicationController(QObject):
             if hotkeys_changed
             else "设置已保存并立即生效。"
         )
+        self.window.settings_panel.flash_saved()
         self.window.set_settings_status(message)
 
     def _rollback_personalization_edit(

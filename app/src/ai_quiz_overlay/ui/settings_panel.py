@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -69,6 +69,7 @@ from ..win32.hotkey import HotkeyConfigError, parse_hotkey
 from ..win32.startup import main_startup_enabled, set_main_startup
 from ..work_modes import WORK_MODES
 from .design.components import (
+    AnimatedButton,
     Banner,
     List as DesignList,
     RoundedScrollBar,
@@ -447,11 +448,11 @@ class SettingsPanel(QWidget):
         footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         buttons = QHBoxLayout(footer)
         buttons.setContentsMargins(24, 12, 24, 12)
-        self.back_button = QPushButton("返回")
+        self.back_button = AnimatedButton("返回")
         self.back_button.setObjectName("secondaryButton")
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_button.clicked.connect(self.back_requested.emit)
-        self.save_button = QPushButton("保存")
+        self.save_button = AnimatedButton("保存")
         self.save_button.setObjectName("sendButton")
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self.save_requested.emit)
@@ -599,7 +600,7 @@ class SettingsPanel(QWidget):
 
         login_buttons = QHBoxLayout()
         login_buttons.setSpacing(6)
-        self.official_login_button = QPushButton("打开官网登录面板")
+        self.official_login_button = AnimatedButton("打开官网登录面板")
         self.official_login_button.setObjectName("sendButton")
         self.official_login_button.setCursor(
             Qt.CursorShape.PointingHandCursor
@@ -620,7 +621,7 @@ class SettingsPanel(QWidget):
         login_buttons.addWidget(self.official_risk_button)
         login_buttons.addStretch(1)
         layout.addLayout(login_buttons)
-        self.official_revoke_button = QPushButton(
+        self.official_revoke_button = AnimatedButton(
             "撤销同意并清除登录数据"
         )
         self.official_revoke_button.setObjectName("secondaryButton")
@@ -670,7 +671,7 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.browser_chromium_label)
         browser_buttons = QHBoxLayout()
         browser_buttons.setSpacing(6)
-        self.browser_open_button = QPushButton("打开官网浏览器")
+        self.browser_open_button = AnimatedButton("打开官网浏览器")
         self.browser_open_button.setObjectName("sendButton")
         self.browser_open_button.setCursor(
             Qt.CursorShape.PointingHandCursor
@@ -691,7 +692,7 @@ class SettingsPanel(QWidget):
         browser_buttons.addWidget(self.browser_risk_button)
         browser_buttons.addStretch(1)
         layout.addLayout(browser_buttons)
-        self.browser_revoke_button = QPushButton(
+        self.browser_revoke_button = AnimatedButton(
             "撤销浏览器同意并清除登录数据"
         )
         self.browser_revoke_button.setObjectName("secondaryButton")
@@ -1046,7 +1047,7 @@ class SettingsPanel(QWidget):
         self.screen_consent_label.setObjectName("settingsHint")
         self.screen_consent_label.setWordWrap(True)
         layout.addWidget(self.screen_consent_label)
-        self.screen_revoke_button = QPushButton("撤销同意")
+        self.screen_revoke_button = AnimatedButton("撤销同意")
         self.screen_revoke_button.setObjectName("secondaryButton")
         self.screen_revoke_button.setCursor(
             Qt.CursorShape.PointingHandCursor
@@ -1070,7 +1071,7 @@ class SettingsPanel(QWidget):
         self.browser_screen_consent_label.setObjectName("settingsHint")
         self.browser_screen_consent_label.setWordWrap(True)
         layout.addWidget(self.browser_screen_consent_label)
-        self.browser_screen_revoke_button = QPushButton(
+        self.browser_screen_revoke_button = AnimatedButton(
             "撤销浏览器截图复制同意"
         )
         self.browser_screen_revoke_button.setObjectName("secondaryButton")
@@ -1085,7 +1086,7 @@ class SettingsPanel(QWidget):
         self.browser_voice_consent_label.setObjectName("settingsHint")
         self.browser_voice_consent_label.setWordWrap(True)
         layout.addWidget(self.browser_voice_consent_label)
-        self.browser_voice_revoke_button = QPushButton(
+        self.browser_voice_revoke_button = AnimatedButton(
             "撤销浏览器语音复制同意"
         )
         self.browser_voice_revoke_button.setObjectName("secondaryButton")
@@ -1171,7 +1172,7 @@ class SettingsPanel(QWidget):
         model_hint.setWordWrap(True)
         layout.addWidget(model_hint)
         model_buttons = QHBoxLayout()
-        self.voice_model_download_button = QPushButton("下载模型")
+        self.voice_model_download_button = AnimatedButton("下载模型")
         self.voice_model_download_button.setObjectName("sendButton")
         self.voice_model_download_button.setCursor(
             Qt.CursorShape.PointingHandCursor
@@ -1204,7 +1205,7 @@ class SettingsPanel(QWidget):
         self.voice_consent_label.setObjectName("settingsHint")
         self.voice_consent_label.setWordWrap(True)
         layout.addWidget(self.voice_consent_label)
-        self.voice_revoke_button = QPushButton("撤销麦克风同意")
+        self.voice_revoke_button = AnimatedButton("撤销麦克风同意")
         self.voice_revoke_button.setObjectName("secondaryButton")
         self.voice_revoke_button.setCursor(
             Qt.CursorShape.PointingHandCursor
@@ -1282,7 +1283,7 @@ class SettingsPanel(QWidget):
         background_button_layout = QHBoxLayout(background_buttons)
         background_button_layout.setContentsMargins(0, 0, 0, 0)
         background_button_layout.setSpacing(8)
-        self.background_select_button = QPushButton("选择背景图")
+        self.background_select_button = AnimatedButton("选择背景图")
         self.background_select_button.setObjectName("sendButton")
         self.background_select_button.clicked.connect(
             self.background_select_requested.emit
@@ -1361,7 +1362,7 @@ class SettingsPanel(QWidget):
             holder_layout.addWidget(status)
             row = QHBoxLayout()
             row.setSpacing(6)
-            select_button = QPushButton("选择图片")
+            select_button = AnimatedButton("选择图片")
             select_button.setObjectName("secondaryButton")
             select_button.clicked.connect(
                 lambda _checked=False, key=key: (
@@ -1385,7 +1386,7 @@ class SettingsPanel(QWidget):
             self.icon_select_buttons[key] = select_button
             layout.addWidget(self._setting_row(label_text, holder, 300))
 
-        self.all_icons_button = QPushButton("全部使用同一张图")
+        self.all_icons_button = AnimatedButton("全部使用同一张图")
         self.all_icons_button.setObjectName("secondaryButton")
         self.all_icons_button.clicked.connect(
             self.backgrounds_icons_same_requested.emit
@@ -1407,7 +1408,7 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.shortcut_status_label)
         shortcut_buttons = QHBoxLayout()
         shortcut_buttons.setSpacing(8)
-        self.create_shortcut_button = QPushButton(
+        self.create_shortcut_button = AnimatedButton(
             "创建/更新桌面快捷方式"
         )
         self.create_shortcut_button.setObjectName("sendButton")
@@ -1427,7 +1428,7 @@ class SettingsPanel(QWidget):
         shortcut_holder.setLayout(shortcut_buttons)
         layout.addWidget(shortcut_holder)
 
-        self.reset_all_personalization_button = QPushButton(
+        self.reset_all_personalization_button = AnimatedButton(
             "全部恢复默认"
         )
         self.reset_all_personalization_button.setObjectName(
@@ -1463,7 +1464,7 @@ class SettingsPanel(QWidget):
         self.pet_hint.setObjectName("settingsHint")
         self.pet_hint.setWordWrap(True)
         layout.addWidget(self.pet_hint)
-        self.pet_retry_button = QPushButton("重新连接")
+        self.pet_retry_button = AnimatedButton("重新连接")
         self.pet_retry_button.setObjectName("secondaryButton")
         self.pet_retry_button.clicked.connect(self.refresh_pet_page)
         layout.addWidget(self.pet_retry_button, 0, Qt.AlignmentFlag.AlignLeft)
@@ -2483,6 +2484,10 @@ class SettingsPanel(QWidget):
         self.api_key_edit.setFocus(reason)
         self.api_key_edit.deselect()
         self.api_key_edit.setCursorPosition(len(self.api_key_edit.text()))
+
+    def flash_saved(self) -> None:
+        self.save_button.setText("已保存 ✓")
+        QTimer.singleShot(1200, lambda: self.save_button.setText("保存"))
 
     def set_status(self, message: str, is_error: bool = False) -> None:
         self.status_label.setProperty("error", is_error)

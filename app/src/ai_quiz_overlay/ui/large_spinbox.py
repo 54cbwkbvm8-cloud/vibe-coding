@@ -34,12 +34,12 @@ class SpinStepButton(QAbstractButton):
         colors = TOKENS[widget_mode(self)]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        background = QColor(colors["surfaceAlt"])
+        background = QColor(colors["control"])
         if self.isDown():
-            background = QColor(colors["pressed"])
+            background = QColor(colors["controlPressed"])
         elif self.underMouse():
-            background = QColor(colors["hover"])
-        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+            background = QColor(colors["controlHover"])
+        painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
         painter.setBrush(background)
         rect = self.rect().adjusted(1, 1, -1, -1)
         radius = radius_for_size(rect.width(), rect.height())

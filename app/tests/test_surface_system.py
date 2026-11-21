@@ -88,12 +88,26 @@ class TokenStructureTests(unittest.TestCase):
             self.assertGreaterEqual(channels[1] - channels[0], 6, theme)
             self.assertGreaterEqual(channels[2] - channels[1], 6, theme)
 
-    def test_control_border_is_at_least_one_and_a_half(self) -> None:
+    def test_soft_control_outline_and_text(self) -> None:
         for theme in ("light", "dark"):
             colors = TOKENS["color"][theme]
-            for face in ("surface", "surfaceAlt", "bg"):
-                ratio = _contrast(colors["borderStrong"], colors[face])
-                self.assertGreaterEqual(ratio, 1.5, f"{theme} {face} {ratio:.2f}")
+            self.assertGreaterEqual(
+                _contrast(colors["control"], colors["surface"]), 1.15, theme
+            )
+            self.assertGreaterEqual(
+                _contrast(colors["controlBorder"], colors["control"]), 1.3, theme
+            )
+            self.assertGreaterEqual(
+                _contrast(colors["text"], colors["control"]), 4.5, theme
+            )
+            self.assertGreaterEqual(
+                _contrast(colors["accentText"], colors["accent"]), 7.0, theme
+            )
+            for face in ("surface", "control"):
+                self.assertGreaterEqual(
+                    _contrast(colors["focus"], colors[face]), 3.0,
+                    f"{theme} focus/{face}",
+                )
 
     def test_type_hierarchy(self) -> None:
         page = TYPE["pageTitle"]["size"]

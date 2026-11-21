@@ -33,12 +33,12 @@ class ShortcutButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        fill = QColor(colors["surfaceAlt"])
-        border = QColor(colors["borderStrong"])
+        fill = QColor(colors["control"])
+        border = QColor(colors["controlBorder"])
         if self.underMouse():
-            fill = QColor(colors["hover"])
+            fill = QColor(colors["controlHover"])
         if self.isDown():
-            fill = QColor(colors["pressed"])
+            fill = QColor(colors["controlPressed"])
         painter.setPen(QPen(border, 1))
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
@@ -59,7 +59,7 @@ class ShortcutButton(QAbstractButton):
         badge = QRectF(rect.right() - badge_w - 8, rect.center().y() - 10,
                        badge_w, 20)
         badge_radius = radius_for_size(badge.width(), badge.height())
-        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+        painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
         painter.setBrush(QColor(colors["well"]))
         painter.drawRoundedRect(badge, badge_radius, badge_radius)
         painter.setPen(QColor(colors["textMuted"]))
@@ -94,16 +94,18 @@ class NavRow(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         radius = radius_for_size(rect.width(), rect.height())
-        fill = QColor(colors["surfaceAlt"])
+        fill = QColor(colors["control"])
         if self.isDown():
-            fill = QColor(colors["pressed"])
+            fill = QColor(colors["controlPressed"])
         elif self.underMouse():
-            fill = QColor(colors["hover"])
-        painter.setPen(QPen(QColor(colors["borderStrong"]), 1))
+            fill = QColor(colors["controlHover"])
+        painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, radius, radius)
         painter.setPen(QColor(colors["text"]))
-        paint_icon(painter, self.icon, QRectF(10, 7, 18, 18), QColor(colors["text"]), 1.5)
+        icon_y = (self.height() - 18) / 2
+        paint_icon(painter, self.icon, QRectF(10, icon_y, 18, 18),
+                   QColor(colors["text"]), 1.5)
         font = QFont(self.font())
         font.setPixelSize(14)
         painter.setFont(font)

@@ -101,10 +101,10 @@ class SendButton(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         if not self.isEnabled():
-            fill = QColor(colors["surfaceAlt"])
+            fill = QColor(colors["control"])
             ink = QColor(colors["textDisabled"])
         elif self.isDown():
-            fill = QColor(colors["border"])
+            fill = QColor(colors["controlPressed"])
             ink = QColor(colors["accentText"])
         else:
             fill = QColor(colors["accent"])

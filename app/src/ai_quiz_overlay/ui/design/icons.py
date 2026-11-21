@@ -52,6 +52,13 @@ def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
             outer = QPointF(cx + math.cos(angle) * w * 0.36,
                             cy + math.sin(angle) * h * 0.36)
             painter.drawLine(inner, outer)
+    elif kind == "person":
+        painter.drawEllipse(QPointF(cx, y + h * 0.34), w * 0.18, h * 0.18)
+        path = QPainterPath()
+        path.moveTo(x + w * 0.22, y + h * 0.78)
+        path.cubicTo(x + w * 0.28, y + h * 0.52, x + w * 0.72, y + h * 0.52,
+                     x + w * 0.78, y + h * 0.78)
+        painter.drawPath(path)
     elif kind == "persona":
         path = QPainterPath()
         path.moveTo(cx, y + h * 0.72)
