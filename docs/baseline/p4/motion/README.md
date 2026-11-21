@@ -52,7 +52,7 @@ MotionService 在 `active_count==0` 时停止唯一 QTimer。旧实现没有常�
 
 `app/tests/test_motion_service.py`：0/50/100 三帧、retarget 连续、500 次随机打断、
 减少动画即时、finish_all 终态、令牌值、定时器停止。
-全套：Python 394、桌宠 98、桥接 81、构建 0，`suite-final3` PASS。
+全套：Python 394、桌宠 98、桥接 81、构建 0，`suite-final4` PASS。
 
 ## 自评（帧序列）
 
