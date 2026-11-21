@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from .icons import paint_icon
 from .motion import MotionService
+from .inputs import AnimatedLineEdit, AnimatedPlainTextEdit
 from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
 from .theme import CONTROL, LAYOUT, SHADOW, TOKENS
@@ -48,6 +49,15 @@ def repolish(widget: QWidget) -> None:
 def set_role(button: QAbstractButton, role: str) -> None:
     button.setProperty("role", role)
     repolish(button)
+
+
+def _blend(base: QColor, target: QColor, t: float) -> QColor:
+    t = max(0.0, min(1.0, t))
+    return QColor(
+        round(base.red() + (target.red() - base.red()) * t),
+        round(base.green() + (target.green() - base.green()) * t),
+        round(base.blue() + (target.blue() - base.blue()) * t),
+    )
 
 
 class AnimatedButton(QPushButton):
@@ -99,9 +109,15 @@ class AnimatedButton(QPushButton):
         super().mouseReleaseEvent(event)
 
     def focusInEvent(self, event) -> None:
+        keyboard = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        self._keyboard_focus = keyboard
         MotionService.instance().animate(
-            f"btn-focus-{id(self)}", 1.0, self._set_focus,
-            duration_key="fast", easing="standard",
+            f"btn-focus-{id(self)}", 1.0 if keyboard else 0.0,
+            self._set_focus, duration_key="fast", easing="standard",
         )
         super().focusInEvent(event)
 
@@ -133,9 +149,19 @@ class AnimatedButton(QPushButton):
             fill = QColor(colors["controlDisabled"])
             border = QColor(colors["borderSubtle"])
             ink = QColor(colors["textDisabled"])
-        elif primary or checked:
-            fill = QColor(colors["accent"])
-            border = QColor(colors["accent"])
+        elif primary:
+            fill = _blend(QColor(colors["accentStrong"]),
+                          QColor(colors["accentStrongHover"]), self._hover_t)
+            fill = _blend(fill, QColor(colors["accentStrongPressed"]),
+                          self._press_t)
+            border = QColor(fill)
+            ink = QColor(colors["accentText"])
+        elif checked:
+            fill = _blend(QColor(colors["accent"]),
+                          QColor(colors["accentHover"]), self._hover_t)
+            fill = _blend(fill, QColor(colors["accentPressed"]),
+                          self._press_t)
+            border = QColor(fill)
             ink = QColor(colors["accentText"])
         elif danger:
             fill = QColor(colors["danger"])
@@ -234,9 +260,14 @@ class LineIconButton(QAbstractButton):
         super().leaveEvent(event)
 
     def focusInEvent(self, event) -> None:
+        keyboard = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
         MotionService.instance().animate(
-            f"icon-focus-{id(self)}", 1.0, self._set_focus,
-            duration_key="fast", easing="standard",
+            f"icon-focus-{id(self)}", 1.0 if keyboard else 0.0,
+            self._set_focus, duration_key="fast", easing="standard",
         )
         super().focusInEvent(event)
 
@@ -262,12 +293,18 @@ class LineIconButton(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         checked = self.isCheckable() and self.isChecked()
         surface = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        if checked:
-            painter.setBrush(QColor(colors["accent"]))
-            painter.setPen(QPen(QColor(colors["accent"]), 1))
+        if not self.isEnabled():
+            painter.setBrush(QColor(colors["controlDisabled"]))
+            painter.setPen(QPen(QColor(colors["borderSubtle"]), 1))
+            ink = QColor(colors["textDisabled"])
+        elif checked:
+            painter.setBrush(QColor(colors["accentStrong"]))
+            painter.setPen(QPen(QColor(colors["accentStrong"]), 1))
+            ink = QColor(colors["accentText"])
         elif self.isDown():
             painter.setBrush(QColor(colors["controlPressed"]))
             painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            ink = QColor(colors["text"])
         elif self._hover_t > 0.0:
             base = QColor(colors["control"])
             hover = QColor(colors["controlHover"])
@@ -276,12 +313,14 @@ class LineIconButton(QAbstractButton):
             base.setBlueF(base.blueF() + (hover.blueF() - base.blueF()) * self._hover_t)
             painter.setBrush(base)
             painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            ink = QColor(colors["text"])
         else:
             painter.setBrush(QColor(colors["control"]))
             painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            ink = QColor(colors["text"])
         painter.drawRoundedRect(surface, BASE_RADIUS, BASE_RADIUS)
         paint_icon(painter, self.kind, QRectF(6, 6, self.width() - 12, self.height() - 12),
-                   QColor(colors["accentText"] if checked else colors["text"]), 1.5)
+                   ink, 1.5)
         if self._focus_t > 0.0:
             focus = QColor(colors["accentText"] if checked else colors["focus"])
             focus.setAlphaF(self._focus_t)
@@ -291,14 +330,14 @@ class LineIconButton(QAbstractButton):
             painter.drawRoundedRect(rect, BASE_RADIUS, BASE_RADIUS)
 
 
-class TextInput(QLineEdit):
+class TextInput(AnimatedLineEdit):
     def __init__(self, placeholder: str = "", parent=None) -> None:
         super().__init__(parent)
         self.setPlaceholderText(placeholder)
         self.setMinimumHeight(CONTROL["height"])
 
 
-class TextArea(QPlainTextEdit):
+class TextArea(AnimatedPlainTextEdit):
     def __init__(self, placeholder: str = "", parent=None) -> None:
         super().__init__(parent)
         self.setPlaceholderText(placeholder)
@@ -326,7 +365,40 @@ class Switch(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._thumb_t = 1.0 if checked else 0.0
+        self._hover_t = 0.0
+        self._keyboard_focus = False
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.toggled.connect(self._animate_thumb)
+
+    def enterEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"switch-hover-{id(self)}", 1.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"switch-hover-{id(self)}", 0.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().leaveEvent(event)
+
+    def _set_hover(self, value: float) -> None:
+        self._hover_t = value
+        self.update()
+
+    def focusInEvent(self, event) -> None:
+        self._keyboard_focus = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self._keyboard_focus = False
+        super().focusOutEvent(event)
 
     def _animate_thumb(self, checked: bool) -> None:
         MotionService.instance().animate(
@@ -347,20 +419,42 @@ class Switch(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(2, 4, self.width() - 4, self.height() - 8)
-        if self.isChecked():
-            painter.setBrush(QColor(colors["accent"]))
-            painter.setPen(QPen(QColor(colors["accent"]), 1))
+        if not self.isEnabled():
+            fill = QColor(colors["controlDisabled"])
+            border = QColor(colors["borderSubtle"])
+        elif self.isChecked():
+            fill = _blend(QColor(colors["accentStrong"]),
+                          QColor(colors["accentHover"]), self._hover_t)
+            border = _blend(QColor(colors["accentStrong"]),
+                            QColor(colors["accentHover"]), self._hover_t)
         else:
-            painter.setBrush(QColor(colors["control"]))
-            painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            fill = _blend(QColor(colors["control"]),
+                          QColor(colors["controlHover"]), self._hover_t)
+            border = _blend(QColor(colors["controlBorder"]),
+                            QColor(colors["controlBorderHover"]), self._hover_t)
+        painter.setBrush(fill)
+        painter.setPen(QPen(border, 1))
         track_radius = radius_for_height(track.height())
         painter.drawRoundedRect(track, track_radius, track_radius)
         handle = self.height() - 8
         x = 4 + (self.width() - handle - 8) * self._thumb_t
-        painter.setBrush(QColor(colors["accentText"] if self.isChecked() else colors["text"]))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(QRectF(x, 5, handle, handle))
-        if self.hasFocus():
+        painter.setBrush(QColor(
+            colors["controlBorder"] if not self.isEnabled() else colors["switchThumb"]))
+        painter.setPen(QPen(QColor(
+            colors["borderSubtle"] if not self.isEnabled() else colors["controlBorder"]), 1))
+        painter.drawEllipse(QRectF(x + 1, 6, handle - 2, handle - 2))
+        if self._thumb_t > 0.5:
+            check_color = QColor(colors["textDisabled"] if not self.isEnabled()
+                                 else colors["accentText"])
+            painter.setPen(QPen(check_color, 1.8, Qt.PenStyle.SolidLine,
+                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            cy = track.center().y()
+            painter.drawPolyline([
+                QPointF(9, cy),
+                QPointF(12, cy + 3),
+                QPointF(17, cy - 4),
+            ])
+        if self._keyboard_focus and self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
             focus_radius = radius_for_height(self.height())
@@ -425,17 +519,23 @@ class SegmentButton(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(CONTROL["height"])
 
+    def focusInEvent(self, event) -> None:
+        self._keyboard_focus = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        super().focusInEvent(event)
+
     def paintEvent(self, _event) -> None:
         mode = widget_mode(self)
         colors = TOKENS[mode]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.hasFocus():
+        if getattr(self, "_keyboard_focus", False) and self.hasFocus():
             radius = max(0, BASE_RADIUS - 3)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(
-                colors["accentText"] if self.isChecked() else colors["focus"]
-            ), 2))
+            painter.setPen(QPen(QColor(colors["focus"]), 2))
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2),
                                     radius, radius)
         painter.end()
@@ -448,7 +548,7 @@ class Segmented(QWidget):
 
     def __init__(self, labels: list[str], parent=None) -> None:
         super().__init__(parent)
-        self.setMinimumHeight(CONTROL["height"] + 6)
+        self.setMinimumHeight(36)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(3, 3, 3, 3)
         layout.setSpacing(2)
@@ -464,10 +564,15 @@ class Segmented(QWidget):
         if self._buttons:
             self._buttons[0].setChecked(True)
         self._indicator = 0.0
+        self._hover_t = 0.0
+        self._press_t = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         for index, button in enumerate(self._buttons):
             button.toggled.connect(
                 lambda checked, i=index: self._animate_to(i) if checked else None
             )
+            button.pressed.connect(lambda: self._set_pressed(1.0))
+            button.released.connect(lambda: self._set_pressed(0.0))
         self._group.idClicked.connect(self._animate_to)
         self._group.idClicked.connect(self.changed.emit)
 
@@ -481,6 +586,34 @@ class Segmented(QWidget):
         self._indicator = value
         self.update()
 
+    def _set_hover(self, value: float) -> None:
+        self._hover_t = value
+        self.update()
+
+    def _set_pressed(self, value: float) -> None:
+        MotionService.instance().animate(
+            f"segment-press-{id(self)}", value, self._apply_pressed,
+            duration_key="fast", easing="standard",
+        )
+
+    def _apply_pressed(self, value: float) -> None:
+        self._press_t = value
+        self.update()
+
+    def enterEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"segment-hover-{id(self)}", 1.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"segment-hover-{id(self)}", 0.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().leaveEvent(event)
+
     def current(self) -> int:
         return self._group.checkedId()
 
@@ -490,8 +623,19 @@ class Segmented(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
-        painter.setBrush(QColor(colors["control"]))
+        enabled = self.isEnabled()
+        if enabled:
+            fill = _blend(QColor(colors["control"]),
+                          QColor(colors["controlHover"]), self._hover_t)
+            fill = _blend(fill, QColor(colors["controlPressed"]), self._press_t)
+            border = _blend(QColor(colors["controlBorder"]),
+                            QColor(colors["controlBorderHover"]),
+                            max(self._hover_t, self._press_t))
+        else:
+            fill = QColor(colors["controlDisabled"])
+            border = QColor(colors["borderSubtle"])
+        painter.setPen(QPen(border, 1))
+        painter.setBrush(fill)
         painter.drawRoundedRect(track, BASE_RADIUS, BASE_RADIUS)
         if self._buttons:
             low = max(0, min(len(self._buttons) - 1, int(self._indicator)))
@@ -504,8 +648,10 @@ class Segmented(QWidget):
             area = QRectF(left, a.top(), width, a.height()).adjusted(
                 0.5, 0.5, -0.5, -0.5
             )
-            painter.setPen(QPen(QColor(colors["accent"]), 1))
-            painter.setBrush(QColor(colors["accent"]))
+            painter.setPen(QPen(QColor(
+                colors["controlBorderHover"] if enabled else colors["borderSubtle"]), 1))
+            painter.setBrush(QColor(
+                colors["segmentSelected"] if enabled else colors["controlDisabled"]))
             inner_radius = max(0, BASE_RADIUS - 3)
             painter.drawRoundedRect(area, inner_radius, inner_radius)
             from PySide6.QtGui import QFont
@@ -514,7 +660,11 @@ class Segmented(QWidget):
             painter.setFont(font)
             for index, button in enumerate(self._buttons):
                 near = abs(self._indicator - index) <= 0.6
-                painter.setPen(QColor(colors["accentText"] if near else colors["text"]))
+                if not enabled:
+                    painter.setPen(QColor(colors["textDisabled"]))
+                else:
+                    painter.setPen(QColor(colors["text"] if near
+                                          else colors["textMuted"]))
                 painter.drawText(button.geometry(),
                                  Qt.AlignmentFlag.AlignCenter, button.text())
         painter.end()
@@ -794,7 +944,8 @@ class RoundedItemDelegate(QStyledItemDelegate):
         painter.drawText(surface.adjusted(left, 0, -10, 0),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
 
-        if option.state & QStyle.StateFlag.State_HasFocus:
+        if (option.state & QStyle.StateFlag.State_HasFocus
+                and option.state & QStyle.StateFlag.State_KeyboardFocusChange):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(
                 colors["accentText"] if selected else colors["focus"]

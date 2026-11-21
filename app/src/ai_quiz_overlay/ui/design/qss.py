@@ -149,9 +149,9 @@ QPushButton:focus, QToolButton:focus {{
     border: 2px solid {colors['focus']};
 }}
 QPushButton[role="primary"], QPushButton#sendButton {{
-    background: {colors['accent']};
+    background: {colors['accentStrong']};
     color: {colors['accentText']};
-    border-color: {colors['accent']};
+    border-color: {colors['accentStrong']};
 }}
 QPushButton[role="primary"]:hover, QPushButton#sendButton:hover {{
     background: {colors['accentHover']};
@@ -172,7 +172,7 @@ QPushButton[role="danger"] {{
     border-color: {colors['danger']};
 }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox {{
-    background: {colors['control']};
+    background: {colors['field']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     padding: 4px 10px;
@@ -181,7 +181,30 @@ QLineEdit, QTextEdit, QPlainTextEdit, QComboBox {{
     min-height: 32px;
 }}
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
+    border: 1px solid {colors['controlBorderHover']};
+}}
+QLineEdit[keyboardFocus="true"], QTextEdit[keyboardFocus="true"],
+QPlainTextEdit[keyboardFocus="true"], QComboBox[keyboardFocus="true"] {{
     border: 2px solid {colors['focus']};
+}}
+/* Animated inputs paint their own tweened surface; Qt paints only the text. */
+AnimatedLineEdit, AnimatedTextEdit, AnimatedPlainTextEdit, AnimatedComboBox,
+AnimatedLineEdit:focus, AnimatedTextEdit:focus,
+AnimatedPlainTextEdit:focus, AnimatedComboBox:focus,
+AnimatedLineEdit:disabled, AnimatedTextEdit:disabled,
+AnimatedPlainTextEdit:disabled, AnimatedComboBox:disabled,
+AnimatedLineEdit[keyboardFocus="true"], AnimatedTextEdit[keyboardFocus="true"],
+AnimatedPlainTextEdit[keyboardFocus="true"],
+AnimatedComboBox[keyboardFocus="true"] {{
+    background: transparent;
+    border: none;
+}}
+AnimatedLineEdit, AnimatedComboBox {{
+    padding: 4px 10px;
+    min-height: 32px;
+}}
+AnimatedTextEdit, AnimatedPlainTextEdit {{
+    padding: 0;
 }}
 QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled,
 QComboBox:disabled {{
@@ -345,7 +368,7 @@ QLabel#emptySubtitle {{
 }}
 QPushButton#emptyChip {{
     background: {colors['control']};
-    border: 1px solid {colors['borderStrong']};
+    border: 1px solid {control_border};
     border-radius: {base}px;
     color: {colors['text']};
     font-size: 13px;
@@ -395,7 +418,7 @@ QFrame#AssistantStream {{
     border: none;
 }}
 QFrame#Composer {{
-    background: {colors['control']};
+    background: {colors['field']};
     border: 1px solid {control_border};
     border-radius: {base}px;
 }}
@@ -551,8 +574,8 @@ QFrame#AssistantBubble {{
     border-radius: {base}px;
 }}
 QFrame#UserBubble {{
-    background: {colors['accent']};
-    border: 1px solid {colors['accent']};
+    background: {colors['accentStrong']};
+    border: 1px solid {colors['accentStrong']};
     border-radius: {base}px;
 }}
 QFrame#ErrorBubble {{

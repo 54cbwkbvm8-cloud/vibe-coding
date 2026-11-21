@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 
+from . import emphasis
 from .qss import build_palette, build_qss
 
 MODES = ("light", "dark", "system")
@@ -41,6 +42,15 @@ class ThemeManager(QObject):
         self._mode = mode
         self.apply()
         self.changed.emit(self.resolved())
+
+    @property
+    def emphasis(self) -> str:
+        return emphasis.current()
+
+    def set_emphasis(self, preset: str) -> None:
+        if emphasis.apply(preset):
+            self.apply()
+            self.changed.emit(self.resolved())
 
     def apply(self) -> None:
         app = self._app or QGuiApplication.instance()

@@ -107,7 +107,7 @@ class SendButton(QAbstractButton):
             fill = QColor(colors["controlPressed"])
             ink = QColor(colors["accentText"])
         else:
-            fill = QColor(colors["accent"])
+            fill = QColor(colors["accentStrong"])
             ink = QColor(colors["accentText"])
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)

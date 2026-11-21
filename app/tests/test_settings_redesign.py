@@ -89,6 +89,18 @@ class SettingsRedesignTests(unittest.TestCase):
         self.assertEqual(panel.values().motion_mode, "off")
         panel.deleteLater()
 
+    def test_emphasis_selection_and_values(self) -> None:
+        panel = SettingsPanel()
+        emitted: list[str] = []
+        panel.emphasis_preview.connect(emitted.append)
+        panel.emphasis_segmented._group.button(0).click()
+        self.assertEqual(emitted, ["轻"])
+        self.assertEqual(panel.values().control_emphasis, "轻")
+        panel.set_values(AppConfig(control_emphasis="极淡"), None)
+        self.assertEqual(panel.emphasis_segmented.current(), 2)
+        self.assertEqual(panel.values().control_emphasis, "极淡")
+        panel.deleteLater()
+
     def test_pet_page_is_greyed_out_without_bridge(self) -> None:
         panel = SettingsPanel()
         panel._select_page(PAGE_PET)

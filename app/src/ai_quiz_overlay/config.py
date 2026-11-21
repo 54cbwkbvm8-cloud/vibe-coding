@@ -116,6 +116,7 @@ class AppConfig:
     acrylic_enabled: bool = DEFAULT_ACRYLIC_ENABLED
     theme: str = "system"
     motion_mode: str = "system"
+    control_emphasis: str = "更轻"
     compact_mode: bool = DEFAULT_COMPACT_MODE
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
@@ -296,6 +297,7 @@ def _config_data(config: AppConfig) -> dict[str, object]:
         "acrylic_enabled": config.acrylic_enabled,
         "theme": config.theme,
         "motion_mode": config.motion_mode,
+        "control_emphasis": config.control_emphasis,
         "compact_mode": config.compact_mode,
         "base_url": validate_base_url(config.base_url),
         "model": config.model.strip(),
@@ -492,6 +494,12 @@ def load_config(path: Path | None = None) -> AppConfig:
         "motion_mode",
         "system",
         {"system", "on", "off"},
+    )
+    control_emphasis = _parse_choice(
+        raw,
+        "control_emphasis",
+        "更轻",
+        {"轻", "更轻", "极淡"},
     )
 
     raw_hotkeys = raw.get("hotkeys")
@@ -885,6 +893,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         acrylic_enabled=acrylic_enabled,
         theme=theme,
         motion_mode=motion_mode,
+        control_emphasis=control_emphasis,
         compact_mode=compact_mode,
         base_url=validate_base_url(base_url),
         model=model.strip(),

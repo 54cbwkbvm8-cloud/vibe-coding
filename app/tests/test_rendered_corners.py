@@ -46,7 +46,7 @@ INTERACTIVE = (QAbstractButton, QLineEdit, QPlainTextEdit, QComboBox,
                QSlider, QListWidget, QScrollBar, QTabBar)
 
 
-def _same(a: QColor, b: QColor, tolerance: int = 16) -> bool:
+def _same(a: QColor, b: QColor, tolerance: int = 3) -> bool:
     return (abs(a.red() - b.red()) <= tolerance
             and abs(a.green() - b.green()) <= tolerance
             and abs(a.blue() - b.blue()) <= tolerance
@@ -78,15 +78,22 @@ def _corner_problems(image: QImage, x: int, y: int, width: int, height: int) -> 
         return []  # transparent surface
     borderless = _same(border, fill)
     problems = []
-    for name, (cx, cy) in (
-        ("top-left", (x, y)),
-        ("top-right", (x + width - 1, y)),
-        ("bottom-left", (x, y + height - 1)),
-        ("bottom-right", (x + width - 1, y + height - 1)),
+    for name, (cx, cy), (ox, oy) in (
+        ("top-left", (x, y), (x - 2, y - 2)),
+        ("top-right", (x + width - 1, y), (x + width + 1, y - 2)),
+        ("bottom-left", (x, y + height - 1), (x - 2, y + height + 1)),
+        ("bottom-right", (x + width - 1, y + height - 1),
+         (x + width + 1, y + height + 1)),
     ):
         corner = image.pixelColor(cx, cy)
         if corner.alpha() == 0:
             continue
+        if 0 <= ox < image.width() and 0 <= oy < image.height():
+            outside = image.pixelColor(ox, oy)
+            # A pale 1px border can be almost identical to the page behind it.
+            # If the corner already matches that page, the shape is rounded.
+            if _same(corner, outside, 6):
+                continue
         square = _same(corner, fill) if borderless else _same(corner, border)
         if square:
             problems.append(name)

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QWidget  # noqa: E402
 
 from ai_quiz_overlay.ui.design import components as C  # noqa: E402
 from ai_quiz_overlay.ui.design.radius import BASE_RADIUS  # noqa: E402
+from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
 from ai_quiz_overlay.ui.design.window import window_path  # noqa: E402
 
@@ -151,7 +152,7 @@ def _measure_list_selection() -> dict:
     expected = min(BASE_RADIUS, (item.height() - 2) // 2)
     r_device = expected * scale
     outside = QColor("#FFFFFF")
-    inside = QColor("#111111")
+    inside = QColor(TOKENS["light"]["accent"])
     points = []
     for y in range(int(origin_y + 3 * scale), int(origin_y + r_device - 3 * scale) + 1):
         edge = _color_edge(image, y, int(origin_x - 2 * scale),

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 from ..design.radius import BASE_RADIUS, radius_for_size
 from ..design.mode import widget_mode
+from ..design.motion import MotionService
 from ..design.theme import TOKENS
 from ..design.icons import paint_icon
 
@@ -83,9 +84,42 @@ class NavRow(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedHeight(40)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._hover_t = 0.0
+        self._keyboard_focus = False
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     def sizeHint(self) -> QSize:
         return QSize(160, 40)
+
+    def enterEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"nav-hover-{id(self)}", 1.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        MotionService.instance().animate(
+            f"nav-hover-{id(self)}", 0.0, self._set_hover,
+            duration_key="fast", easing="standard",
+        )
+        super().leaveEvent(event)
+
+    def focusInEvent(self, event) -> None:
+        self._keyboard_focus = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self._keyboard_focus = False
+        super().focusOutEvent(event)
+
+    def _set_hover(self, value: float) -> None:
+        self._hover_t = value
+        self.update()
 
     def paintEvent(self, _event) -> None:
         mode = widget_mode(self)
@@ -94,25 +128,38 @@ class NavRow(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         radius = radius_for_size(rect.width(), rect.height())
-        fill = QColor(colors["control"])
-        if self.isDown():
-            fill = QColor(colors["controlPressed"])
-        elif self.underMouse():
-            fill = QColor(colors["controlHover"])
-        painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+        base = QColor(colors["control"])
+        hover = QColor(colors["controlHover"])
+        t = max(0.0, min(1.0, self._hover_t))
+        enabled = self.isEnabled()
+        if enabled:
+            fill = QColor(
+                round(base.red() + (hover.red() - base.red()) * t),
+                round(base.green() + (hover.green() - base.green()) * t),
+                round(base.blue() + (hover.blue() - base.blue()) * t),
+            )
+            border = QColor(colors["controlBorderHover"] if t > 0.2
+                            else colors["controlBorder"])
+            if self.isDown():
+                fill = QColor(colors["controlPressed"])
+            ink = QColor(colors["text"])
+        else:
+            fill = QColor(colors["controlDisabled"])
+            border = QColor(colors["borderSubtle"])
+            ink = QColor(colors["textDisabled"])
+        painter.setPen(QPen(border, 1))
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, radius, radius)
-        painter.setPen(QColor(colors["text"]))
+        painter.setPen(ink)
         icon_y = (self.height() - 18) / 2
-        paint_icon(painter, self.icon, QRectF(10, icon_y, 18, 18),
-                   QColor(colors["text"]), 1.5)
+        paint_icon(painter, self.icon, QRectF(10, icon_y, 18, 18), ink, 1.5)
         font = QFont(self.font())
         font.setPixelSize(14)
         painter.setFont(font)
         painter.drawText(rect.adjusted(38, 0, -8, 0),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          self.text())
-        if self.hasFocus():
+        if self._keyboard_focus and self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(colors["focus"]), 2))
             painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
@@ -136,7 +183,9 @@ class StatusDot(QWidget):
         colors = TOKENS[mode]
         color = QColor(colors["textMuted"])
         if self._state in ("thinking", "answering", "listening"):
-            color = QColor(colors["accent"])
+            # The pale accent is a fill, not a foreground; a status dot must
+            # still reach 3:1 against the surface.
+            color = QColor(colors["focus"])
         elif self._state == "error":
             color = QColor(colors["danger"])
         painter = QPainter(self)

@@ -78,6 +78,7 @@ from .design.components import (
     SwitchRow,
 )
 from .design.theme import LAYOUT, SHADOW, SPACE
+from .design.inputs import AnimatedComboBox, AnimatedLineEdit
 from .hotkey_editor import HotkeyEditor
 from .large_spinbox import LargeSpinBox
 from .selection_options import SelectionGroup, SelectionOption
@@ -158,7 +159,7 @@ class SettingsCardLayout(QVBoxLayout):
         else:
             super().addWidget(widget, stretch, alignment)
         if not hint and stretch == 0:
-            widget.setMinimumHeight(max(LAYOUT["rowMinHeight"],
+            widget.setMinimumHeight(max(LAYOUT["settingRowMinHeight"],
                                         widget.minimumHeight()))
         self._has_item = True
         self._last_hint = hint
@@ -297,6 +298,7 @@ class SettingsValues:
     )
     theme: str = "system"
     motion_mode: str = "system"
+    control_emphasis: str = "更轻"
 
     @property
     def hotkey(self) -> str:
@@ -338,6 +340,7 @@ class SettingsPanel(QWidget):
     browser_voice_consent_revoked = Signal()
     theme_preview = Signal(str)
     motion_preview = Signal(str)
+    emphasis_preview = Signal(str)
     page_changed = Signal(int)
     nav_mode_changed = Signal(bool)
 
@@ -719,7 +722,7 @@ class SettingsPanel(QWidget):
                 line.setFixedHeight(1)
                 form.addWidget(line)
             row = QWidget()
-            row.setMinimumHeight(LAYOUT["rowMinHeight"])
+            row.setMinimumHeight(LAYOUT["settingRowMinHeight"])
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(16)
@@ -733,7 +736,7 @@ class SettingsPanel(QWidget):
             form.addWidget(row)
             first_field = False
 
-        self.api_key_edit = QLineEdit()
+        self.api_key_edit = AnimatedLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.setPlaceholderText("填写自己的 API Key")
         self.key_toggle_button = QToolButton()
@@ -748,11 +751,11 @@ class SettingsPanel(QWidget):
         key_layout.addWidget(self.api_key_edit, 1)
         key_layout.addWidget(self.key_toggle_button)
 
-        self.base_url_edit = QLineEdit()
+        self.base_url_edit = AnimatedLineEdit()
         self.base_url_edit.setPlaceholderText("https://api.deepseek.com")
         self.base_url_edit.setReadOnly(True)
         self.base_url_edit.setToolTip("1.0.0 起固定为 DeepSeek 官方 API 地址")
-        self.model_edit = QLineEdit()
+        self.model_edit = AnimatedLineEdit()
         self.model_edit.setPlaceholderText("deepseek-flash")
         self.timeout_spin = LargeSpinBox()
         self.timeout_spin.setObjectName("largeSpinBox")
@@ -951,6 +954,13 @@ class SettingsPanel(QWidget):
             )
         )
         layout.addWidget(self._setting_row("界面动画", self.motion_segmented, 420))
+        self.emphasis_segmented = Segmented(["轻", "更轻", "极淡"])
+        self.emphasis_segmented.changed.connect(
+            lambda index: self.emphasis_preview.emit(
+                ("轻", "更轻", "极淡")[index]
+            )
+        )
+        layout.addWidget(self._setting_row("控件强度", self.emphasis_segmented, 420))
         layout.addWidget(self._setting_row("图片长边", self.image_max_edge_spin))
         layout.addWidget(self._setting_row("透明度", opacity_row))
 
@@ -1127,11 +1137,11 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.voice_auto_send_checkbox)
         layout.addWidget(self.voice_start_tone_checkbox)
 
-        self.microphone_combo = QComboBox()
+        self.microphone_combo = AnimatedComboBox()
         self.microphone_combo.addItem("系统默认输入", "")
         layout.addWidget(self._setting_row("麦克风设备", self.microphone_combo, 360))
 
-        self.voice_language_combo = QComboBox()
+        self.voice_language_combo = AnimatedComboBox()
         for key, label in (
             ("zh", "中文"),
             ("auto", "自动"),
@@ -1254,7 +1264,7 @@ class SettingsPanel(QWidget):
     def _build_personalization_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONALIZATION)
         layout.addWidget(self._group_title("名称"))
-        self.interface_name_edit = QLineEdit()
+        self.interface_name_edit = AnimatedLineEdit()
         self.interface_name_edit.setMaxLength(MAX_INTERFACE_NAME_LENGTH)
         self.interface_name_edit.setPlaceholderText("超级奶蛙助手")
         layout.addWidget(self._setting_row(
@@ -1263,7 +1273,7 @@ class SettingsPanel(QWidget):
             360,
             f"显示在标题栏，最多 {MAX_INTERFACE_NAME_LENGTH} 个字符；留空恢复默认。",
         ))
-        self.software_name_edit = QLineEdit()
+        self.software_name_edit = AnimatedLineEdit()
         self.software_name_edit.setMaxLength(MAX_SOFTWARE_NAME_LENGTH)
         self.software_name_edit.setPlaceholderText("奶蛙的荣光")
         layout.addWidget(self._setting_row(
@@ -1299,7 +1309,7 @@ class SettingsPanel(QWidget):
         background_button_layout.addStretch(1)
         layout.addWidget(self._setting_row("背景图片", background_buttons, 360))
 
-        self.background_mode_combo = QComboBox()
+        self.background_mode_combo = AnimatedComboBox()
         self.background_mode_combo.addItem("填充（等比裁剪）", "cover")
         self.background_mode_combo.addItem("适应（完整显示）", "contain")
         self.background_mode_combo.addItem("居中（不缩放）", "center")
@@ -1530,7 +1540,7 @@ class SettingsPanel(QWidget):
         self.pet_autohide_checkbox = SwitchRow("全屏时自动隐藏")
         add_row(self.pet_autohide_checkbox)
 
-        self.pet_click_combo = QComboBox()
+        self.pet_click_combo = AnimatedComboBox()
         self.pet_click_combo.addItems(["打开对话", "无"])
         add_row(self._setting_row("单击行为", self.pet_click_combo))
 
@@ -1706,7 +1716,7 @@ class SettingsPanel(QWidget):
         description: str = "",
     ) -> QWidget:
         row = QWidget()
-        row.setMinimumHeight(LAYOUT["rowMinHeight"])
+        row.setMinimumHeight(LAYOUT["settingRowMinHeight"])
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
@@ -1872,6 +1882,10 @@ class SettingsPanel(QWidget):
                 getattr(config, "motion_mode", "system"), 0
             )
             self.motion_segmented._group.button(motion_index).setChecked(True)
+            emphasis_index = {"轻": 0, "更轻": 1, "极淡": 2}.get(
+                getattr(config, "control_emphasis", "更轻"), 1
+            )
+            self.emphasis_segmented._group.button(emphasis_index).setChecked(True)
         self.acrylic_checkbox.setEnabled(True)
         self.acrylic_status_label.clear()
         self.acrylic_status_label.hide()
@@ -1912,6 +1926,9 @@ class SettingsPanel(QWidget):
             ],
             motion_mode=("system", "on", "off")[
                 max(0, min(2, self.motion_segmented.current()))
+            ],
+            control_emphasis=("轻", "更轻", "极淡")[
+                max(0, min(2, self.emphasis_segmented.current()))
             ],
             assistant_ball_persistent=(
                 self.assistant_ball_persistent_checkbox.isChecked()

@@ -175,6 +175,12 @@ class MarkdownView(QTextBrowser):
             block = block.next()
 
     def _fit_width(self) -> None:
+        try:
+            import shiboken6
+            if not shiboken6.isValid(self):
+                return
+        except Exception:
+            pass
         maximum = self.maximumWidth()
         if maximum >= 16777215:
             return
@@ -182,6 +188,12 @@ class MarkdownView(QTextBrowser):
         self.setMinimumWidth(max(self.minimumWidth(), 120, min(ideal, maximum)))
 
     def _adjust_height(self) -> None:
+        try:
+            import shiboken6
+            if not shiboken6.isValid(self):
+                return
+        except Exception:
+            pass
         width = max(80, self.viewport().width())
         self.document().setTextWidth(width)
         height = int(self.document().size().height()) + 12

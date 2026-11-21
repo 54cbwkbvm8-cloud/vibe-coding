@@ -53,6 +53,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(data["base_url"], "https://api.deepseek.com")
             self.assertEqual(data["model"], "deepseek-flash")
             self.assertEqual(data["timeout_seconds"], 60)
+            self.assertEqual(data["control_emphasis"], "更轻")
             self.assertIsNone(data["window_geometry"])
             self.assertTrue(data["assistant_ball_persistent"])
             self.assertEqual(data["assistant_auto_hide_seconds"], 60)
@@ -609,6 +610,16 @@ class ConfigTests(unittest.TestCase):
             loaded = load_config(path)
             self.assertFalse(loaded.acrylic_enabled)
             self.assertTrue(loaded.compact_mode)
+
+    def test_control_emphasis_round_trip_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            save_config(AppConfig(control_emphasis="极淡"), path)
+            self.assertEqual(load_config(path).control_emphasis, "极淡")
+            path.write_text(
+                json.dumps({"control_emphasis": "黑色"}), encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                load_config(path)
 
     def test_invalid_image_max_edge_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -26,7 +26,7 @@ DELETE_WIDTH = 28
 
 class ConversationDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
-        return QSize(0, 44)
+        return QSize(0, 40)
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         widget = option.widget
@@ -115,7 +115,7 @@ class ConversationList(QListWidget):
         self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
         self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.setUniformItemSizes(True)
-        self.setSpacing(4)
+        self.setSpacing(6)
         self._loading = False
         self._hover_row = -1
         self._indicator = 0.0
@@ -166,7 +166,7 @@ class ConversationList(QListWidget):
             item = QListWidgetItem(str(row["title"]))
             item.setData(ID_ROLE, int(row["id"]))
             item.setData(SOURCE_ROLE, str(row["source"]))
-            item.setSizeHint(QSize(0, 44))
+            item.setSizeHint(QSize(0, 40))
             self.addItem(item)
             if int(row["id"]) == active_id:
                 active_row = self.count() - 1

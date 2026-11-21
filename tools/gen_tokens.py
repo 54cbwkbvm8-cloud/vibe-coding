@@ -35,6 +35,27 @@ def theme_python(tokens: dict) -> str:
         lines.append("    },")
     lines.append("}")
     lines.append("")
+    emphasis = tokens.get("controlEmphasis", {})
+    lines.append("EMPHASIS = {")
+    lines.append(f'    "preset": "{emphasis.get("preset", "轻")}",')
+    lines.append(
+        f'    "selectedLightnessDelta": {emphasis.get("selectedLightnessDelta", 0.12)},'
+    )
+    lines.append(
+        f'    "primaryLightnessDelta": {emphasis.get("primaryLightnessDelta", 0.2)},'
+    )
+    lines.append('    "presets": {')
+    for name, themes in emphasis.get("presets", {}).items():
+        lines.append(f'        "{name}": {{')
+        for mode, values in themes.items():
+            lines.append(f'            "{mode}": {{')
+            for key, value in values.items():
+                lines.append(f'                "{key}": "{value}",')
+            lines.append("            },")
+        lines.append("        },")
+    lines.append("    },")
+    lines.append("}")
+    lines.append("")
     lines.append(f'FONT_FAMILY = "{tokens["font"]["family"]}"')
     lines.append(f'FONT_FALLBACK = "{tokens["font"]["fallback"]}"')
     lines.append(f'FONT_MONO = "{tokens["font"]["mono"]}"')

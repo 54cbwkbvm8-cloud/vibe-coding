@@ -7,6 +7,7 @@ import hashlib
 import io
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -576,13 +577,31 @@ class SensitiveFileTests(AttachmentTestCase):
         self.assertEqual(attachment.kind, "text")
         self.assertIn('"ok": true', attachment.text)
 
-    def test_symlink_to_sensitive_file_is_rejected(self) -> None:
+    def test_link_to_sensitive_file_is_rejected(self) -> None:
         target = self._write("private.pem", b"secret")
         link = self.directory / "innocent.txt"
         try:
             link.symlink_to(target)
         except OSError:
-            self.skipTest("当前环境不支持创建符号链接")
+            # Windows without Developer Mode/admin cannot create file
+            # symlinks. A directory junction is the same class of reparse
+            # point and Path.resolve() follows it, so the sensitive-name
+            # check must still fire.
+            junction = self.directory / "innocent_dir"
+            made = subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(junction),
+                 str(self.directory)],
+                capture_output=True, text=True,
+            )
+            if made.returncode != 0:
+                self.skipTest("当前环境不支持创建符号链接或目录联接")
+            try:
+                self.assert_error("sensitive_file", fa.parse_path,
+                                  junction / "private.pem")
+            finally:
+                subprocess.run(["cmd", "/c", "rmdir", str(junction)],
+                               capture_output=True)
+            return
         self.assert_error("sensitive_file", fa.parse_path, link)
 
 

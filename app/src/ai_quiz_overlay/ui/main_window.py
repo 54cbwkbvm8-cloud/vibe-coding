@@ -56,6 +56,7 @@ from ..services.provider_registry import create_chat_provider
 from ..services.provider_worker import ProviderChatWorker
 from ..services.window_geometry import restore_window_rect
 from ..theme import THEME, clamp_glass_opacity, readability_scrim_alpha
+from .design import emphasis
 from ..win32.acrylic import (
     acrylic_availability,
     apply_acrylic_material,
@@ -75,6 +76,7 @@ from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
+from .design.focus import InputFocusFilter
 from .design.motion import (
     MotionService,
     duration as motion_duration,
@@ -219,6 +221,10 @@ class MainWindow(QWidget):
         self._theme_mode = "light"
         self._theme_setting = "system"
         self._motion_filter = install_system_setting_filter()
+        self._focus_filter = InputFocusFilter(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._focus_filter)
         self.setStyleSheet(build_qss(self._theme_mode))
         hints = QGuiApplication.styleHints()
         try:
@@ -576,6 +582,7 @@ class MainWindow(QWidget):
         )
         self.settings_panel.theme_preview.connect(self.apply_theme_setting)
         self.settings_panel.motion_preview.connect(self.apply_motion_setting)
+        self.settings_panel.emphasis_preview.connect(self.apply_emphasis_setting)
         self.settings_panel.page_changed.connect(self._settings_page_changed)
         self.settings_panel.save_requested.connect(
             self.settings_save_requested.emit
@@ -1143,6 +1150,7 @@ class MainWindow(QWidget):
         self._api_config = config
         self._api_key = api_key
         self.settings_panel.set_values(config, api_key)
+        self.apply_emphasis_setting(getattr(config, "control_emphasis", "更轻"))
         self.apply_theme_setting(getattr(config, "theme", "system"))
         self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
@@ -1158,6 +1166,7 @@ class MainWindow(QWidget):
     def update_api_settings(self, config: AppConfig, api_key: str) -> None:
         self._api_config = config
         self._api_key = api_key
+        self.apply_emphasis_setting(getattr(config, "control_emphasis", "更轻"))
         self.apply_theme_setting(getattr(config, "theme", "system"))
         self.apply_motion_setting(getattr(config, "motion_mode", "system"))
         self.set_model(config.model)
@@ -1198,6 +1207,13 @@ class MainWindow(QWidget):
 
     def apply_motion_setting(self, mode: str) -> None:
         MotionService.instance().set_mode(mode)
+
+    def apply_emphasis_setting(self, name: str) -> None:
+        emphasis.apply(name)
+        self.setStyleSheet(build_qss(self._theme_mode))
+        self.update()
+        for child in self.findChildren(QWidget):
+            child.update()
 
     def _system_theme_changed(self, _scheme) -> None:
         if self._theme_setting == "system":
