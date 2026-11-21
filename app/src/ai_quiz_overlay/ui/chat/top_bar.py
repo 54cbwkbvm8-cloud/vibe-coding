@@ -152,8 +152,8 @@ class ChatTopBar(QWidget):
                 self._chat_status = self.status_label.text()
                 self._chat_model = self.model_label.text()
                 self._settings_saved = True
-            self.title_label.setText("设置")
-            self.status_label.setText(page)
+            self.title_label.setText(page)
+            self.status_label.setText("设置")
             self.dot.hide()
             self.model_label.hide()
             return

@@ -38,6 +38,7 @@ def theme_python(tokens: dict) -> str:
     lines.append(f'FONT_FAMILY = "{tokens["font"]["family"]}"')
     lines.append(f'FONT_FALLBACK = "{tokens["font"]["fallback"]}"')
     lines.append(f'FONT_MONO = "{tokens["font"]["mono"]}"')
+    lines.append(f'FONT_MONO_FALLBACK = "{tokens["font"].get("monoFallback", "Consolas")}"')
     lines.append("")
     lines.append("FONT_SIZE = {")
     for key, value in tokens["font"]["size"].items():
@@ -78,6 +79,11 @@ def theme_python(tokens: dict) -> str:
             lines.append(f'    "{key}": "{value}",')
         else:
             lines.append(f'    "{key}": {value},')
+    lines.append("}")
+    lines.append("")
+    lines.append("MOTION = {")
+    for key, value in tokens.get("motion", {}).items():
+        lines.append(f'    "{key}": {value},')
     lines.append("}")
     lines.append("")
     lines.append("STROKE = {")
@@ -127,6 +133,13 @@ def bubble_csharp(tokens: dict) -> str:
         lines.append(f"\tinternal static readonly Color {prefix}Ink = {_argb(data['ink'])};")
         lines.append(f"\tinternal static readonly Color {prefix}Line = {_argb(data['line'])};")
         lines.append(f"\tinternal static readonly Color {prefix}CodeBackground = {_argb(data['codeBackground'])};")
+    font = tokens.get("bubbleFont", {})
+    lines.append(f'\tinternal const string BodyFontName = "{font.get("family", "Microsoft YaHei UI")}";')
+    lines.append(f'\tinternal const float BodyFontSize = {font.get("bodyPt", 10.5)}f;')
+    lines.append(f'\tinternal const float HeadingFontSize = {font.get("headingPt", 12)}f;')
+    lines.append(f'\tinternal const string CodeFontName = "{font.get("codeFamily", "Cascadia Mono")}";')
+    lines.append(f'\tinternal const float CodeFontSize = {font.get("codePt", 9)}f;')
+    lines.append(f'\tinternal const float HintFontSize = {font.get("hintPt", 9)}f;')
     alpha = round(tokens["bubble"]["sleepAlpha"] * 255)
     lines.append(f"\tinternal const int SleepAlpha = {alpha};")
     lines.append(f"\tinternal const int Radius = {tokens['radius']['base']};")

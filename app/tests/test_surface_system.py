@@ -188,7 +188,7 @@ class RoundedSurfaceTests(unittest.TestCase):
             "SettingsCard", "Banner", "settingsFooter", "largeSpinBox",
             "SettingsNavBackdrop", "SettingsNavPanel", "SettingsCard",
             "ChatTopBar", "Card", "Root", "settingsContent",
-            "SettingsNav", "qt_scrollarea_viewport",
+            "SettingsNav", "SettingsNavHost", "qt_scrollarea_viewport",
             "qt_scrollarea_vcontainer", "qt_scrollarea_hcontainer",
         }
         unlisted = []

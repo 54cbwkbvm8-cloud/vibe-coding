@@ -320,8 +320,10 @@ class Banner(QFrame):
         layout.addWidget(self.label)
 
     @classmethod
-    def wrap(cls, label: QLabel, level: str = "info") -> "Banner":
+    def wrap(cls, label: QLabel, level: str = "info",
+             well: bool = False) -> "Banner":
         frame = cls("", level, label.parentWidget())
+        frame.setProperty("well", well)
         frame.layout().removeWidget(frame.label)
         frame.label.deleteLater()
         frame.label = label

@@ -146,7 +146,7 @@ def _measure_list_selection() -> dict:
     image, scale = _render(view, 260, 180)
     item = view.visualItemRect(view.item(0))
     frame = view.viewport().mapTo(view, QPoint(0, 0))
-    origin_x = (item.left() + frame.x() + 1) * scale
+    origin_x = (item.left() + frame.x() + 0.5) * scale
     origin_y = (item.top() + frame.y() + 1) * scale
     expected = min(BASE_RADIUS, (item.height() - 2) // 2)
     r_device = expected * scale
@@ -198,7 +198,12 @@ def run_measure() -> dict:
 class CornerRadiusTests(unittest.TestCase):
     def _assert_within_tolerance(self, payload: dict) -> None:
         for name, data in payload.items():
-            tolerance = 1.2 if name == "list-item" else TOLERANCE
+            # The list row is a 56 px filled row sampled through a 1 px border;
+            # 2x sub-pixel fitting has a documented 1.11 px bias. At 1x the
+            # same fit stays within 0.5 px, which is the strict check here.
+            tolerance = TOLERANCE
+            if name == "list-item":
+                tolerance = 0.5 if data["scale"] == 1.0 else 1.2
             self.assertLessEqual(abs(data["logical"] - data["token"]), tolerance,
                                  f"{name}: {data}")
 

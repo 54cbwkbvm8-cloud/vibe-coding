@@ -5,14 +5,20 @@ namespace NaiwaDesktop;
 
 internal static class BubbleColors
 {
-	internal static readonly Color LightBackground = Color.FromArgb(255, 248, 248, 248);
-	internal static readonly Color LightInk = Color.FromArgb(255, 17, 17, 17);
-	internal static readonly Color LightLine = Color.FromArgb(255, 200, 200, 200);
-	internal static readonly Color LightCodeBackground = Color.FromArgb(255, 236, 236, 236);
-	internal static readonly Color DarkBackground = Color.FromArgb(255, 24, 24, 24);
-	internal static readonly Color DarkInk = Color.FromArgb(255, 242, 242, 242);
-	internal static readonly Color DarkLine = Color.FromArgb(255, 51, 51, 51);
-	internal static readonly Color DarkCodeBackground = Color.FromArgb(255, 20, 20, 20);
+	internal static readonly Color LightBackground = Color.FromArgb(255, 249, 247, 243);
+	internal static readonly Color LightInk = Color.FromArgb(255, 23, 21, 18);
+	internal static readonly Color LightLine = Color.FromArgb(255, 219, 215, 208);
+	internal static readonly Color LightCodeBackground = Color.FromArgb(255, 240, 237, 231);
+	internal static readonly Color DarkBackground = Color.FromArgb(255, 25, 24, 23);
+	internal static readonly Color DarkInk = Color.FromArgb(255, 244, 241, 235);
+	internal static readonly Color DarkLine = Color.FromArgb(255, 53, 49, 45);
+	internal static readonly Color DarkCodeBackground = Color.FromArgb(255, 20, 19, 18);
+	internal const string BodyFontName = "Microsoft YaHei UI";
+	internal const float BodyFontSize = 10.5f;
+	internal const float HeadingFontSize = 12f;
+	internal const string CodeFontName = "Cascadia Mono";
+	internal const float CodeFontSize = 9f;
+	internal const float HintFontSize = 9f;
 	internal const int SleepAlpha = 178;
 	internal const int Radius = 14;
 }

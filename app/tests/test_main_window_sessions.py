@@ -14,14 +14,14 @@ os.environ.setdefault("QT_SCALE_FACTOR", "1")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
 from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
 from ai_quiz_overlay.ui.chat.input_bar import ChatInputBar  # noqa: E402
-from ai_quiz_overlay.ui.chat.message_view import ChatMessageList, MessageBubble  # noqa: E402
+from ai_quiz_overlay.ui.chat.message_view import ChatMessageList, CodeBlock, MessageBubble  # noqa: E402
 from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
@@ -162,23 +162,19 @@ class SessionWindowTests(unittest.TestCase):
         window.hide()
         window.deleteLater()
 
-    def test_assistant_bubble_has_one_outer_border(self) -> None:
+    def test_assistant_uses_frameless_transcript_style(self) -> None:
         ThemeManager(self.app, "light").apply()
         bubble = MessageBubble("assistant", "")
+        self.assertTrue(bubble.frameless)
+        self.assertEqual(bubble.bubble.objectName(), "AssistantStream")
         bubble.resize(300, 140)
         bubble.show()
         self.app.processEvents()
+        # The frameless assistant body must not paint an outer bubble border.
         image = bubble.grab().toImage()
         border = QColor(TOKENS["light"]["border"])
-        # Outer top border is present.
-        self.assertTrue(any(_near(image.pixelColor(x, 0), border)
-                            for x in range(40, 120)))
-        # The Markdown view must not draw a second border around itself.
-        for y in range(7, 16):
-            for x in range(9, 22):
-                color = image.pixelColor(x, y)
-                self.assertFalse(_near(color, border, 30),
-                                 f"inner bubble border at {(x, y)}: {color.name()}")
+        self.assertFalse(any(_near(image.pixelColor(x, 0), border)
+                             for x in range(40, 120)))
         bubble.hide()
 
     def test_source_and_pet_status_are_visible(self) -> None:
@@ -203,7 +199,7 @@ class SessionWindowTests(unittest.TestCase):
         self.assertIsNotNone(user.image_label)
         assistant = window.message_list._bubbles[1]
         self.assertIsNotNone(assistant.view)
-        self.assertEqual(len(assistant.view._code_blocks), 1)
+        self.assertEqual(len(assistant._code_blocks), 1)
         self.assertIn("思路", assistant._text)
         window.hide()
         window.deleteLater()
@@ -221,14 +217,18 @@ class SessionWindowTests(unittest.TestCase):
         window.hide()
         window.deleteLater()
 
-    def test_bubbles_max_width_is_75_percent(self) -> None:
+    def test_message_column_and_user_bubble_widths(self) -> None:
         window, store = self.make_window()
         self.add_turn(store.active, "问题", "回答")
         window.message_list.load(store.active)
         self.app.processEvents()
-        bubble = window.message_list._bubbles[-1]
-        self.assertLessEqual(bubble.bubble.maximumWidth(),
-                             int(window.message_list.viewport().width() * 0.76))
+        user, assistant = window.message_list._bubbles[:2]
+        self.assertLessEqual(
+            user.bubble.maximumWidth(),
+            int(window.message_list.column.width() * 0.79),
+        )
+        self.assertLessEqual(assistant.bubble.maximumWidth(), 760)
+        self.assertEqual(window.message_list.column.maximumWidth(), 760)
         window.hide()
         window.deleteLater()
 
@@ -278,6 +278,72 @@ class SessionWindowTests(unittest.TestCase):
         assistant.ball.close()
         assistant.input_bar.close()
         assistant.bubble.close()
+
+
+    def test_empty_chips_fill_input_without_sending(self) -> None:
+        window, _store = self.make_window()
+        sent: list[int] = []
+        window.input_bar.send_requested.connect(lambda: sent.append(1))
+        chip = window.message_list.findChild(QPushButton, "emptyChip")
+        self.assertIsNotNone(chip)
+        chip.click()
+        self.assertIn(chip.text(), window.input_bar.input.toPlainText())
+        self.assertEqual(sent, [])
+        window.hide()
+        window.deleteLater()
+
+    def test_assistant_source_uses_assistant_suggestions(self) -> None:
+        window, store = self.make_window()
+        conversation = store.create("assistant")
+        window._apply_conversation(conversation.id)
+        chips = window.message_list.findChildren(QPushButton, "emptyChip")
+        self.assertGreaterEqual(len(chips), 3)
+        self.assertIn("帮我理清思路", [chip.text() for chip in chips])
+        window.hide()
+        window.deleteLater()
+
+    def test_code_block_has_header_and_own_copy(self) -> None:
+        bubble = MessageBubble(
+            "assistant",
+            "说明\n\n```python\nx = 1\n```\n\n结束",
+        )
+        self.assertEqual(len(bubble._code_blocks), 1)
+        blocks = bubble.findChildren(CodeBlock)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].code, "x = 1")
+        self.assertEqual(
+            bubble.findChild(QLabel, "CodeLanguage").text(), "PYTHON"
+        )
+
+    def test_composer_is_a_card_with_bottom_toolbar(self) -> None:
+        bar = ChatInputBar()
+        bar.show()
+        self.assertIsNotNone(bar.composer)
+        self.assertEqual(bar.composer.objectName(), "Composer")
+        self.assertLessEqual(bar.composer.maximumWidth(), 760)
+        self.assertTrue(bar.composer.isAncestorOf(bar.input))
+        self.assertTrue(bar.composer.isAncestorOf(bar.screenshot_button))
+        self.assertTrue(bar.composer.isAncestorOf(bar.mic_button))
+        self.assertTrue(bar.composer.isAncestorOf(bar.send_button))
+        bar.hide()
+
+    def test_settings_nav_is_full_height_and_topbar_in_content(self) -> None:
+        window, _store = self.make_window()
+        window.resize(1100, 760)
+        window.show_settings_page()
+        self.app.processEvents()
+        nav = window.settings_panel.nav_panel
+        nav_top = nav.mapTo(window, QPoint(0, 0))
+        self.assertEqual(nav_top.y(), 0)
+        self.assertGreaterEqual(nav.height(), window.height() - 2)
+        self.assertEqual(
+            window.title_bar.mapTo(window, QPoint(0, 0)).x(), 240
+        )
+        self.assertEqual(
+            window.settings_panel.mapTo(window, QPoint(0, 0)).x(), 240
+        )
+        window.hide()
+        window.deleteLater()
 
 
 class ComposerTests(unittest.TestCase):

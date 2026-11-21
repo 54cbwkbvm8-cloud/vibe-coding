@@ -3,15 +3,27 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 
-from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPalette, QPixmap, QTextCursor
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QImage,
+    QPainter,
+    QPalette,
+    QPixmap,
+    QTextCursor,
+    QTextFrameFormat,
+    QTextTable,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QTextBrowser,
@@ -22,7 +34,7 @@ from PySide6.QtWidgets import (
 
 from ..design.components import repolish
 from ..design.mode import palette_mode, widget_mode
-from ..design.theme import TOKENS
+from ..design.theme import FONT_MONO, LAYOUT, TOKENS
 from ..design.components import RoundedScrollBar
 from .avatar import Avatar
 
@@ -90,9 +102,12 @@ class MarkdownView(QTextBrowser):
 
     def _prepare(self, text: str) -> str:
         self._code_blocks = []
+        self._code_language = ""
         blocks = CODE_RE.findall(text)
-
-        self._code_blocks.extend(CODE_RE.findall(text))
+        self._code_blocks.extend(blocks)
+        match = re.search(r"```([^\n`]*)\n", text)
+        if match:
+            self._code_language = match.group(1).strip()
         return text
 
     def set_markdown(self, text: str, streaming: bool = False) -> None:
@@ -105,14 +120,29 @@ class MarkdownView(QTextBrowser):
             f"a {{ color: {colors['text']}; text-decoration: underline; }}"
             f"pre {{ background-color: {colors['well']}; "
             f"border: 1px solid {colors['border']}; padding: 8px; }}"
-            f"code {{ font-family: Consolas, monospace; font-size: 12px; "
-            f"background-color: {colors['well']}; }}"
+            f"code {{ font-family: '{FONT_MONO}', Consolas, monospace; "
+            f"font-size: 12px; background-color: {colors['well']}; }}"
+            f"table {{ border-collapse: collapse; margin: 8px 0; }}"
+            f"th, td {{ border: 1px solid {colors['border']}; "
+            f"padding: 6px 10px; }}"
+            f"th {{ background-color: {colors['well']}; font-weight: 600; }}"
         )
         palette = self.palette()
         palette.setColor(QPalette.ColorRole.Link, QColor(colors["text"]))
         palette.setColor(QPalette.ColorRole.LinkVisited, QColor(colors["textMuted"]))
         self.setPalette(palette)
         self.setMarkdown(prepared)
+        for frame in self.document().rootFrame().childFrames():
+            if isinstance(frame, QTextTable):
+                fmt = frame.format()
+                fmt.setCellPadding(6)
+                fmt.setCellSpacing(0)
+                fmt.setBorder(1)
+                fmt.setBorderBrush(QColor(colors["border"]))
+                fmt.setBorderStyle(
+                    QTextFrameFormat.BorderStyle.BorderStyle_Solid
+                )
+                frame.setFormat(fmt)
         code_lines = {
             line.strip()
             for block in self._code_blocks
@@ -180,6 +210,43 @@ class BubbleFrame(QFrame):
         }.get(role, "AssistantBubble"))
 
 
+class CodeBlock(QFrame):
+    """A fenced code block with its own language header and copy action."""
+
+    def __init__(self, language: str, code: str, parent=None) -> None:
+        super().__init__(parent)
+        self.code = code.rstrip("\n")
+        self.setObjectName("CodeBlock")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding,
+                           QSizePolicy.Policy.Fixed)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        header = QFrame()
+        header.setObjectName("CodeHeader")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(12, 4, 6, 4)
+        header_layout.setSpacing(8)
+        label = QLabel((language or "代码").upper())
+        label.setObjectName("CodeLanguage")
+        header_layout.addWidget(label, 1)
+        copy = QToolButton()
+        copy.setObjectName("codeCopyButton")
+        copy.setText("复制")
+        copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy.clicked.connect(
+            lambda: QApplication.clipboard().setText(self.code)
+        )
+        header_layout.addWidget(copy)
+        layout.addWidget(header)
+        body = QLabel(self.code)
+        body.setObjectName("CodeBody")
+        body.setTextFormat(Qt.TextFormat.PlainText)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.setWordWrap(False)
+        layout.addWidget(body)
+
+
 class MessageBubble(QWidget):
     def __init__(self, role: str, text: str = "", image: str | None = None,
                  parent=None) -> None:
@@ -189,16 +256,25 @@ class MessageBubble(QWidget):
         self._image = image
         self._streaming = False
         self._copy_text = text
+        self.frameless = (role == "assistant"
+                          and os.environ.get("NAIWA_MESSAGE_STYLE", "B") != "A")
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(8)
+        outer.setSpacing(10 if self.frameless else 8)
 
         self.bubble = BubbleFrame(role)
         self.bubble.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.body = QVBoxLayout(self.bubble)
-        self.body.setContentsMargins(12, 9, 12, 9)
-        self.body.setSpacing(6)
+        if self.frameless:
+            self.bubble.setObjectName("AssistantStream")
+            self.bubble.setSizePolicy(QSizePolicy.Policy.Expanding,
+                                      QSizePolicy.Policy.Minimum)
+            self.body.setContentsMargins(0, 0, 0, 0)
+            self.body.setSpacing(8)
+        else:
+            self.body.setContentsMargins(12, 9, 12, 9)
+            self.body.setSpacing(6)
 
         self.copy_button = QToolButton()
         self.copy_button.setObjectName("bubbleCopy")
@@ -230,18 +306,12 @@ class MessageBubble(QWidget):
             self.label.setObjectName("ErrorBubbleText")
             self.body.addWidget(self.label)
         else:
-            self.view = MarkdownView()
-            self.view.set_markdown(text)
-            self.body.addWidget(self.view)
+            self.view = None
             self.label = None
-            self.code_button = QToolButton()
-            self.code_button.setObjectName("bubbleCopy")
-            self.code_button.setText("复制代码")
-            self.code_button.setToolTip("复制代码块")
-            self.code_button.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.code_button.clicked.connect(self._copy_code)
-            self.code_button.setVisible(bool(self.view._code_blocks))
-            self.body.addWidget(self.code_button)
+            self._code_blocks: list[str] = []
+            self._content_widgets: list[QWidget] = []
+            self._stream_view: MarkdownView | None = None
+            self._set_assistant_text(text)
 
         pixmap = _pixmap_from_data_url(image)
         self.image_label = None
@@ -261,21 +331,25 @@ class MessageBubble(QWidget):
             outer.addWidget(self.user_avatar, 0, Qt.AlignmentFlag.AlignTop)
         else:
             icon = "error" if role == "error" else "info" if role == "system" else ""
-            self.avatar = Avatar("奶", 28, icon=icon)
+            self.avatar = Avatar("奶", 24 if self.frameless else 28, icon=icon)
             outer.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignTop)
-            outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
-            outer.addStretch(1)
+            if self.frameless:
+                outer.addWidget(self.bubble, 1, Qt.AlignmentFlag.AlignTop)
+            else:
+                outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
+                outer.addStretch(1)
 
     def set_max_width(self, width: int) -> None:
-        self.bubble.setMaximumWidth(max(120, width))
-        if self.view is not None:
-            view_width = max(80, width - 24)
-            self.view.setMaximumWidth(view_width)
-            if self.role == "assistant":
-                minimum = 420 if (len(self._text) > 140 or "```" in self._text) else 240
-                self.view.setMinimumWidth(min(view_width, minimum))
-            self.view._fit_width()
-            self.view._adjust_height()
+        target = width if self.frameless or self.role in ("error", "system") else int(width * 0.78)
+        self.bubble.setMaximumWidth(max(120, target))
+        for widget in getattr(self, "_content_widgets", []):
+            widget.setMaximumWidth(max(120, width - 24))
+            if isinstance(widget, MarkdownView):
+                widget.setMinimumWidth(
+                    min(width - 24, 420 if len(self._text) > 140 else 240)
+                )
+                widget._fit_width()
+                widget._adjust_height()
         if self.label is not None:
             self.label.setMaximumWidth(max(80, width - 24))
 
@@ -291,25 +365,66 @@ class MessageBubble(QWidget):
         QApplication.clipboard().setText(self._copy_text)
 
     def _copy_code(self) -> None:
-        if self.view is not None:
-            QApplication.clipboard().setText("\n\n".join(self.view._code_blocks))
+        if self._code_blocks:
+            QApplication.clipboard().setText("\n\n".join(self._code_blocks))
 
-    def _update_code_button(self) -> None:
-        if getattr(self, "code_button", None) is not None:
-            self.code_button.setVisible(bool(self.view._code_blocks))
+    def _clear_content(self) -> None:
+        for widget in self._content_widgets:
+            self.body.removeWidget(widget)
+            widget.deleteLater()
+        self._content_widgets.clear()
+        self.view = None
+        self._stream_view = None
+
+    def _set_assistant_text(self, text: str) -> None:
+        self._clear_content()
+        self._code_blocks = []
+        cursor = 0
+        for match in re.finditer(r"```([^\n`]*)\n(.*?)```", text, re.S):
+            prose = text[cursor:match.start()].strip()
+            if prose:
+                view = MarkdownView()
+                view.set_markdown(prose)
+                self.body.addWidget(view)
+                self._content_widgets.append(view)
+                if self.view is None:
+                    self.view = view
+            language = match.group(1).strip()
+            code = match.group(2)
+            self._code_blocks.append(code)
+            block = CodeBlock(language, code)
+            self.body.addWidget(block)
+            self._content_widgets.append(block)
+            cursor = match.end()
+        prose = text[cursor:].strip()
+        if prose:
+            view = MarkdownView()
+            view.set_markdown(prose)
+            self.body.addWidget(view)
+            self._content_widgets.append(view)
+            if self.view is None:
+                self.view = view
+        if not self._content_widgets:
+            view = MarkdownView()
+            view.set_markdown(text)
+            self.body.addWidget(view)
+            self._content_widgets.append(view)
+            self.view = view
 
     def append_chunk(self, chunk: str) -> None:
         self._text += chunk
         self._copy_text = self._text
-        if self.view is not None:
-            self.view.set_markdown(self._text, streaming=True)
-            self._update_code_button()
+        if self._stream_view is None:
+            self._clear_content()
+            self._stream_view = MarkdownView()
+            self.body.addWidget(self._stream_view)
+            self._content_widgets.append(self._stream_view)
+            self.view = self._stream_view
+        self._stream_view.set_markdown(self._text, streaming=True)
 
     def end_stream(self, completed: bool = True) -> None:
         self._streaming = False
-        if self.view is not None:
-            self.view.set_markdown(self._text, streaming=False)
-            self._update_code_button()
+        self._set_assistant_text(self._text)
 
     def set_error(self, message: str) -> None:
         self._text = message
@@ -320,7 +435,80 @@ class MessageBubble(QWidget):
             self.label.setText(message)
 
 
+class EmptyState(QWidget):
+    suggestion_clicked = Signal(str)
+
+    QUIZ_SUGGESTIONS = (
+        "解这道数学题",
+        "总结这段文字",
+        "检查我的答案",
+    )
+    ASSISTANT_SUGGESTIONS = (
+        "帮我理清思路",
+        "写一段代码",
+        "总结这份资料",
+    )
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._source = "quiz"
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(24, 24, 24, 24)
+        self._layout.setSpacing(16)
+        self._layout.addStretch(1)
+        self.logo = Avatar("奶", 56)
+        self._layout.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.greeting = QLabel("今天想解决什么？")
+        self.greeting.setObjectName("emptyGreeting")
+        self.greeting.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._layout.addWidget(self.greeting)
+        self.subtitle = QLabel("把题目、文字或想法发给我。")
+        self.subtitle.setObjectName("emptySubtitle")
+        self.subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._layout.addWidget(self.subtitle)
+        self.chips = QWidget()
+        self.chip_layout = QHBoxLayout(self.chips)
+        self.chip_layout.setContentsMargins(0, 8, 0, 0)
+        self.chip_layout.setSpacing(8)
+        self.chip_layout.addStretch(1)
+        self.chip_layout.addStretch(1)
+        self._layout.addWidget(self.chips)
+        self._layout.addStretch(1)
+        self._build_chips()
+
+    def set_source(self, source: str) -> None:
+        self._source = source
+        self._build_chips()
+
+    def set_logo(self, pixmap: QPixmap | None) -> None:
+        self.logo.set_pixmap(pixmap)
+
+    def _build_chips(self) -> None:
+        while self.chip_layout.count():
+            item = self.chip_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        suggestions = (
+            self.ASSISTANT_SUGGESTIONS
+            if self._source == "assistant"
+            else self.QUIZ_SUGGESTIONS
+        )
+        self.chip_layout.addStretch(1)
+        for text in suggestions:
+            chip = QPushButton(text)
+            chip.setObjectName("emptyChip")
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(
+                lambda _checked=False, value=text: self.suggestion_clicked.emit(value)
+            )
+            self.chip_layout.addWidget(chip)
+        self.chip_layout.addStretch(1)
+
+
 class ChatMessageList(QScrollArea):
+    suggestion_clicked = Signal(str)
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWidgetResizable(True)
@@ -329,18 +517,29 @@ class ChatMessageList(QScrollArea):
         self.setVerticalScrollBar(RoundedScrollBar(Qt.Orientation.Vertical, self))
         self.container = QWidget()
         self.container.setObjectName("ChatMessageList")
-        self.layout = QVBoxLayout(self.container)
-        self.layout.setContentsMargins(24, 18, 24, 18)
-        self.layout.setSpacing(14)
+        outer = QHBoxLayout(self.container)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addStretch(1)
+        self.column = QWidget()
+        self.column.setMaximumWidth(LAYOUT["transcriptMaxWidth"])
+        self.column.setSizePolicy(QSizePolicy.Policy.Expanding,
+                                  QSizePolicy.Policy.Preferred)
+        self.layout = QVBoxLayout(self.column)
+        self.layout.setContentsMargins(24, 24, 24, 24)
+        self.layout.setSpacing(24)
         self.layout.addStretch(1)
+        outer.addWidget(self.column, 100)
+        outer.addStretch(1)
         self.setWidget(self.container)
         self._bubbles: list[MessageBubble] = []
         self._stream_bubble: MessageBubble | None = None
-        self._empty = QLabel("输入问题开始对话，或按 Ctrl+K 新建会话")
-        self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._empty.setProperty("muted", True)
-        self._empty.setMinimumHeight(360)
+        self._empty = EmptyState()
+        self._empty.suggestion_clicked.connect(self.suggestion_clicked.emit)
         self.layout.insertWidget(0, self._empty)
+
+    def set_brand_logo(self, pixmap: QPixmap | None) -> None:
+        self._empty.set_logo(pixmap)
 
     def _clear(self) -> None:
         for bubble in self._bubbles:
@@ -351,6 +550,7 @@ class ChatMessageList(QScrollArea):
     def load(self, conversation) -> None:
         self._clear()
         rows = conversation.transcript()
+        self._empty.set_source(getattr(conversation, "source", "quiz"))
         self._empty.setVisible(not rows)
         for row in rows:
             role = str(row["role"])
@@ -415,7 +615,7 @@ class ChatMessageList(QScrollArea):
         bubble.set_max_width(self._max_width())
 
     def _max_width(self) -> int:
-        return int(max(220, self.viewport().width() * 0.75))
+        return int(max(240, self.column.width() - 48))
 
     def _apply_widths(self) -> None:
         width = self._max_width()

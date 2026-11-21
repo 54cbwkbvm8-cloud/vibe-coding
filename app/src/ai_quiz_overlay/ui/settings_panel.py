@@ -335,6 +335,7 @@ class SettingsPanel(QWidget):
     browser_voice_consent_revoked = Signal()
     theme_preview = Signal(str)
     page_changed = Signal(int)
+    nav_mode_changed = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -392,8 +393,6 @@ class SettingsPanel(QWidget):
         self.nav.setFixedWidth(192)
         self.nav.setCurrentRow(PAGE_ACCESS)
         nav_layout.addWidget(self.nav, 1)
-        body.addWidget(self.nav_panel)
-
         content = QVBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
@@ -471,9 +470,7 @@ class SettingsPanel(QWidget):
         self._update_tab_scroll_mode()
 
     def _update_page_widths(self) -> None:
-        narrow = self.width() < SETTINGS_NAV_BREAKPOINT
-        nav = 0 if narrow else 240
-        available = max(280, self.width() - nav - SPACE["page"] * 2 - 10)
+        available = max(280, self.width() - SPACE["page"] * 2 - 10)
         width = min(LAYOUT["contentMaxWidth"], available)
         for column in self._page_columns.values():
             column.setFixedWidth(width)
@@ -491,7 +488,7 @@ class SettingsPanel(QWidget):
                 if index < 0:
                     continue
                 layout.removeWidget(label)
-                frame = Banner.wrap(label)
+                frame = Banner.wrap(label, well=True)
                 layout.insertWidget(index, frame)
 
     def _select_page(self, index: int) -> None:
@@ -511,9 +508,12 @@ class SettingsPanel(QWidget):
             self.refresh_pet_page()
 
     def _update_nav_mode(self) -> None:
-        narrow = self.width() < SETTINGS_NAV_BREAKPOINT
+        window = self.window()
+        width = window.width() if window is not None else self.width()
+        narrow = width < SETTINGS_NAV_BREAKPOINT
         self.nav_panel.setVisible(not narrow)
         self.tabs_row.setVisible(narrow)
+        self.nav_mode_changed.emit(narrow)
 
     def _update_tab_scroll_mode(self) -> None:
         available = max(1, self.tabs.width())
@@ -1674,7 +1674,8 @@ class SettingsPanel(QWidget):
         col.addWidget(subtitle)
         body = SettingsBodyLayout()
         col.addLayout(body)
-        outer.addWidget(column, 0, Qt.AlignmentFlag.AlignLeft)
+        outer.addStretch(1)
+        outer.addWidget(column, 0)
         outer.addStretch(1)
         scroll.setWidget(content)
         self.scroll_areas[index] = scroll

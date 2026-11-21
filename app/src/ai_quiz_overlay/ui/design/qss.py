@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from .radius import BASE_RADIUS, radius_for_size
 from .theme import (
+    FONT_FALLBACK,
     FONT_FAMILY,
+    FONT_MONO,
     LAYOUT,
     RADIUS,
     SPACE,
@@ -40,8 +42,9 @@ def build_qss(mode: str, direction: str = "A") -> str:
     hover_fill = colors["hover"] if direction == "A" else colors["pressed"]
     return f"""
 QWidget {{
-    font-family: "{FONT_FAMILY}";
+    font-family: "{FONT_FAMILY}", "{FONT_FALLBACK}";
     font-size: 14px;
+    line-height: 22px;
     color: {colors['text']};
     background: transparent;
 }}
@@ -329,10 +332,91 @@ QToolTip {{
     border-radius: {base}px;
     padding: 8px 10px;
 }}
+QLabel#emptyGreeting {{
+    color: {colors['text']};
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 32px;
+}}
+QLabel#emptySubtitle {{
+    color: {colors['textMuted']};
+    font-size: 14px;
+    line-height: 22px;
+}}
+QPushButton#emptyChip {{
+    background: {colors['surfaceAlt']};
+    border: 1px solid {colors['borderStrong']};
+    border-radius: {base}px;
+    color: {colors['text']};
+    font-size: 13px;
+    padding: 6px 14px;
+    min-height: 36px;
+}}
+QPushButton#emptyChip:hover {{
+    background: {colors['hover']};
+}}
+QFrame#CodeBlock {{
+    background: {colors['well']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QFrame#CodeHeader {{
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid {colors['border']};
+}}
+QLabel#CodeBody {{
+    color: {colors['text']};
+    font-family: "{FONT_MONO}", "Consolas";
+    font-size: 12px;
+    line-height: 20px;
+    padding: 10px 12px;
+}}
+QLabel#CodeLanguage {{
+    color: {colors['textMuted']};
+    font-family: "{FONT_MONO}", "Consolas";
+    font-size: 12px;
+    font-weight: 600;
+}}
+QToolButton#codeCopyButton {{
+    background: transparent;
+    border: none;
+    color: {colors['textMuted']};
+    padding: 2px 8px;
+    min-height: 28px;
+}}
+QToolButton#codeCopyButton:hover {{
+    color: {colors['text']};
+    background: {colors['hover']};
+    border-radius: {radius_for_size(28, 28)}px;
+}}
+QFrame#AssistantStream {{
+    background: transparent;
+    border: none;
+}}
+QFrame#Composer {{
+    background: {colors['surface']};
+    border: 1px solid {colors['borderStrong']};
+    border-radius: {base}px;
+}}
+QPlainTextEdit#composerInput {{
+    background: transparent;
+    border: none;
+    padding: 2px 2px;
+    font-size: 14px;
+    line-height: 24px;
+}}
+QPlainTextEdit#composerInput:focus {{
+    border: none;
+}}
 QFrame#Banner {{
     background: {colors['surface']};
     border: 1px solid {colors['border']};
     border-radius: {base}px;
+}}
+QFrame#Banner[well="true"] {{
+    background: {colors['well']};
+    border: none;
 }}
 QFrame#Banner QLabel {{
     color: {colors['text']};

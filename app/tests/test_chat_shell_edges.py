@@ -14,6 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from PySide6.QtCore import QPoint  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
@@ -113,7 +114,7 @@ class ChatShellEdgeTests(unittest.TestCase):
             self.assertLessEqual(abs(window.sidebar.new_button.mapTo(
                 window, QPoint(0, 0)).x() - 24), 1)
             self.assertLessEqual(abs(window.input_bar.input.mapTo(
-                window, QPoint(0, 0)).x() - 286), 1)
+                window, QPoint(0, 0)).x() - 318), 1)
             self.assertLessEqual(abs(window.title_bar.title_label.mapTo(
                 window, QPoint(0, 0)).x() - 286), 1)
             window.hide()
@@ -127,6 +128,7 @@ class ChatShellEdgeTests(unittest.TestCase):
             window.show()
             self.app.processEvents()
             window._open_sidebar_overlay()
+            QTest.qWait(200)
             self.app.processEvents()
             image = window.grab().toImage()
             colors = TOKENS[theme]

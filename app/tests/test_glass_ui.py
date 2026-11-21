@@ -107,7 +107,7 @@ class GlassUITests(unittest.TestCase):
 
     def test_compact_mode_restores_last_expanded_geometry(self) -> None:
         window = MainWindow()
-        expanded = WindowGeometry(100, 120, 556, 640)
+        expanded = WindowGeometry(100, 120, 576, 640)
         window.restore_saved_geometry(expanded)
         window.set_compact_mode(True)
         self.assertTrue(window.is_compact)
@@ -119,7 +119,7 @@ class GlassUITests(unittest.TestCase):
 
         window.set_compact_mode(False)
         self.assertFalse(window.is_compact)
-        self.assertEqual(window.width(), 556)
+        self.assertEqual(window.width(), 576)
         self.assertEqual(window.height(), 640)
         window.deleteLater()
 
@@ -173,7 +173,7 @@ class GlassUITests(unittest.TestCase):
 
     def test_saved_compact_mode_restores_on_startup(self) -> None:
         window = MainWindow()
-        expanded = WindowGeometry(140, 160, 556, 680)
+        expanded = WindowGeometry(140, 160, 576, 680)
         window.restore_saved_geometry(expanded)
         window.load_api_settings(
             AppConfig(compact_mode=True, acrylic_enabled=False),

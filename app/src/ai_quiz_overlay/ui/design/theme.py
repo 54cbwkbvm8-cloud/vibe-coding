@@ -2,54 +2,55 @@
 
 TOKENS = {
     "light": {
-        "bg": "#EAEAEA",
-        "surface": "#F8F8F8",
+        "bg": "#ECEAE6",
+        "surface": "#F9F7F3",
         "surfaceAlt": "#FFFFFF",
-        "text": "#111111",
-        "textMuted": "#5A5A5A",
-        "textDisabled": "#6E6E6E",
-        "border": "#C8C8C8",
-        "borderStrong": "#8E8E8E",
+        "text": "#171512",
+        "textMuted": "#615D56",
+        "textDisabled": "#766F67",
+        "border": "#DBD7D0",
+        "borderStrong": "#C0BBB3",
         "accent": "#111111",
         "accentText": "#FFFFFF",
         "danger": "#B3261E",
         "dangerText": "#FFFFFF",
         "focus": "#111111",
         "overlay": "#00000066",
-        "well": "#ECECEC",
-        "borderSubtle": "#DEDEDE",
-        "hover": "#EDEDED",
-        "pressed": "#DFDFDF",
+        "well": "#F0EDE7",
+        "borderSubtle": "#E7E3DC",
+        "hover": "#F1EEE8",
+        "pressed": "#E3DFD7",
         "accentHover": "#000000",
         "accentPressed": "#333333",
     },
     "dark": {
-        "bg": "#0E0E0E",
-        "surface": "#181818",
-        "surfaceAlt": "#222222",
-        "text": "#F2F2F2",
-        "textMuted": "#B8B8B8",
-        "textDisabled": "#8C8C8C",
-        "border": "#333333",
-        "borderStrong": "#6A6A6A",
-        "accent": "#F2F2F2",
+        "bg": "#0F0E0D",
+        "surface": "#191817",
+        "surfaceAlt": "#232120",
+        "text": "#F4F1EB",
+        "textMuted": "#B8B1A7",
+        "textDisabled": "#918A80",
+        "border": "#35312D",
+        "borderStrong": "#4C4741",
+        "accent": "#F4F1EB",
         "accentText": "#111111",
         "danger": "#F2B8B5",
         "dangerText": "#601410",
-        "focus": "#F2F2F2",
+        "focus": "#F4F1EB",
         "overlay": "#000000A6",
-        "well": "#141414",
-        "borderSubtle": "#2A2A2A",
-        "hover": "#2C2C2C",
-        "pressed": "#363636",
+        "well": "#141312",
+        "borderSubtle": "#282521",
+        "hover": "#2C2926",
+        "pressed": "#36322E",
         "accentHover": "#FFFFFF",
-        "accentPressed": "#D6D6D6",
+        "accentPressed": "#D6D2CB",
     },
 }
 
-FONT_FAMILY = "Microsoft YaHei UI"
-FONT_FALLBACK = "Segoe UI"
-FONT_MONO = "Consolas"
+FONT_FAMILY = "Segoe UI Variable Text"
+FONT_FALLBACK = "Microsoft YaHei UI"
+FONT_MONO = "Cascadia Mono"
+FONT_MONO_FALLBACK = "Consolas"
 
 FONT_SIZE = {
     "xs": 12,
@@ -120,6 +121,11 @@ TYPE = {
         "weight": 400,
         "lineHeight": 18,
     },
+    "message": {
+        "size": 14,
+        "weight": 400,
+        "lineHeight": 24,
+    },
 }
 
 LAYOUT = {
@@ -127,12 +133,20 @@ LAYOUT = {
     "navWidth": 240,
     "navItemGap": 8,
     "rowMinHeight": 56,
+    "transcriptMaxWidth": 760,
+    "composerMaxWidth": 760,
 }
 
 SHADOW = {
     "color": "#00000033",
     "blur": 24,
     "offsetY": 8,
+}
+
+MOTION = {
+    "fast": 100,
+    "normal": 150,
+    "overlay": 150,
 }
 
 STROKE = {
@@ -148,16 +162,16 @@ CONTROL = {
 
 BUBBLE = {
     "light": {
-        "background": "#F8F8F8",
-        "ink": "#111111",
-        "line": "#C8C8C8",
-        "codeBackground": "#ECECEC",
+        "background": "#F9F7F3",
+        "ink": "#171512",
+        "line": "#DBD7D0",
+        "codeBackground": "#F0EDE7",
     },
     "dark": {
-        "background": "#181818",
-        "ink": "#F2F2F2",
-        "line": "#333333",
-        "codeBackground": "#141414",
+        "background": "#191817",
+        "ink": "#F4F1EB",
+        "line": "#35312D",
+        "codeBackground": "#141312",
     },
 }
 

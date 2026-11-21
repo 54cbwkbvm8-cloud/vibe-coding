@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QHBoxLayout,
     QLabel,
+    QFrame,
     QPlainTextEdit,
     QSizePolicy,
     QVBoxLayout,
@@ -110,40 +111,62 @@ class ChatInputBar(QWidget):
         self.setObjectName("ChatInputBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._busy = False
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 6, 14, 10)
-        layout.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 4, 24, 8)
+        outer.setSpacing(6)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addStretch(1)
+        self.composer = QFrame()
+        self.composer.setObjectName("Composer")
+        self.composer.setMaximumWidth(760)
+        self.composer.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        card = QVBoxLayout(self.composer)
+        card.setContentsMargins(14, 12, 12, 10)
+        card.setSpacing(8)
 
         self.screenshot_preview = ScreenshotPreview()
         self.screenshot_preview.remove_requested.connect(self.clear_screenshot)
-        layout.addWidget(self.screenshot_preview)
+        card.addWidget(self.screenshot_preview)
 
-        row = QHBoxLayout()
-        row.setSpacing(6)
         self.input = AutoTextEdit()
+        self.input.setObjectName("composerInput")
         self.input.send_requested.connect(self._send_or_stop)
         self.input.textChanged.connect(self._text_changed)
-        row.addWidget(self.input, 1)
+        card.addWidget(self.input)
 
+        toolbar = QHBoxLayout()
+        toolbar.setContentsMargins(0, 0, 0, 0)
+        toolbar.setSpacing(6)
         self.screenshot_button = LineIconButton("camera", "区域截图（Ctrl+Alt+A）")
         self.screenshot_button.clicked.connect(self.screenshot_requested.emit)
-        row.addWidget(self.screenshot_button)
+        toolbar.addWidget(self.screenshot_button)
         self.mic_button = LineIconButton("mic", "语音输入")
         self.mic_button.setEnabled(False)
         self.mic_button.clicked.connect(self.voice_requested.emit)
-        row.addWidget(self.mic_button)
+        toolbar.addWidget(self.mic_button)
+        toolbar.addStretch(1)
         self.send_button = SendButton()
         self.send_button.setToolTip("发送")
         self.send_button.clicked.connect(self._send_or_stop)
-        row.addWidget(self.send_button)
-        layout.addLayout(row)
+        toolbar.addWidget(self.send_button)
+        card.addLayout(toolbar)
+
+        row.addWidget(self.composer, 100)
+        row.addStretch(1)
+        outer.addLayout(row)
 
         self.hint = QLabel(HINT)
         self.hint.setProperty("muted", True)
         self.hint.setStyleSheet("font-size:12px;")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setVisible(not compact)
-        layout.addWidget(self.hint)
+        outer.addWidget(self.hint)
         self._update_send_enabled()
 
     def _send_or_stop(self) -> None:

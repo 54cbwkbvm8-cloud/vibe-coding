@@ -6,8 +6,10 @@ import ctypes
 from ctypes import wintypes
 
 from PySide6.QtCore import (
+    QEasingCurve,
     QEvent,
     QPoint,
+    QPropertyAnimation,
     QRect,
     QRectF,
     QSize,
@@ -73,6 +75,7 @@ from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
+from .design.motion import duration as motion_duration
 from .design.theme import TOKENS
 from .design.window import window_path
 from .personalized_background import GlassSurfaceRenderer
@@ -259,6 +262,14 @@ class MainWindow(QWidget):
 
         self.sidebar = SidebarContent(self.session_store)
         body.addWidget(self.sidebar)
+        self._settings_nav_host = QWidget()
+        self._settings_nav_host.setObjectName("SettingsNavHost")
+        self._settings_nav_host.setFixedWidth(240)
+        self._settings_nav_host.hide()
+        nav_host_layout = QVBoxLayout(self._settings_nav_host)
+        nav_host_layout.setContentsMargins(0, 0, 0, 0)
+        nav_host_layout.setSpacing(0)
+        body.addWidget(self._settings_nav_host)
 
         self._main_column = QWidget()
         self._main_column.setObjectName("ChatMainColumn")
@@ -270,6 +281,7 @@ class MainWindow(QWidget):
         self._page_stack = QStackedWidget()
         self._chat_page = self._build_chat_page()
         self.settings_panel = SettingsPanel()
+        nav_host_layout.addWidget(self.settings_panel.nav_panel)
         self._page_stack.addWidget(self._chat_page)
         self._page_stack.addWidget(self.settings_panel)
         main.addWidget(self._page_stack, 1)
@@ -308,9 +320,14 @@ class MainWindow(QWidget):
         layout.setSpacing(0)
 
         self.message_list = ChatMessageList()
+        self.message_list.set_brand_logo(title_logo_pixmap())
         layout.addWidget(self.message_list, 1)
         self.input_bar = ChatInputBar()
         layout.addWidget(self.input_bar)
+        self.message_list.suggestion_clicked.connect(self.input_bar.set_text)
+        self.message_list.suggestion_clicked.connect(
+            lambda _text: self.input_bar.input.setFocus()
+        )
 
         # Compatibility aliases used by the existing controller and tests.
         self.answer_view = self.message_list
@@ -418,10 +435,41 @@ class MainWindow(QWidget):
         self._overlay.raise_()
         self._overlay_sidebar.refresh()
         self._overlay_sidebar.set_active(self.conversation.id)
+        ms = motion_duration("overlay")
+        if ms > 0:
+            start = QRect(-self._overlay.width(), 0,
+                          self._overlay.width(), self._overlay.height())
+            end = QRect(self._overlay.geometry())
+            self._overlay_animation = QPropertyAnimation(
+                self._overlay, b"geometry", self
+            )
+            self._overlay_animation.setDuration(ms)
+            self._overlay_animation.setEasingCurve(
+                QEasingCurve.Type.OutCubic
+            )
+            self._overlay_animation.setStartValue(start)
+            self._overlay_animation.setEndValue(end)
+            self._overlay_animation.start()
 
-    def _close_sidebar_overlay(self) -> None:
+    def _close_sidebar_overlay(self, animated: bool = False) -> None:
         self._overlay_open = False
         self._scrim.hide()
+        ms = motion_duration("overlay") if animated else 0
+        if ms > 0 and self._overlay.isVisible():
+            end = QRect(-self._overlay.width(), 0,
+                        self._overlay.width(), self._overlay.height())
+            self._overlay_animation = QPropertyAnimation(
+                self._overlay, b"geometry", self
+            )
+            self._overlay_animation.setDuration(ms)
+            self._overlay_animation.setEasingCurve(
+                QEasingCurve.Type.InCubic
+            )
+            self._overlay_animation.setStartValue(self._overlay.geometry())
+            self._overlay_animation.setEndValue(end)
+            self._overlay_animation.finished.connect(self._overlay.hide)
+            self._overlay_animation.start()
+            return
         self._overlay.hide()
 
     def _position_sidebar_overlay(self) -> None:
@@ -431,7 +479,7 @@ class MainWindow(QWidget):
 
     def eventFilter(self, source, event) -> bool:
         if source is self._scrim and event.type() == QEvent.Type.MouseButtonPress:
-            self._close_sidebar_overlay()
+            self._close_sidebar_overlay(animated=True)
             return True
         return super().eventFilter(source, event)
 
@@ -749,6 +797,7 @@ class MainWindow(QWidget):
         pixmap = title_logo_pixmap()
         self.sidebar.set_brand(runtime.interface_name, pixmap)
         self._overlay_sidebar.set_brand(runtime.interface_name, pixmap)
+        self.message_list.set_brand_logo(pixmap)
         self._background_renderer.configure(runtime)
         self.update()
 
@@ -933,8 +982,9 @@ class MainWindow(QWidget):
             self.set_compact_mode(False)
         self._settings_active = True
         self._root_layout.setContentsMargins(0, 0, 0, 0)
+        self._settings_nav_host.show()
         self.title_bar.set_settings_page_active(True)
-        self.title_bar.set_left_inset(240)
+        self.title_bar.set_left_inset(0)
         self.sidebar.hide()
         self._sidebar_backdrop.hide()
         self.input_bar.hide()
@@ -953,13 +1003,15 @@ class MainWindow(QWidget):
         if not self._settings_active:
             self._settings_backdrop.hide()
             return
-        narrow = (self.settings_panel.width() or self.width()) < 860
+        narrow = self.width() < 860
         if narrow:
+            self._settings_nav_host.hide()
             self.title_bar.set_left_inset(0)
             self._settings_backdrop.hide()
             self._chrome.set_settings(False)
             return
-        self.title_bar.set_left_inset(240)
+        self._settings_nav_host.show()
+        self.title_bar.set_left_inset(0)
         self._settings_backdrop.setGeometry(0, 0, 240,
                                             max(0, self.height()))
         self._settings_backdrop.show()
@@ -979,6 +1031,7 @@ class MainWindow(QWidget):
         if self._api_config is not None:
             self.set_window_opacity(self._api_config.opacity)
         self._settings_active = False
+        self._settings_nav_host.hide()
         self._root_layout.setContentsMargins(12, 12, 12, 12)
         self.title_bar.set_settings_page_active(False)
         self.title_bar.set_settings_context(None)

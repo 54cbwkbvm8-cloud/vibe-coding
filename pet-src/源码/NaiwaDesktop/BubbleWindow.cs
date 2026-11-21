@@ -457,7 +457,7 @@ internal sealed class BubbleWindow : Form
 		{
 			if (headingFont == null)
 			{
-				headingFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
+				headingFont = new Font(BubbleColors.BodyFontName, BubbleColors.HeadingFontSize, FontStyle.Bold);
 			}
 			return headingFont;
 		}
@@ -474,13 +474,13 @@ internal sealed class BubbleWindow : Form
 		{
 			if (bodyBoldFont == null)
 			{
-				bodyBoldFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+				bodyBoldFont = new Font(BubbleColors.BodyFontName, BubbleColors.BodyFontSize, FontStyle.Bold);
 			}
 			return bodyBoldFont;
 		}
 		if (bodyFont == null)
 		{
-			bodyFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Regular);
+			bodyFont = new Font(BubbleColors.BodyFontName, BubbleColors.BodyFontSize, FontStyle.Regular);
 		}
 		return bodyFont;
 	}
@@ -491,13 +491,13 @@ internal sealed class BubbleWindow : Form
 		{
 			if (codeBoldFont == null)
 			{
-				codeBoldFont = new Font("Consolas", 9f, FontStyle.Bold);
+				codeBoldFont = new Font(BubbleColors.CodeFontName, BubbleColors.CodeFontSize, FontStyle.Bold);
 			}
 			return codeBoldFont;
 		}
 		if (codeFont == null)
 		{
-			codeFont = new Font("Consolas", 9f, FontStyle.Regular);
+			codeFont = new Font(BubbleColors.CodeFontName, BubbleColors.CodeFontSize, FontStyle.Regular);
 		}
 		return codeFont;
 	}
@@ -646,7 +646,7 @@ internal sealed class BubbleWindow : Form
 	{
 		closeRect = new Rectangle(width - 26, 8, 18, 18);
 		copyRect = new Rectangle(width - 62, 8, 30, 18);
-		using (var font = new Font("Microsoft YaHei UI", 9f))
+		using (var font = new Font(BubbleColors.BodyFontName, BubbleColors.HintFontSize))
 		using (var brush = new SolidBrush(InkColor()))
 		{
 			graphics.DrawString("×", font, brush, closeRect.X + 3, closeRect.Y - 2);
