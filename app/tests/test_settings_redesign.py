@@ -101,6 +101,32 @@ class SettingsRedesignTests(unittest.TestCase):
         self.assertEqual(panel.values().control_emphasis, "极淡")
         panel.deleteLater()
 
+    def test_avatar_rows_preview_and_reset(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from PySide6.QtGui import QColor, QImage
+
+        panel = SettingsPanel()
+        self.assertEqual(
+            set(panel.avatar_previews), {"user_avatar", "naiwa_avatar"})
+        self.assertIn("线性人物", panel.avatar_status_labels[
+            "user_avatar"].text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "avatar.png"
+            image = QImage(64, 64, QImage.Format.Format_ARGB32)
+            image.fill(QColor("#c8a24a"))
+            self.assertTrue(image.save(str(path), "PNG"))
+            panel.set_asset_selected(
+                "user_avatar", "avatar-user.png", str(path))
+            self.assertIn("自定义", panel.avatar_status_labels[
+                "user_avatar"].text())
+            self.assertFalse(
+                panel.avatar_previews["user_avatar"]._pixmap is None)
+            panel.clear_asset("user_avatar")
+            self.assertIn("线性人物", panel.avatar_status_labels[
+                "user_avatar"].text())
+        panel.deleteLater()
+
     def test_pet_page_is_greyed_out_without_bridge(self) -> None:
         panel = SettingsPanel()
         panel._select_page(PAGE_PET)
@@ -193,6 +219,7 @@ class SettingsRedesignTests(unittest.TestCase):
         window.resize(1100, 760)
         window.show()
         window.show_settings_page()
+        MotionService.instance().finish_all()
         self.app.processEvents()
         panel = window.settings_panel
         image = window.grab().toImage()
@@ -213,6 +240,7 @@ class SettingsRedesignTests(unittest.TestCase):
         self.assertGreaterEqual(footer_rect.right(), window.width() - 2)
         self.assertGreaterEqual(footer_rect.bottom(), window.height() - 2)
         window.resize(700, 760)
+        MotionService.instance().finish_all()
         self.app.processEvents()
         self.assertFalse(window._settings_backdrop.isVisible())
         window.hide()

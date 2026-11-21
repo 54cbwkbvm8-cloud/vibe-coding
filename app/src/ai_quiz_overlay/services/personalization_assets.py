@@ -295,6 +295,17 @@ class PersonalizationAssetDraft:
             ball_image_id=ball_id,
         )
 
+    def stage_avatar(self, kind: str, square: QImage) -> str:
+        if kind not in {"user", "naiwa"}:
+            raise PersonalizationImageError("未知的头像类型。")
+        asset_id = f"avatar-{kind}-{self.revision}.png"
+        _write_image_atomic(
+            masked_circle(square),
+            self.directory / asset_id,
+        )
+        self._asset_ids.add(asset_id)
+        return asset_id
+
     def preview_path(self, asset_id: str) -> Path:
         return self.directory / asset_id
 
@@ -331,6 +342,8 @@ def current_asset_ids(personalization: PersonalizationConfig) -> set[str]:
             personalization.app_icon_asset,
             personalization.title_logo_asset,
             personalization.ball_image_asset,
+            personalization.user_avatar_asset,
+            personalization.naiwa_avatar_asset,
         )
         if asset_id
     }

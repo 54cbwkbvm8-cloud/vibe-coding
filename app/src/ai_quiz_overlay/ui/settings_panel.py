@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QSignalBlocker, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -56,6 +56,7 @@ from ..config import (
     PersonalizationConfig,
 )
 from ..hotkey_definitions import HOTKEY_BY_KEY, HOTKEY_DEFINITIONS
+from ..personalization_runtime import resolve_committed_asset
 from ..services.pet_settings import PetSettingsService
 from ..services.provider_registry import ACCESS_METHODS
 from ..services.official_web import (
@@ -78,6 +79,8 @@ from .design.components import (
     SwitchRow,
 )
 from .design.theme import LAYOUT, SHADOW, SPACE
+from .brand_assets import title_logo_pixmap
+from .chat.avatar import Avatar
 from .design.inputs import AnimatedComboBox, AnimatedLineEdit
 from .hotkey_editor import HotkeyEditor
 from .large_spinbox import LargeSpinBox
@@ -120,7 +123,7 @@ PAGE_DESCRIPTIONS = (
     "设置全局快捷键；点击输入框后直接按下组合键。",
     "调整主题、透明度、背景与界面行为。",
     "配置屏幕识别与本地语音输入。",
-    "设置软件名称、背景、图标和桌面快捷方式。",
+    "设置软件名称、头像、背景、图标和桌面快捷方式。",
     "连接桌宠，并同步大小、声音与交互行为。",
     "人设语气与提示词将在 P5 提供。",
 )
@@ -368,6 +371,11 @@ class SettingsPanel(QWidget):
         self._browser_chromium_version = ""
         self._app_icon_asset_id = ""
         self._title_logo_asset_id = ""
+        self._title_logo_preview_path = ""
+        self._user_avatar_asset_id = ""
+        self._naiwa_avatar_asset_id = ""
+        self._user_avatar_preview_path = ""
+        self._naiwa_avatar_preview_path = ""
         self._ball_image_asset_id = ""
         self._background_asset_id = ""
         self._scrim_labels: list[QLabel] = []
@@ -1353,6 +1361,53 @@ class SettingsPanel(QWidget):
         self.background_dim_warning.setWordWrap(True)
         layout.addWidget(self.background_dim_warning)
 
+        layout.addWidget(self._group_title("头像"))
+        self.avatar_previews: dict[str, Avatar] = {}
+        self.avatar_status_labels: dict[str, QLabel] = {}
+        for key, label_text, default_text in (
+            ("user_avatar", "我的头像", "默认线性人物图标"),
+            ("naiwa_avatar", "奶蛙头像", "默认同标题栏 logo"),
+        ):
+            preview = Avatar("", 28)
+            if key == "user_avatar":
+                preview.set_icon("person")
+            else:
+                preview.set_pixmap(title_logo_pixmap(28))
+            self.avatar_previews[key] = preview
+            status = QLabel(default_text)
+            status.setObjectName("settingsHint")
+            status.setWordWrap(True)
+            self.avatar_status_labels[key] = status
+            holder = QWidget()
+            holder_layout = QHBoxLayout(holder)
+            holder_layout.setContentsMargins(0, 0, 0, 0)
+            holder_layout.setSpacing(10)
+            holder_layout.addWidget(preview, 0, Qt.AlignmentFlag.AlignTop)
+            text = QVBoxLayout()
+            text.setSpacing(6)
+            text.addWidget(status)
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            select = AnimatedButton("选择图片")
+            select.setObjectName("secondaryButton")
+            select.clicked.connect(
+                lambda _checked=False, k=key: self.icon_select_requested.emit(k)
+            )
+            reset = QToolButton()
+            reset.setObjectName("secondaryButton")
+            reset.setText("恢复默认")
+            reset.clicked.connect(
+                lambda _checked=False, k=key: (
+                    self.reset_personalization_requested.emit(f"icon:{k}")
+                )
+            )
+            row.addWidget(select)
+            row.addWidget(reset)
+            row.addStretch(1)
+            text.addLayout(row)
+            holder_layout.addLayout(text, 1)
+            layout.addWidget(self._setting_row(label_text, holder, 300))
+
         layout.addWidget(self._group_title("图标"))
         self.icon_status_labels: dict[str, QLabel] = {}
         self.icon_select_buttons: dict[str, QPushButton] = {}
@@ -2030,8 +2085,19 @@ class SettingsPanel(QWidget):
             self._title_logo_asset_id = (
                 personalization.title_logo_asset
             )
+            self._title_logo_preview_path = str(
+                resolve_committed_asset(self._title_logo_asset_id) or ""
+            )
             self._ball_image_asset_id = (
                 personalization.ball_image_asset
+            )
+            self._user_avatar_asset_id = personalization.user_avatar_asset
+            self._naiwa_avatar_asset_id = personalization.naiwa_avatar_asset
+            self._user_avatar_preview_path = str(
+                resolve_committed_asset(self._user_avatar_asset_id) or ""
+            )
+            self._naiwa_avatar_preview_path = str(
+                resolve_committed_asset(self._naiwa_avatar_asset_id) or ""
             )
             self._update_asset_statuses()
         finally:
@@ -2051,12 +2117,15 @@ class SettingsPanel(QWidget):
             app_icon_asset=self._app_icon_asset_id,
             title_logo_asset=self._title_logo_asset_id,
             ball_image_asset=self._ball_image_asset_id,
+            user_avatar_asset=self._user_avatar_asset_id,
+            naiwa_avatar_asset=self._naiwa_avatar_asset_id,
         )
 
     def set_asset_selected(
         self,
         kind: str,
         asset_id: str,
+        preview_path: str = "",
     ) -> None:
         if kind == "background":
             self._background_asset_id = asset_id
@@ -2064,8 +2133,15 @@ class SettingsPanel(QWidget):
             self._app_icon_asset_id = asset_id
         elif kind == "title_logo":
             self._title_logo_asset_id = asset_id
+            self._title_logo_preview_path = preview_path
         elif kind == "ball":
             self._ball_image_asset_id = asset_id
+        elif kind == "user_avatar":
+            self._user_avatar_asset_id = asset_id
+            self._user_avatar_preview_path = preview_path
+        elif kind == "naiwa_avatar":
+            self._naiwa_avatar_asset_id = asset_id
+            self._naiwa_avatar_preview_path = preview_path
         self._update_asset_statuses()
         self._emit_personalization_preview()
 
@@ -2076,8 +2152,15 @@ class SettingsPanel(QWidget):
             self._app_icon_asset_id = ""
         elif kind == "title_logo":
             self._title_logo_asset_id = ""
+            self._title_logo_preview_path = ""
         elif kind == "ball":
             self._ball_image_asset_id = ""
+        elif kind == "user_avatar":
+            self._user_avatar_asset_id = ""
+            self._user_avatar_preview_path = ""
+        elif kind == "naiwa_avatar":
+            self._naiwa_avatar_asset_id = ""
+            self._naiwa_avatar_preview_path = ""
         self._update_asset_statuses()
         self._emit_personalization_preview()
 
@@ -2111,7 +2194,49 @@ class SettingsPanel(QWidget):
             self.icon_status_labels[key].setText(
                 "已选择自定义图片" if selected else "使用默认图标"
             )
+        avatar_states = {
+            "user_avatar": bool(self._user_avatar_asset_id),
+            "naiwa_avatar": bool(self._naiwa_avatar_asset_id),
+        }
+        for key, selected in avatar_states.items():
+            self.avatar_status_labels[key].setText(
+                "已选择自定义图片"
+                if selected
+                else ("默认线性人物图标" if key == "user_avatar"
+                      else "默认同标题栏 logo")
+            )
+        self._update_avatar_previews()
         self._background_controls_changed()
+
+    def _update_avatar_previews(self) -> None:
+        user = self.avatar_previews["user_avatar"]
+        naiwa = self.avatar_previews["naiwa_avatar"]
+        user_pixmap = (
+            QPixmap(self._user_avatar_preview_path)
+            if self._user_avatar_preview_path
+            else QPixmap()
+        )
+        if not user_pixmap.isNull():
+            user.set_pixmap(user_pixmap)
+            user.set_icon("")
+        else:
+            user.set_pixmap(None)
+            user.set_icon("person")
+        title_pixmap = (
+            QPixmap(self._title_logo_preview_path)
+            if self._title_logo_preview_path
+            else QPixmap()
+        )
+        if title_pixmap.isNull():
+            title_pixmap = title_logo_pixmap(28)
+        naiwa_pixmap = (
+            QPixmap(self._naiwa_avatar_preview_path)
+            if self._naiwa_avatar_preview_path
+            else QPixmap()
+        )
+        naiwa.set_pixmap(
+            naiwa_pixmap if not naiwa_pixmap.isNull() else title_pixmap
+        )
 
     def _background_controls_changed(self, _value: int = 0) -> None:
         blur = self.background_blur_slider.value()

@@ -97,6 +97,10 @@ class ConfigTests(unittest.TestCase):
                         "title_logo": "",
                         "ball": "",
                     },
+                    "avatars": {
+                        "user": "",
+                        "naiwa": "",
+                    },
                 },
             )
 
@@ -610,6 +614,36 @@ class ConfigTests(unittest.TestCase):
             loaded = load_config(path)
             self.assertFalse(loaded.acrylic_enabled)
             self.assertTrue(loaded.compact_mode)
+
+    def test_avatar_assets_round_trip_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            save_config(
+                AppConfig(
+                    personalization=PersonalizationConfig(
+                        user_avatar_asset="avatar-user-abc.png",
+                        naiwa_avatar_asset="avatar-naiwa-def.png",
+                    )
+                ),
+                path,
+            )
+            loaded = load_config(path)
+            self.assertEqual(
+                loaded.personalization.user_avatar_asset,
+                "avatar-user-abc.png",
+            )
+            self.assertEqual(
+                loaded.personalization.naiwa_avatar_asset,
+                "avatar-naiwa-def.png",
+            )
+            path.write_text(
+                json.dumps(
+                    {"personalization": {"avatars": {"user": "../x.png"}}}
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_config(path)
 
     def test_control_emphasis_round_trip_and_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

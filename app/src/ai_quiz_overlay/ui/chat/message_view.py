@@ -38,7 +38,11 @@ from ..design.theme import FONT_MONO, LAYOUT, TOKENS
 from ..design.components import RoundedScrollBar, SmoothScrollArea
 from ..design.motion import MotionService
 from .avatar import Avatar
-from ..brand_assets import title_logo_pixmap
+from ..brand_assets import (
+    naiwa_avatar_pixmap,
+    title_logo_pixmap,
+    user_avatar_pixmap,
+)
 
 CODE_RE = re.compile(r"```(?:[^\n`]*)\n.*?```", re.S)
 MATH_REPLACEMENTS = {
@@ -340,14 +344,17 @@ class MessageBubble(QWidget):
 
         if role == "user":
             outer.addStretch(1)
-            self.user_avatar = Avatar("", 24, icon="person")
+            custom = user_avatar_pixmap(28)
+            self.user_avatar = Avatar(
+                "", 28, pixmap=custom,
+                icon="" if custom is not None else "person",
+            )
             outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
             outer.addWidget(self.user_avatar, 0, Qt.AlignmentFlag.AlignTop)
         else:
             icon = "error" if role == "error" else "info" if role == "system" else ""
             self.avatar = Avatar(
-                "奶", 24 if self.frameless else 28,
-                pixmap=title_logo_pixmap(), icon=icon,
+                "", 28, pixmap=naiwa_avatar_pixmap(28), icon=icon,
             )
             outer.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignTop)
             if self.frameless:
@@ -355,6 +362,15 @@ class MessageBubble(QWidget):
             else:
                 outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
                 outer.addStretch(1)
+
+    def set_avatars(self, naiwa: QPixmap | None, user: QPixmap | None) -> None:
+        if hasattr(self, "avatar"):
+            self.avatar.set_pixmap(naiwa)
+            self.avatar.set_text("")
+        if hasattr(self, "user_avatar"):
+            self.user_avatar.set_pixmap(user)
+            self.user_avatar.set_icon("" if user is not None else "person")
+            self.user_avatar.set_text("")
 
     def set_max_width(self, width: int) -> None:
         target = width if self.frameless or self.role in ("error", "system") else int(width * 0.78)
@@ -475,7 +491,7 @@ class EmptyState(QWidget):
         self._layout.setContentsMargins(24, 24, 24, 24)
         self._layout.setSpacing(16)
         self._layout.addStretch(1)
-        self.logo = Avatar("奶", 56, pixmap=title_logo_pixmap())
+        self.logo = Avatar("", 56, pixmap=title_logo_pixmap())
         self._layout.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignHCenter)
         self.greeting = QLabel("今天想解决什么？")
         self.greeting.setObjectName("emptyGreeting")
@@ -557,8 +573,13 @@ class ChatMessageList(SmoothScrollArea):
         self._empty.suggestion_clicked.connect(self.suggestion_clicked.emit)
         self.layout.insertWidget(0, self._empty)
 
-    def set_brand_logo(self, pixmap: QPixmap | None) -> None:
+    def set_brand_logo(self, pixmap: QPixmap | None,
+                       naiwa: QPixmap | None = None,
+                       user: QPixmap | None = None) -> None:
         self._empty.set_logo(pixmap)
+        naiwa = naiwa if naiwa is not None else pixmap
+        for bubble in self._bubbles:
+            bubble.set_avatars(naiwa, user)
 
     def _clear(self) -> None:
         for bubble in self._bubbles:

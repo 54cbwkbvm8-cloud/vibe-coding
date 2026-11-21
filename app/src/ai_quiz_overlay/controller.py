@@ -1829,6 +1829,8 @@ class ApplicationController(QObject):
             app_icon_asset=personalization.app_icon_asset,
             title_logo_asset=personalization.title_logo_asset,
             ball_image_asset=personalization.ball_image_asset,
+            user_avatar_asset=personalization.user_avatar_asset,
+            naiwa_avatar_asset=personalization.naiwa_avatar_asset,
         )
 
     def _ensure_personalization_draft(self) -> PersonalizationAssetDraft:
@@ -1857,6 +1859,8 @@ class ApplicationController(QObject):
                 normalized.app_icon_asset,
                 normalized.title_logo_asset,
                 normalized.ball_image_asset,
+                normalized.user_avatar_asset,
+                normalized.naiwa_avatar_asset,
             )
         )
         if has_selection:
@@ -1967,13 +1971,22 @@ class ApplicationController(QObject):
 
     @Slot(str)
     def select_icon_image(self, kind: str) -> None:
-        if kind not in {"app", "title_logo", "ball"}:
+        if kind not in {"app", "title_logo", "ball",
+                        "user_avatar", "naiwa_avatar"}:
             return
         square = self._ask_for_icon_crop()
         if square is None:
             return
         try:
             draft = self._ensure_personalization_draft()
+            if kind in {"user_avatar", "naiwa_avatar"}:
+                asset_id = draft.stage_avatar(
+                    "user" if kind == "user_avatar" else "naiwa",
+                    square,
+                )
+                self.window.settings_panel.set_asset_selected(
+                    kind, asset_id, str(draft.preview_path(asset_id)))
+                return
             generated = draft.stage_icons(square)
         except (PersonalizationImageError, OSError) as exc:
             self._show_personalization_error(str(exc))
@@ -1983,7 +1996,9 @@ class ApplicationController(QObject):
             "title_logo": generated.title_logo_id,
             "ball": generated.ball_image_id,
         }[kind]
-        self.window.settings_panel.set_asset_selected(kind, asset_id)
+        self.window.settings_panel.set_asset_selected(
+            kind, asset_id, str(draft.preview_path(asset_id))
+        )
 
     @Slot()
     def select_all_icon_images(self) -> None:
@@ -2001,6 +2016,7 @@ class ApplicationController(QObject):
         panel.set_asset_selected(
             "title_logo",
             generated.title_logo_id,
+            str(draft.preview_path(generated.title_logo_id)),
         )
         panel.set_asset_selected("ball", generated.ball_image_id)
 

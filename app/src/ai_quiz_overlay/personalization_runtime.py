@@ -28,6 +28,8 @@ class BrandRuntime:
     background_blur: int
     background_dim: int
     revision: int
+    user_avatar_path: Path | None = None
+    naiwa_avatar_path: Path | None = None
 
     def dialog_title(self, subject: str) -> str:
         return f"{self.software_name} · {subject}"
@@ -76,6 +78,12 @@ def runtime_from_config(
         background_blur=personalization.background_blur,
         background_dim=personalization.background_dim,
         revision=revision,
+        user_avatar_path=resolve_committed_asset(
+            personalization.user_avatar_asset
+        ),
+        naiwa_avatar_path=resolve_committed_asset(
+            personalization.naiwa_avatar_asset
+        ),
     )
 
 
@@ -128,4 +136,6 @@ def runtime_from_personalization(
         background_blur=personalization.background_blur,
         background_dim=personalization.background_dim,
         revision=revision,
+        user_avatar_path=asset(personalization.user_avatar_asset),
+        naiwa_avatar_path=asset(personalization.naiwa_avatar_asset),
     )

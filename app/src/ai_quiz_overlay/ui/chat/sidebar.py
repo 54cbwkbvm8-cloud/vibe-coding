@@ -30,7 +30,7 @@ class StatusCard(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(10)
-        self.avatar = Avatar("奶", 28)
+        self.avatar = Avatar("", 28)
         layout.addWidget(self.avatar)
         text = QVBoxLayout()
         text.setSpacing(2)
@@ -74,7 +74,7 @@ class SidebarContent(QWidget):
 
         header = QHBoxLayout()
         header.setSpacing(10)
-        self.logo = Avatar("奶", 28)
+        self.logo = Avatar("", 28)
         header.addWidget(self.logo)
         title_box = QVBoxLayout()
         title_box.setSpacing(1)
@@ -139,6 +139,9 @@ class SidebarContent(QWidget):
         self.name_label.setText(QFontMetrics(self.name_label.font()).elidedText(
             name, Qt.TextElideMode.ElideRight, 196))
         self.logo.set_pixmap(pixmap)
+        self.status.avatar.set_pixmap(pixmap)
+
+    def set_status_avatar(self, pixmap: QPixmap | None) -> None:
         self.status.avatar.set_pixmap(pixmap)
 
     def set_model(self, model: str) -> None:

@@ -99,6 +99,8 @@ class PersonalizationConfig:
     app_icon_asset: str = ""
     title_logo_asset: str = ""
     ball_image_asset: str = ""
+    user_avatar_asset: str = ""
+    naiwa_avatar_asset: str = ""
 
 
 @dataclass(frozen=True)
@@ -218,9 +220,14 @@ def _parse_personalization(raw: object) -> PersonalizationConfig:
         raise ConfigError("配置项 personalization 必须是对象。")
     background = raw.get("background", {})
     icons = raw.get("icons", {})
-    if not isinstance(background, dict) or not isinstance(icons, dict):
+    avatars = raw.get("avatars", {})
+    if (
+        not isinstance(background, dict)
+        or not isinstance(icons, dict)
+        or not isinstance(avatars, dict)
+    ):
         raise ConfigError(
-            "personalization.background 和 personalization.icons 必须是对象。"
+            "personalization.background、icons 和 avatars 必须是对象。"
         )
     mode = background.get("mode", DEFAULT_BACKGROUND_MODE)
     if mode not in {"cover", "contain", "center"}:
@@ -278,6 +285,14 @@ def _parse_personalization(raw: object) -> PersonalizationConfig:
         ball_image_asset=_validate_asset_id(
             icons.get("ball", ""),
             "icons.ball",
+        ),
+        user_avatar_asset=_validate_asset_id(
+            avatars.get("user", ""),
+            "avatars.user",
+        ),
+        naiwa_avatar_asset=_validate_asset_id(
+            avatars.get("naiwa", ""),
+            "avatars.naiwa",
         ),
     )
 
@@ -373,6 +388,10 @@ def _config_data(config: AppConfig) -> dict[str, object]:
                 "app": config.personalization.app_icon_asset,
                 "title_logo": config.personalization.title_logo_asset,
                 "ball": config.personalization.ball_image_asset,
+            },
+            "avatars": {
+                "user": config.personalization.user_avatar_asset,
+                "naiwa": config.personalization.naiwa_avatar_asset,
             },
         },
         "assistant_ball_position": (

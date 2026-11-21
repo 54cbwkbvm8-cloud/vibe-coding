@@ -19,6 +19,8 @@ class Avatar(QWidget):
         self._pixmap = pixmap
         self._icon = icon
         self.setFixedSize(size, size)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAutoFillBackground(False)
 
     def set_pixmap(self, pixmap: QPixmap | None) -> None:
         self._pixmap = pixmap

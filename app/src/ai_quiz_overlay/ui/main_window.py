@@ -68,7 +68,12 @@ from ..win32.native_resize import (
 from ..win32.session_lock import SessionLockFilter
 from ..win32.topmost import TopmostError, apply_topmost, remove_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
-from .brand_assets import load_app_icon, title_logo_pixmap
+from .brand_assets import (
+    load_app_icon,
+    naiwa_avatar_pixmap,
+    title_logo_pixmap,
+    user_avatar_pixmap,
+)
 from .chat.backdrop import RoundedScrim, SettingsNavBackdrop, SidebarBackdrop
 from .chat.chrome import ChromeOverlay
 from .chat.input_bar import ChatInputBar
@@ -354,7 +359,9 @@ class MainWindow(QWidget):
         layout.setSpacing(0)
 
         self.message_list = ChatMessageList()
-        self.message_list.set_brand_logo(title_logo_pixmap())
+        self.message_list.set_brand_logo(
+            title_logo_pixmap(), naiwa_avatar_pixmap(28),
+            user_avatar_pixmap(28))
         layout.addWidget(self.message_list, 1)
         self.input_bar = ChatInputBar()
         layout.addWidget(self.input_bar)
@@ -848,9 +855,13 @@ class MainWindow(QWidget):
         self.setWindowIcon(load_app_icon(str(runtime.app_icon_path)))
         self.title_bar.apply_brand(runtime)
         pixmap = title_logo_pixmap()
+        avatar = naiwa_avatar_pixmap(28)
+        user = user_avatar_pixmap(28)
         self.sidebar.set_brand(runtime.interface_name, pixmap)
         self._overlay_sidebar.set_brand(runtime.interface_name, pixmap)
-        self.message_list.set_brand_logo(pixmap)
+        self.sidebar.set_status_avatar(avatar)
+        self._overlay_sidebar.set_status_avatar(avatar)
+        self.message_list.set_brand_logo(pixmap, avatar, user)
         self._background_renderer.configure(runtime)
         self.update()
 
