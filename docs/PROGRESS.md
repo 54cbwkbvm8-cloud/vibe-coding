@@ -319,6 +319,18 @@
   仓库内说明 `docs/baseline/p4/preview-2026-11-22/README.md`。
 - 全量见 `docs/baseline/p4/attachment-cost/suite/SUMMARY.txt`。
 
+## P4 C# 气泡事件（2026-11-22）
+
+- 新增 `PetBridgeListener`：后台连接/握手/读取 `bubble.event`，Qt 队列投递
+  `copy/close/show`；未知动作忽略，不记录正文/路径。断线重连 2 秒退避，
+  `stop()` 关闭管道并 join。
+- `ApplicationController`：show 打开主窗口、copy 状态“已复制”、close 关闭
+  提示；连接状态进状态栏；主窗口主题变化调用 `resend_theme`（有上次
+  `bubble.show` blocks 才重发）。
+- 测试 3 项通过。**未接线**：当前没有生产代码调用 `show_bubble`（Qt 助手
+  气泡独立），真实 C# 管道联调未做屏幕像素验证。
+- 证据：`docs/baseline/p4/bubble-event/README.md`。
+
 ## P4 剩余界面（下一步）
 
 1. **先做 `bubble.event` 接入**：C# 气泡复制/关闭/查看完整回答 → Python
