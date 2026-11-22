@@ -335,7 +335,7 @@ class ComposerAttachmentTests(unittest.TestCase):
             self.app.processEvents()
             self.assertEqual(len(strip._chips), 1)
             chip = next(iter(strip._chips.values()))
-            self.assertIn("tokens", chip.meta.text())
+            self.assertIn("t", chip.meta.text())
             manager.remove(manager.drafts[0].id)
             self.app.processEvents()
             manager.clear()

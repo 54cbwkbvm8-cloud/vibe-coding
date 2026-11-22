@@ -23,6 +23,7 @@ from ai_quiz_overlay.config import AppConfig  # noqa: E402
 from ai_quiz_overlay.services.attachment_session import AttachmentDraft  # noqa: E402
 from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
 from ai_quiz_overlay.services.file_attachments import Attachment  # noqa: E402
+from ai_quiz_overlay.services.deepseek_pricing import estimate_input_cost  # noqa: E402
 from ai_quiz_overlay.ui.chat.attachment_manager import AttachmentManager  # noqa: E402
 from ai_quiz_overlay.ui.chat.attachment_ui import (  # noqa: E402
     AttachmentConsentDialog,
@@ -80,8 +81,15 @@ def _composer_image(theme: str) -> QImage:
     manager = AttachmentManager(consent_version=1)
     manager._drafts = _drafts()
     bar.set_attachment_manager(manager)
+    from datetime import datetime
+    from ai_quiz_overlay.services.deepseek_pricing import BEIJING
+    peak = datetime(2026, 11, 23, 10, 0, tzinfo=BEIJING)
+    bar.set_cost_estimator(
+        lambda tokens: estimate_input_cost(tokens, "deepseek-flash", when=peak))
     manager.changed.emit()
-    host.resize(920, 250)
+    from PySide6.QtTest import QTest
+    QTest.qWait(260)
+    host.resize(920, 300)
     host.show()
     QApplication.processEvents()
     MotionService.instance().finish_all()

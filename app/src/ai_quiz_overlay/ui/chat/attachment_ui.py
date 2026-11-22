@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsOpacityEffect,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QToolButton,
@@ -42,7 +43,7 @@ class AttachmentChip(QFrame):
         self.setObjectName("AttachmentChip")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setFixedHeight(36)
-        self.setMaximumWidth(230)
+        self.setMaximumWidth(220)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.draft_id = draft.id
         self._name = draft.name
@@ -87,15 +88,15 @@ class AttachmentChip(QFrame):
     def update_draft(self, draft: AttachmentDraft) -> None:
         metrics = QFontMetrics(self.name_label.font())
         self.name_label.setText(metrics.elidedText(
-            draft.name, Qt.TextElideMode.ElideMiddle, 108))
+            draft.name, Qt.TextElideMode.ElideMiddle, 78))
         self.name_label.setToolTip(draft.name)
         self.badge.setText(_badge(draft))
         if draft.status == "ready":
             self.meta.setText(
-                f"{draft.display_size} · {draft.token_estimate} tokens")
+                f"{draft.display_size} · {draft.token_estimate}t")
         elif draft.status == "error":
             self.meta.setText(
-                "内存不足" if draft.error_code == "memory" else "解析失败")
+                "内存不足" if draft.error_code == "memory" else "失败")
         else:
             self.meta.setText(_STATUS.get(draft.status, draft.status))
         self.setProperty("state", draft.status)
@@ -133,10 +134,9 @@ class AttachmentStrip(QWidget):
         self._manager = manager
         self._chips: dict[str, AttachmentChip] = {}
         self.setVisible(False)
-        self._layout = QHBoxLayout(self)
+        self._layout = QGridLayout(self)
         self._layout.setContentsMargins(0, 2, 0, 2)
         self._layout.setSpacing(6)
-        self._layout.addStretch(1)
         manager.changed.connect(self.sync)
 
     def sync(self) -> None:
@@ -153,9 +153,14 @@ class AttachmentStrip(QWidget):
                 chip.clicked.connect(self._show_details)
                 chip.remove_requested.connect(self._remove)
                 self._chips[draft.id] = chip
-                self._layout.insertWidget(self._layout.count() - 1, chip)
             else:
                 chip.update_draft(draft)
+        while self._layout.count():
+            self._layout.takeAt(0)
+        for index, draft in enumerate(self._manager.drafts):
+            chip = self._chips.get(draft.id)
+            if chip is not None:
+                self._layout.addWidget(chip, index // 3, index % 3)
         self.setVisible(bool(self._chips))
 
     def _show_details(self, draft_id: str) -> None:
