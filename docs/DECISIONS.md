@@ -449,3 +449,24 @@
 132. **官方 API 核实未完成**：当前网络无法读取 DeepSeek 官方文档，最新
     上下文/价格/图片支持未核实；沿用现有 `deepseek-flash` 视觉能力与截图
     流程，48k tokens 是保守预算，未声称等于官方上限。
+
+## DeepSeek 事实与附件费用（2026-11-22）
+
+133. **官方信息记录**：`docs/DEEPSEEK_FACTS.md` 由用户侧助手在 2026-11-22 读取
+    `api-docs.deepseek.com/zh-cn/quick_start/pricing`（V4.1-Flash-1017）后提供；
+    Claude 当前网络无法访问官方文档，文件中已注明。模型 `deepseek-flash`
+    （旧名/vision 别名仍按 Flash 计费）、上下文 1M、输出 384K、图片支持 flash
+    不支持 pro、官方未列文件上传。
+134. **价格表可更新**：`data/deepseek_pricing.json` 带来源/日期/币种/峰谷；
+    代码不写死价格。附件费用只估输入、按缓存未命中与北京时间工作日
+    09–12/14–18 高峰价；节假日无法判断，显示“估算，以官方为准”。
+135. **预算可调**：默认 48k tokens，设置 → 文件组允许 1k–200k；保存到
+    `config.attachment_token_budget`，发送时使用。
+136. **上下文提示与清除**：附件详情说明文件内容会留在上下文并重复计入输入
+    费用；“清除本会话的文件内容”替换历史附件块为带文件名的移除通知，当前
+    芯片清空，显示摘要保留。
+137. **思考模式**：请求体显式 `"thinking": {"type": "disabled"}`（官方默认
+    思考模式），由 `test_chat_provider` 锁定。
+138. **内存错误码统一**：子进程 `MemoryError`、Job Object 原生
+    `STATUS_NO_MEMORY` 与工作集兜底都归为 `memory`；界面统一“内存不足”，
+    测试覆盖两条路径。
