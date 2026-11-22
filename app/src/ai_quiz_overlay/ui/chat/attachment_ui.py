@@ -42,13 +42,13 @@ class AttachmentChip(QFrame):
         super().__init__(parent)
         self.setObjectName("AttachmentChip")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFixedHeight(36)
+        self.setFixedHeight(46)
         self.setMaximumWidth(220)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.draft_id = draft.id
         self._name = draft.name
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 4, 4, 4)
+        layout.setContentsMargins(10, 5, 4, 5)
         layout.setSpacing(8)
         self.badge = QLabel(_badge(draft))
         self.badge.setObjectName("AttachmentBadge")
@@ -57,6 +57,17 @@ class AttachmentChip(QFrame):
         self.meta = QLabel()
         self.meta.setProperty("muted", True)
         self.meta.setStyleSheet("font-size:11px;")
+        for label, size in ((self.badge, 11), (self.name_label, 12),
+                            (self.meta, 11)):
+            font = label.font()
+            font.setPixelSize(size)
+            label.setFont(font)
+        text_box = QVBoxLayout()
+        text_box.setContentsMargins(0, 0, 0, 0)
+        text_box.setSpacing(0)
+        self.name_label.setStyleSheet("font-size:12px;")
+        text_box.addWidget(self.name_label)
+        text_box.addWidget(self.meta)
         self.close_button = QToolButton()
         self.close_button.setObjectName("attachmentClose")
         self.close_button.setText("×")
@@ -64,8 +75,7 @@ class AttachmentChip(QFrame):
         self.close_button.clicked.connect(
             lambda: self.remove_requested.emit(self.draft_id))
         layout.addWidget(self.badge)
-        layout.addWidget(self.name_label, 1)
-        layout.addWidget(self.meta)
+        layout.addLayout(text_box, 1)
         layout.addWidget(self.close_button)
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(0.0)
@@ -100,8 +110,15 @@ class AttachmentChip(QFrame):
         else:
             self.meta.setText(_STATUS.get(draft.status, draft.status))
         self.setProperty("state", draft.status)
-        self.style().unpolish(self)
-        self.style().polish(self)
+        self.badge.setProperty("state", draft.status)
+        if draft.status == "error":
+            self.name_label.setStyleSheet(
+                "font-size:12px; font-weight:700;")
+        else:
+            self.name_label.setStyleSheet("font-size:12px;")
+        for widget in (self, self.badge):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -198,6 +215,7 @@ class AttachmentDetailsDialog(Dialog):
         lines.append("文件内容只保存在内存中，不会写入磁盘。")
         for line in lines:
             label = QLabel(line)
+            label.setObjectName("dialogBody")
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
             self.content.addWidget(label)
@@ -215,6 +233,7 @@ class AttachmentConsentDialog(Dialog):
     def __init__(self, parent=None) -> None:
         super().__init__(CONSENT_TITLE, CONSENT_TEXT, parent)
         note = QLabel("同意后可在设置 → 识别、语音与文件 中撤回。")
+        note.setObjectName("dialogBody")
         note.setProperty("muted", True)
         note.setWordWrap(True)
         self.content.addWidget(note)

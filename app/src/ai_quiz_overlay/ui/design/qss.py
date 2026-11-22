@@ -48,8 +48,14 @@ QWidget {{
     color: {colors['text']};
     background: transparent;
 }}
-QMainWindow, QDialog, QWidget#Root {{
+QMainWindow, QWidget#Root {{
     background: {colors['bg']};
+}}
+QDialog {{
+    background: {colors['surface']};
+}}
+QDialog#AppDialog {{
+    background: transparent;
 }}
 QFrame#Card, QWidget#Card, QFrame#SettingsCard {{
     background: {colors['surface']};
@@ -367,7 +373,7 @@ QLabel#emptySubtitle {{
     line-height: 22px;
 }}
 QPushButton#emptyChip {{
-    background: {colors['control']};
+    background: {colors['surface']};
     border: 1px solid {control_border};
     border-radius: {base}px;
     color: {colors['text']};
@@ -379,7 +385,7 @@ QPushButton#emptyChip:hover {{
     background: {colors['hover']};
 }}
 QFrame#AttachmentChip {{
-    background: {colors['control']};
+    background: {colors['surfaceAlt']};
     border: 1px solid {colors['controlBorder']};
     border-radius: {inner}px;
 }}
@@ -388,13 +394,17 @@ QFrame#AttachmentChip:hover {{
     border-color: {colors['controlBorderHover']};
 }}
 QFrame#AttachmentChip[state="error"] {{
-    border-color: {colors['danger']};
+    border: 2px solid {colors['accent']};
 }}
 QLabel#AttachmentBadge {{
     color: {colors['textMuted']};
     font-size: 11px;
     font-weight: 600;
     min-width: 24px;
+}}
+QLabel#AttachmentBadge[state="error"] {{
+    color: {colors['text']};
+    font-weight: 700;
 }}
 QLabel#AttachmentName {{
     color: {colors['text']};
@@ -510,7 +520,7 @@ QLabel#settingsTitle {{
     padding: 0 0 8px 0;
 }}
 QWidget#settingsFooter {{
-    background: {colors['bg']};
+    background: {colors['surface']};
     border-top: 1px solid {colors['border']};
 }}
 QScrollArea#settingsScroll, QWidget#settingsContent,
@@ -622,8 +632,8 @@ QFrame#AssistantBubble {{
     border-radius: {base}px;
 }}
 QFrame#UserBubble {{
-    background: {colors['accentStrong']};
-    border: 1px solid {colors['accentStrong']};
+    background: {colors['accent']};
+    border: 1px solid {colors['accent']};
     border-radius: {base}px;
 }}
 QFrame#ErrorBubble {{
@@ -687,6 +697,19 @@ QLabel#sectionLabel {{
     color: {colors['textMuted']};
     font-size: 12px;
 }}
+QLabel#dialogTitle {{
+    color: {colors['text']};
+    font-size: 16px;
+    font-weight: 600;
+}}
+QLabel#dialogBody {{
+    color: {colors['text']};
+    font-size: 13px;
+    font-weight: 400;
+}}
+QLabel#dialogBody[muted="true"] {{
+    color: {colors['textMuted']};
+}}
 QLabel#screenPreviewImage {{
     background: {colors['well']};
     border: 1px solid {colors['border']};
@@ -709,7 +732,7 @@ QLineEdit#compactInput {{
     padding: 4px 10px;
 }}
 QDialog#officialRiskDialog {{
-    background: {colors['bg']};
+    background: {colors['surface']};
 }}
 QScrollArea#officialRiskScroll {{
     background: transparent;
@@ -730,8 +753,11 @@ QLabel#officialRiskHeading {{
     font-size: 14px;
     font-weight: 600;
 }}
-QLabel#officialRiskBody, QLabel#officialRiskSource,
-QLabel#officialRiskCountdown {{
+QLabel#officialRiskBody {{
+    color: {colors['textMuted']};
+    font-size: 13px;
+}}
+QLabel#officialRiskSource, QLabel#officialRiskCountdown {{
     color: {colors['textMuted']};
     font-size: 12px;
 }}

@@ -1061,6 +1061,7 @@ class MainWindow(QWidget):
         self._page_overlay = overlay
 
         def finish() -> None:
+            overlay.hide()
             overlay.deleteLater()
             if getattr(self, "_page_overlay", None) is overlay:
                 self._page_overlay = None

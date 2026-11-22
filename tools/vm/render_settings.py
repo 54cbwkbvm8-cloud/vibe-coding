@@ -59,6 +59,8 @@ def main() -> int:
         window.show()
         QApplication.processEvents()
         window.show_settings_page()
+        MotionService.instance().finish_all()
+        QApplication.processEvents()
         window.settings_panel._select_page(index)
         MotionService.instance().finish_all()
         QApplication.processEvents()

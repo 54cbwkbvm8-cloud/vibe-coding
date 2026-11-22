@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QRadioButton,
     QScrollArea,
     QScrollBar,
+    QSizePolicy,
     QSlider,
     QStyle,
     QStyledItemDelegate,
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
 
 from .icons import paint_icon
 from .motion import MotionService
+from .flat import paint_flat_surface
 from .inputs import AnimatedLineEdit, AnimatedPlainTextEdit
 from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
@@ -548,7 +550,9 @@ class Segmented(QWidget):
 
     def __init__(self, labels: list[str], parent=None) -> None:
         super().__init__(parent)
-        self.setMinimumHeight(36)
+        self.setFixedHeight(36)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,
+                           QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(3, 3, 3, 3)
         layout.setSpacing(2)
@@ -724,18 +728,24 @@ class Banner(QFrame):
 class Dialog(QDialog):
     def __init__(self, title: str, body: str = "", parent=None) -> None:
         super().__init__(parent)
-        self.setObjectName("Root")
+        self.setObjectName("AppDialog")
         self.setWindowTitle(title)
         self.setModal(True)
-        self.setMinimumWidth(420)
+        self.setWindowFlags(
+            Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setMinimumWidth(480)
+        self.setMaximumWidth(640)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
         heading = QLabel(title)
+        heading.setObjectName("dialogTitle")
         heading.setProperty("subheading", True)
         layout.addWidget(heading)
         if body:
             text = QLabel(body)
+            text.setObjectName("dialogBody")
             text.setWordWrap(True)
             text.setProperty("muted", True)
             text.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -746,6 +756,28 @@ class Dialog(QDialog):
         self.buttons = QHBoxLayout()
         self.buttons.addStretch(1)
         layout.addLayout(self.buttons)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        paint_flat_surface(self, painter, fill_key="surface")
+        painter.end()
+
+    def exec(self) -> int:
+        parent = self.parentWidget()
+        scrim = None
+        if parent is not None:
+            scrim = QWidget(parent)
+            scrim.setAttribute(
+                Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            scrim.setStyleSheet("background: rgba(0, 0, 0, 90);")
+            scrim.setGeometry(parent.rect())
+            scrim.show()
+            scrim.raise_()
+        try:
+            return super().exec()
+        finally:
+            if scrim is not None:
+                scrim.deleteLater()
 
     def add_button(self, text: str, role: str = "secondary") -> Button:
         button = Button(text, role)
