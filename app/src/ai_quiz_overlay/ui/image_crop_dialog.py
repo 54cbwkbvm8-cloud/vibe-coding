@@ -28,7 +28,10 @@ from ..services.personalization_assets import (
     masked_circle,
     render_square_crop,
 )
-from ..theme import APP_STYLE
+from .design.qss import build_qss
+from .design.mode import widget_mode
+from .design.radius import BASE_RADIUS
+from .design.theme import TOKENS
 from .brand_assets import load_app_icon
 
 
@@ -45,10 +48,11 @@ class CropCanvas(QWidget):
         self.setMinimumSize(360, 360)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
+        dark = TOKENS["dark"]
         self.setStyleSheet(
-            "background-color: rgba(8, 12, 24, 220);"
-            "border: 1px solid rgba(255,255,255,45);"
-            "border-radius: 16px;"
+            f"background-color: {dark['bg']};"
+            f"border: 1px solid {dark['controlBorder']};"
+            f"border-radius: {BASE_RADIUS}px;"
         )
 
     @property
@@ -181,7 +185,7 @@ class ImageCropDialog(QDialog):
             )
         )
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.resize(820, 720)
 
         layout = QVBoxLayout(self)

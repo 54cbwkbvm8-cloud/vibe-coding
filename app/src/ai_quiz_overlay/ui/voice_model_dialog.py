@@ -25,7 +25,9 @@ from ..services.voice_models import (
     import_model_directory,
     install_model_from_source,
 )
-from ..theme import APP_STYLE
+from .design.flat import paint_flat_surface
+from .design.qss import build_qss
+from .design.mode import widget_mode
 from ..win32.acrylic import apply_acrylic_material
 from ..win32.topmost import TopmostError, apply_topmost
 from ..win32.window_style import WindowStyleError, set_no_activate
@@ -89,7 +91,7 @@ class VoiceModelDialog(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.resize(620, 430)
         self.setWindowTitle(
             self._brand_runtime.dialog_title(
@@ -298,15 +300,8 @@ class VoiceModelDialog(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        self._glass_cache = self._background_renderer.pixmap_for(
-            self.width(),
-            self.height(),
-            self.devicePixelRatioF(),
-            opacity=0.92,
-            active=self.isActiveWindow(),
-        )
-        if self._glass_cache is not None:
-            painter.drawPixmap(0, 0, self._glass_cache)
+        paint_flat_surface(self, painter)
+        painter.end()
 
     def _invalidate_glass_cache(self) -> None:
         self._glass_cache = None

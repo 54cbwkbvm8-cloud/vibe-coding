@@ -6,7 +6,8 @@ from collections.abc import Callable
 import time
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QPainter, QPaintEvent
+from PySide6.QtGui import (QCloseEvent, QColor, QKeyEvent, QPainter,
+                           QPaintEvent, QPalette)
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -27,7 +28,10 @@ from ..services.official_web import (
     OFFICIAL_LOGIN_TERMS_READ_DATE,
     OFFICIAL_LOGIN_TERMS_URL,
 )
-from ..theme import THEME
+from .design.flat import paint_flat_surface
+from .design.qss import build_qss
+from .design.mode import widget_mode
+from .design.theme import TOKENS
 from .glass_checkbox import GlassCheckBox
 from .personalized_background import GlassSurfaceRenderer
 
@@ -105,6 +109,7 @@ class OfficialWebRiskDialog(QDialog):
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.resize(720, 760)
         self._build_ui()
         self._timer = QTimer(self)
@@ -199,6 +204,12 @@ class OfficialWebRiskDialog(QDialog):
         source.setObjectName("officialRiskSource")
         source.setTextFormat(Qt.TextFormat.RichText)
         source.setOpenExternalLinks(True)
+        palette = source.palette()
+        colors = TOKENS[widget_mode(self)]
+        palette.setColor(QPalette.ColorRole.Link, QColor(colors["text"]))
+        palette.setColor(
+            QPalette.ColorRole.LinkVisited, QColor(colors["text"]))
+        source.setPalette(palette)
         source.setWordWrap(True)
         layout.addWidget(source)
 
@@ -297,15 +308,8 @@ class OfficialWebRiskDialog(QDialog):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        glass = self._glass_renderer.pixmap_for(
-            max(1, self.width()),
-            max(1, self.height()),
-            self.devicePixelRatioF(),
-            opacity=0.98,
-            active=self.isActiveWindow(),
-        )
-        if not glass.isNull():
-            painter.drawPixmap(0, 0, glass)
+        paint_flat_surface(self, painter)
+        painter.end()
 
     def showEvent(self, event) -> None:
         self._showing = True

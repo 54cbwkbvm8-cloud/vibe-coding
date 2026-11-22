@@ -37,7 +37,9 @@ from PySide6.QtWidgets import (
 
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
-from ..theme import APP_STYLE
+from .design.qss import build_qss
+from .design.theme import TOKENS
+from .design.mode import widget_mode
 from ..win32.acrylic import apply_acrylic_material
 from ..win32.topmost import TopmostError, apply_topmost
 from ..win32.window_style import (
@@ -93,23 +95,24 @@ class MicrophoneButton(QToolButton):
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colors = TOKENS[widget_mode(self)]
         listening = bool(self.property("listening"))
         hovered = self.underMouse() or self.hasFocus()
-        background = QColor(255, 198, 92, 70 if listening else 28)
-        if hovered and not listening:
-            background = QColor(255, 255, 255, 42)
-        painter.setPen(
-            QPen(
-                QColor(255, 226, 152, 190)
-                if listening
-                else QColor(255, 255, 255, 75),
-                1,
-            )
-        )
-        painter.setBrush(background)
+        if listening:
+            fill = QColor(colors["accent"])
+            border = QColor(colors["accent"])
+            ink = QColor(colors["accentText"])
+        else:
+            fill = QColor(colors["controlHover"] if hovered
+                          else colors["control"])
+            border = QColor(colors["controlBorderHover"] if hovered
+                            else colors["controlBorder"])
+            ink = QColor(colors["text"])
+        painter.setPen(QPen(border, 1))
+        painter.setBrush(fill)
         painter.drawEllipse(self.rect().adjusted(1, 1, -1, -1))
         pen = QPen(
-            QColor(255, 229, 166) if listening else QColor(235, 239, 249),
+            ink,
             1.8,
             Qt.PenStyle.SolidLine,
             Qt.PenCapStyle.RoundCap,
@@ -205,7 +208,7 @@ class AssistantInputBar(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.setFixedHeight(72)
 
         layout = QHBoxLayout(self)
@@ -418,7 +421,7 @@ class AssistantBubble(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.installEventFilter(self)
         self.resize(520, 380)
 

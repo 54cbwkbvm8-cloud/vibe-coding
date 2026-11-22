@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from ..services.screenshot_geometry import selection_to_image_rect
+from .design.theme import TOKENS
 
 
 class ScreenshotOverlay(QWidget):
@@ -53,10 +54,11 @@ class ScreenshotOverlay(QWidget):
 
         self.size_label = QLabel(self)
         self.size_label.setFont(QFont("Microsoft YaHei UI", 10))
+        dark = TOKENS["dark"]
         self.size_label.setStyleSheet(
-            "color:white;background:rgba(16,19,25,210);"
-            "border:1px solid rgba(255,255,255,90);"
-            "border-radius:5px;padding:4px 8px;"
+            f"color:{dark['text']};background:{dark['surface']};"
+            f"border:1px solid {dark['controlBorder']};"
+            "border-radius:10px;padding:4px 8px;"
         )
         self.size_label.hide()
 
@@ -71,16 +73,19 @@ class ScreenshotOverlay(QWidget):
             button.setFixedSize(72, 34)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(
-                "QPushButton{color:#f5f7fa;background:#202630;"
-                "border:1px solid #3b4553;border-radius:7px;}"
-                "QPushButton:hover{background:#2d3541;}"
+                f"QPushButton{{color:{dark['text']};"
+                f"background:{dark['control']};"
+                f"border:1px solid {dark['controlBorder']};"
+                "border-radius:10px;}"
+                f"QPushButton:hover{{background:{dark['controlHover']};}}"
             )
             button.hide()
 
         self.confirm_button.setStyleSheet(
-            "QPushButton{color:#171a20;background:#e2b96f;"
-            "border:none;border-radius:7px;font-weight:700;}"
-            "QPushButton:hover{background:#efc982;}"
+            f"QPushButton{{color:{dark['accentText']};"
+            f"background:{dark['accentStrong']};"
+            "border:none;border-radius:10px;font-weight:700;}"
+            f"QPushButton:hover{{background:{dark['accentStrongHover']};}}"
         )
         self.confirm_button.clicked.connect(self._confirm)
         self.reselect_button.clicked.connect(self._reset_selection)
@@ -109,7 +114,7 @@ class ScreenshotOverlay(QWidget):
             painter.setClipRect(self._selection)
             painter.drawPixmap(self.rect(), self._screenshot)
             painter.restore()
-            painter.setPen(QPen(QColor("#f0c777"), 2))
+            painter.setPen(QPen(QColor(TOKENS["dark"]["accentStrong"]), 2))
             painter.drawRect(self._selection.adjusted(1, 1, -1, -1))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:

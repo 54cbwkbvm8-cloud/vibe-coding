@@ -687,6 +687,77 @@ QLabel#sectionLabel {{
     color: {colors['textMuted']};
     font-size: 12px;
 }}
+QLabel#screenPreviewImage {{
+    background: {colors['well']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QPlainTextEdit#screenPromptEdit {{
+    background: {colors['field']};
+    border: 1px solid {control_border};
+    border-radius: {base}px;
+    padding: 8px 10px;
+}}
+QLabel#listeningLabel {{
+    color: {colors['textMuted']};
+    font-size: 12px;
+}}
+QLineEdit#compactInput {{
+    background: {colors['field']};
+    border: 1px solid {control_border};
+    border-radius: {base}px;
+    padding: 4px 10px;
+}}
+QDialog#officialRiskDialog {{
+    background: {colors['bg']};
+}}
+QScrollArea#officialRiskScroll {{
+    background: transparent;
+    border: none;
+}}
+QWidget#officialRiskSection {{
+    background: {colors['surface']};
+    border: 1px solid {colors['border']};
+    border-radius: {base}px;
+}}
+QLabel#officialRiskTitle {{
+    color: {colors['text']};
+    font-size: 22px;
+    font-weight: 600;
+}}
+QLabel#officialRiskHeading {{
+    color: {colors['text']};
+    font-size: 14px;
+    font-weight: 600;
+}}
+QLabel#officialRiskBody, QLabel#officialRiskSource,
+QLabel#officialRiskCountdown {{
+    color: {colors['textMuted']};
+    font-size: 12px;
+}}
+QLabel#officialRiskPrompt {{
+    color: {colors['text']};
+    font-size: 13px;
+}}
+QLineEdit#officialRiskConfirmEdit {{
+    background: {colors['field']};
+    border: 1px solid {control_border};
+    border-radius: {base}px;
+    padding: 4px 10px;
+}}
+QFrame#settingsDivider {{
+    background: {colors['borderSubtle']};
+    max-height: 1px;
+}}
+QLabel#settingsGroupTitle {{
+    color: {colors['text']};
+    font-size: 14px;
+    font-weight: 600;
+}}
+QLabel#settingsHint {{
+    color: {colors['textMuted']};
+    font-size: 12px;
+}}
 """
 
 
@@ -704,6 +775,8 @@ def build_palette(mode: str):
     palette.setColor(QPalette.ColorRole.Highlight, QColor(colors["accent"]))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor(colors["accentText"]))
     palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(colors["textMuted"]))
+    palette.setColor(QPalette.ColorRole.Link, QColor(colors["text"]))
+    palette.setColor(QPalette.ColorRole.LinkVisited, QColor(colors["text"]))
     palette.setColor(QPalette.ColorRole.ToolTipBase, QColor(colors["surface"]))
     palette.setColor(QPalette.ColorRole.ToolTipText, QColor(colors["text"]))
     disabled = QPalette.ColorGroup.Disabled

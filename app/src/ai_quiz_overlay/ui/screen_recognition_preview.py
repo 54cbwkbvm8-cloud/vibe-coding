@@ -24,7 +24,9 @@ from PySide6.QtWidgets import (
 from ..config import DEFAULT_SCREEN_RECOGNITION_PROMPT
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
-from ..theme import APP_STYLE
+from .design.flat import paint_flat_surface
+from .design.qss import build_qss
+from .design.mode import widget_mode
 from ..win32.acrylic import apply_acrylic_material
 from ..win32.topmost import TopmostError, apply_topmost
 from ..win32.window_style import (
@@ -73,7 +75,7 @@ class ScreenRecognitionPreview(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(build_qss(widget_mode(self)))
         self.resize(600, 540)
 
         layout = QVBoxLayout(self)
@@ -86,13 +88,6 @@ class ScreenRecognitionPreview(QWidget):
         self.thumbnail.setObjectName("screenPreviewImage")
         self.thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumbnail.setMinimumHeight(220)
-        self.thumbnail.setStyleSheet(
-            "QLabel#screenPreviewImage {"
-            "background-color: rgba(8, 12, 24, 185);"
-            "border: 1px solid rgba(255,255,255,38);"
-            "border-radius: 16px;"
-            "}"
-        )
         layout.addWidget(self.thumbnail, 1)
         self.prompt = QPlainTextEdit()
         self.prompt.setObjectName("screenPromptEdit")
@@ -252,15 +247,8 @@ class ScreenRecognitionPreview(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        self._glass_cache = self._background_renderer.pixmap_for(
-            self.width(),
-            self.height(),
-            self.devicePixelRatioF(),
-            opacity=self._opacity,
-            active=self.isActiveWindow(),
-        )
-        if self._glass_cache is not None:
-            painter.drawPixmap(0, 0, self._glass_cache)
+        paint_flat_surface(self, painter, self._opacity)
+        painter.end()
 
     def _invalidate_glass_cache(self) -> None:
         self._glass_cache = None

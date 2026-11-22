@@ -1360,7 +1360,11 @@ class MainWindow(QWidget):
             overlay.show()
             overlay.raise_()
         self._theme_mode = mode
-        self.setStyleSheet(build_qss(mode))
+        qss = build_qss(mode)
+        self.setStyleSheet(qss)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(qss)
         self.theme_applied.emit(mode)
         app = QApplication.instance()
         if app is not None:
