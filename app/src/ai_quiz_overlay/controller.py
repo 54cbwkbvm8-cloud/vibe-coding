@@ -228,6 +228,8 @@ class ApplicationController(QObject):
 
         self.session_store = ConversationStore()
         self.window = MainWindow(self.session_store)
+        self.pet_bridge = PetBridgeListener(self)
+        QTimer.singleShot(0, self.pet_bridge.start)
         self.window.apply_brand(self._brand_runtime)
         self.window.restore_saved_geometry(self._config.window_geometry)
         self.window.load_api_settings(self._config, self._api_key)
@@ -283,6 +285,11 @@ class ApplicationController(QObject):
         self.tray.about_requested.connect(self.show_about)
         self.tray.exit_requested.connect(self.request_exit)
         self.window.shutdown_complete.connect(self.finish_exit)
+        self.pet_bridge.bubble_event.connect(
+            self._on_bubble_event, Qt.ConnectionType.QueuedConnection)
+        self.pet_bridge.status_changed.connect(self._on_bridge_status)
+        self.window.theme_applied.connect(
+            self.pet_bridge.resend_theme)
         self.window.settings_requested.connect(self.open_settings)
         self.window.settings_back_requested.connect(self.close_settings)
         self.window.attachment_consent_granted.connect(
@@ -762,6 +769,7 @@ class ApplicationController(QObject):
         self.official_web_process.show()
 
     def _fallback_browser_to_api(self, message: str) -> None:
+        self.pet_bridge.stop()
         self.official_web_process.stop()
         previous = self._config
         updated = replace(
@@ -1206,6 +1214,23 @@ class ApplicationController(QObject):
         self.tray.deleteLater()
         self.hotkeys.deleteLater()
         QTimer.singleShot(0, self._app.quit)
+
+    @Slot(str)
+    def _on_bubble_event(self, action: str) -> None:
+        if action == "show":
+            self.window.show_chat_page()
+            self.window.show_overlay()
+        elif action == "copy":
+            self.window.show_status("已复制")
+        elif action == "close":
+            self.window.hide_notice()
+
+    @Slot(bool)
+    def _on_bridge_status(self, connected: bool) -> None:
+        if not connected:
+            self.window.show_status("桌宠气泡未连接，使用应用内气泡")
+        else:
+            self.window.show_status("桌宠气泡已连接")
 
     @Slot()
     def cleanup(self) -> None:

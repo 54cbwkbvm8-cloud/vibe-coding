@@ -809,6 +809,12 @@ class ChatMessageList(SmoothScrollArea):
         )
 
     def _scroll_bottom(self) -> None:
+        try:
+            import shiboken6
+            if not shiboken6.isValid(self):
+                return
+        except Exception:
+            pass
         bar = self.verticalScrollBar()
         MotionService.instance().animate_value(
             f"message-scroll-{id(bar)}", bar.value(), bar.maximum(),

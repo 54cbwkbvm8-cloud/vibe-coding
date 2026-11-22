@@ -124,6 +124,9 @@ class MainWindow(QWidget):
     hotkey_recording_started = Signal()
     hotkey_recording_finished = Signal()
     settings_back_requested = Signal()
+    attachment_consent_granted = Signal()
+    attachment_consent_revoked = Signal()
+    theme_applied = Signal(str)
     assistant_ball_size_preview = Signal(int)
     screen_consent_revoked = Signal()
     voice_consent_revoked = Signal()
@@ -1358,6 +1361,7 @@ class MainWindow(QWidget):
             overlay.raise_()
         self._theme_mode = mode
         self.setStyleSheet(build_qss(mode))
+        self.theme_applied.emit(mode)
         app = QApplication.instance()
         if app is not None:
             app.setPalette(build_palette(mode))
