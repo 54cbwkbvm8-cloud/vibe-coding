@@ -972,7 +972,7 @@ class GlassUITests(unittest.TestCase):
         scroll.setValue(scroll.maximum())
         self.app.processEvents()
         viewport = panel.scroll_areas[PAGE_RECOGNITION].viewport()
-        bottom_control = panel.browser_clipboard_seconds_spin
+        bottom_control = panel.attachment_revoke_button
         button_pos = bottom_control.mapTo(
             viewport,
             QPoint(0, 0),

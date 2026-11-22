@@ -148,9 +148,7 @@ class AttachmentWorkerTests(unittest.TestCase):
         "内存上限只在 Windows 上实施",
     )
     def test_memory_cap_terminates_child(self) -> None:
-        # Job Object 生效时，超出上限的分配会以 MemoryError 结束并返回
-        # parse_failed；若 Job Object 无法创建，工作集兜底会杀掉子进程并
-        # 返回 memory。两种情况都断言子进程已死且结果不是 ok。
+        # 两条路径（Job Object / 工作集兜底）都归为 memory。
         with tempfile.TemporaryDirectory() as directory:
             path = _write(directory, "memory.txt", b"memory")
             capture = _PopenCapture()
@@ -167,8 +165,7 @@ class AttachmentWorkerTests(unittest.TestCase):
                     ],
                 )
 
-        self.assertNotEqual(result.code, "ok")
-        self.assertIn(result.code, {"error", "crashed", "memory"})
+        self.assertEqual(result.code, "memory")
         self.assertEqual(len(capture.processes), 1)
         self.assertIsNotNone(capture.processes[0].poll())
 

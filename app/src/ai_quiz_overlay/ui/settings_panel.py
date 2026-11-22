@@ -305,6 +305,7 @@ class SettingsValues:
     theme: str = "system"
     motion_mode: str = "system"
     control_emphasis: str = "更轻"
+    attachment_token_budget: int = 48000
 
     @property
     def hotkey(self) -> str:
@@ -1316,6 +1317,15 @@ class SettingsPanel(QWidget):
         file_hint.setObjectName("settingsHint")
         file_hint.setWordWrap(True)
         layout.addWidget(file_hint)
+        self.attachment_token_spin = LargeSpinBox()
+        self.attachment_token_spin.setObjectName("largeSpinBox")
+        self.attachment_token_spin.setRange(1000, 200000)
+        self.attachment_token_spin.setSingleStep(1000)
+        self.attachment_token_spin.setSuffix(" tokens")
+        self.attachment_token_spin.setValue(48000)
+        layout.addWidget(self._setting_row(
+            "附件文本预算", self.attachment_token_spin,
+            260, "默认 48,000，上限 200,000；超出部分会标记跳过。"))
         self.attachment_consent_label = QLabel("尚未同意：添加文件时会先询问")
         self.attachment_consent_label.setObjectName("settingsHint")
         self.attachment_consent_label.setWordWrap(True)
@@ -2012,6 +2022,8 @@ class SettingsPanel(QWidget):
                 getattr(config, "control_emphasis", "更轻"), 1
             )
             self.emphasis_segmented._group.button(emphasis_index).setChecked(True)
+            self.attachment_token_spin.setValue(
+                getattr(config, "attachment_token_budget", 48000))
         self.acrylic_checkbox.setEnabled(True)
         self.acrylic_status_label.clear()
         self.acrylic_status_label.hide()
@@ -2056,6 +2068,7 @@ class SettingsPanel(QWidget):
             control_emphasis=("轻", "更轻", "极淡")[
                 max(0, min(2, self.emphasis_segmented.current()))
             ],
+            attachment_token_budget=self.attachment_token_spin.value(),
             assistant_ball_persistent=(
                 self.assistant_ball_persistent_checkbox.isChecked()
             ),

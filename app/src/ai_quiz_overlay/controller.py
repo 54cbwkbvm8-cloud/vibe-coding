@@ -1636,6 +1636,7 @@ class ApplicationController(QObject):
                 theme=values.theme,
                 motion_mode=values.motion_mode,
                 attachment_consent_version=self._config.attachment_consent_version,
+                attachment_token_budget=values.attachment_token_budget,
                 control_emphasis=values.control_emphasis,
                 compact_mode=self.window.is_compact,
                 base_url=validate_base_url(values.base_url),

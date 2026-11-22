@@ -119,6 +119,10 @@ class ChatProviderTests(unittest.TestCase):
             finally:
                 stream.close()
             self.assertIn("结果是 5", answer)
+            requests = server.recorded_requests()
+            self.assertTrue(requests)
+            self.assertEqual(requests[0]["thinking"], {"type": "disabled"})
+            self.assertTrue(requests[0]["stream"])
             self.assertIsNone(provider.image_support_error("deepseek-flash"))
         finally:
             server.stop()

@@ -138,3 +138,31 @@ def prune_old_attachments(messages: list[dict], max_chars: int) -> int:
         used -= len(block) - len(notice)
         removed += 1
     return removed
+
+def clear_attachment_blocks(messages: list[dict]) -> int:
+    """Replace every attachment block with a notice, keeping quoted names."""
+
+    removed = 0
+    for message in messages:
+        content = message.get("content")
+        if not isinstance(content, str) or "<attachments>" not in content:
+            continue
+        start = content.find("<attachments>")
+        end = content.find("</attachments>", start)
+        if end < 0:
+            continue
+        end += len("</attachments>")
+        block = content[start:end]
+        names = [
+            piece.split('name="', 1)[1].split('"', 1)[0]
+            for piece in block.split("<attachment ")[1:]
+            if 'name="' in piece
+        ]
+        quoted = "、".join(f"“{name}”" for name in names) or "附件"
+        notice = (
+            f"[本会话的附件内容已清除：{quoted}；"
+            "文件名摘要保留，需要时可重新添加。]"
+        )
+        message["content"] = content[:start] + notice + content[end:]
+        removed += 1
+    return removed

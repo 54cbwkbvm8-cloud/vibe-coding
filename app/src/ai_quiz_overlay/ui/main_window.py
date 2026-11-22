@@ -47,6 +47,7 @@ from ..config import AppConfig, WindowGeometry
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
 from ..services.attachment_session import CONSENT_VERSION, compose_prompt
+from ..services.deepseek_pricing import estimate_input_cost
 from ..services.conversation_store import ConversationStore
 from ..services.chat_provider import (
     ChatRequest,
@@ -356,6 +357,9 @@ class MainWindow(QWidget):
             self.attachment_manager.add_paths)
         self.input_bar.files_pasted.connect(
             self.attachment_manager.add_paths)
+        self.input_bar.files_clear_requested.connect(
+            self.clear_attachment_content)
+        self.input_bar.set_cost_estimator(self._estimate_attachment_cost)
         self.attachment_manager.notice.connect(self.show_notice)
         self.attachment_manager.consent_required.connect(
             self._attachment_consent)
@@ -1253,6 +1257,21 @@ class MainWindow(QWidget):
     def apply_motion_setting(self, mode: str) -> None:
         MotionService.instance().set_mode(mode)
 
+    def _estimate_attachment_cost(self, tokens: int):
+        model = (
+            self._api_config.model if self._api_config is not None
+            else "deepseek-flash"
+        )
+        return estimate_input_cost(tokens, model)
+
+    def clear_attachment_content(self) -> None:
+        removed = self._chat_session.clear_attachment_content()
+        self.attachment_manager.clear()
+        self.show_notice(
+            "已清除本会话的附件内容；文件名摘要保留。"
+            if removed else "本会话没有可清除的附件内容。"
+        )
+
     def _choose_attachment_files(self) -> None:
         from PySide6.QtWidgets import QFileDialog
         paths, _filter = QFileDialog.getOpenFileNames(
@@ -1533,7 +1552,9 @@ class MainWindow(QWidget):
                 "请解答这张截图中的题目。" if pending_image is not None
                 else "请阅读这些附件。"
             )
-        api_text, display_text, skipped = compose_prompt(question, drafts)
+        budget = getattr(self._api_config, "attachment_token_budget", 48000)
+        api_text, display_text, skipped = compose_prompt(
+            question, drafts, token_budget=budget)
 
         source = self._pending_source
         if not source and screen_recognition:

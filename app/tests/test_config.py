@@ -657,6 +657,19 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_config(path)
 
+    def test_attachment_token_budget_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            self.assertEqual(load_config(path).attachment_token_budget, 48000)
+            save_config(AppConfig(attachment_token_budget=200000), path)
+            self.assertEqual(load_config(path).attachment_token_budget, 200000)
+            path.write_text(
+                json.dumps({"attachment_token_budget": 500}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_config(path)
+
     def test_control_emphasis_round_trip_and_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"

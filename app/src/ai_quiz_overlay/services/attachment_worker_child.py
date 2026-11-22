@@ -115,6 +115,10 @@ def main(argv: list[str]) -> int:
     except AttachmentError as error:
         _write_payload({"ok": False, "error": error.code})
         return 0
+    except MemoryError:
+        # 内存上限触发的分配失败与工作集兜底统一归为 memory。
+        _write_payload({"ok": False, "error": "memory"})
+        return 0
     except Exception:
         _write_payload({"ok": False, "error": "parse_failed"})
         return 0

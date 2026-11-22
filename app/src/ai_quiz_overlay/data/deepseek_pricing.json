@@ -1,0 +1,28 @@
+{
+  "source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
+  "read_date": "2026-11-22",
+  "verified_by": "用户侧助手",
+  "currency": "CNY",
+  "unit": "per_million_tokens",
+  "note": "估算，以官方为准；价格可能变动",
+  "timezone": "Asia/Shanghai(UTC+8)",
+  "models": {
+    "deepseek-flash": {
+      "aliases": ["deepseek-v4-flash", "deepseek-v4-flash-vision-exp"],
+      "input_cache_hit": {"idle": 0.02, "peak": 0.04},
+      "input_cache_miss": {"idle": 1.0, "peak": 2.0},
+      "output": {"idle": 4.0, "peak": 8.0}
+    },
+    "deepseek-v4-pro": {
+      "aliases": [],
+      "input_cache_miss": {"idle": 4.5, "peak": 9.0},
+      "output": {"idle": 13.5, "peak": 27.0}
+    }
+  },
+  "peak_windows": [
+    {"weekdays": [0, 1, 2, 3, 4], "start": "09:00", "end": "12:00"},
+    {"weekdays": [0, 1, 2, 3, 4], "start": "14:00", "end": "18:00"}
+  ],
+  "holidays_known": false,
+  "holiday_note": "法定节假日无法判断，按工作日计算；结果标注估算"
+}

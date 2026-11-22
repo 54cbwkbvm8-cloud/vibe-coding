@@ -144,6 +144,9 @@ def parse_in_subprocess(
         return WorkerResult(code=reason)
 
     if process.returncode != 0:
+        # STATUS_NO_MEMORY 等原生分配失败也归为内存超限。
+        if process.returncode in (0xC0000017, -1073741801):
+            return WorkerResult(code=RESULT_MEMORY)
         return WorkerResult(code=RESULT_CRASHED)
 
     return _decode_child_output(stdout)
@@ -273,10 +276,10 @@ def _decode_child_output(stdout: bytes) -> WorkerResult:
 
     ok = payload.get("ok")
     if ok is False:
-        return WorkerResult(
-            code=RESULT_ERROR,
-            error_code=_sanitize_error_code(payload.get("error")),
-        )
+        error_code = _sanitize_error_code(payload.get("error"))
+        if error_code in ("memory", "out_of_memory"):
+            return WorkerResult(code=RESULT_MEMORY, error_code=error_code)
+        return WorkerResult(code=RESULT_ERROR, error_code=error_code)
     if ok is not True:
         return WorkerResult(code=RESULT_CRASHED)
 

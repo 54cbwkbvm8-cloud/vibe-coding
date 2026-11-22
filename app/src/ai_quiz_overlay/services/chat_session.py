@@ -91,6 +91,10 @@ class ChatSession:
             *self._messages,
         ])
 
+    def clear_attachment_content(self) -> int:
+        from .attachment_session import clear_attachment_blocks
+        return clear_attachment_blocks(self._messages)
+
     def prune_attachment_history(self, max_chars: int = 480_000) -> int:
         from .attachment_session import prune_old_attachments
         return prune_old_attachments(self._messages, max_chars)

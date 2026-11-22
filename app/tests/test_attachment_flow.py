@@ -111,6 +111,62 @@ class CompositionTests(unittest.TestCase):
         self.assertNotIn("secret", display["content"])
         self.assertEqual(display["attachments"], ["a.txt"])
 
+    def test_session_clear_keeps_display_summary(self) -> None:
+        session = ChatSession()
+        session.begin_turn(
+            "q\n\n<attachments><attachment name=\"a.txt\">secret</attachment>"
+            "</attachments>",
+            display_text="q\n\n附件：“a.txt”",
+            attachment_names=["a.txt"],
+        )
+        self.assertEqual(session.clear_attachment_content(), 1)
+        self.assertNotIn("secret", session.messages[0]["content"])
+        self.assertIn("已清除", session.messages[0]["content"])
+        self.assertIn("a.txt", session.messages[0]["content"])
+        self.assertIn("a.txt", session.display_messages[0]["content"])
+
+    def test_details_dialog_clear_signal_and_context_note(self) -> None:
+        from ai_quiz_overlay.ui.chat.attachment_ui import (
+            AttachmentDetailsDialog,
+        )
+        dialog = AttachmentDetailsDialog(_draft())
+        seen: list[bool] = []
+        dialog.clear_requested.connect(lambda: seen.append(True))
+        dialog.clear_requested.emit()
+        self.assertEqual(seen, [True])
+        texts = " ".join(
+            label.text() for label in dialog.findChildren(QLabel))
+        self.assertIn("上下文", texts)
+        self.assertIn("重复计入", texts)
+        dialog.deleteLater()
+
+    def test_cost_estimator_is_shown_in_composer_hint(self) -> None:
+        from ai_quiz_overlay.services.deepseek_pricing import (
+            CostEstimate,
+        )
+        app = QApplication.instance() or QApplication([])
+        manager = AttachmentManager(
+            parser=lambda *a, **k: WorkerResult("ok", _attachment()),
+            consent_version=1)
+        self.addCleanup(manager.shutdown)
+        bar = ChatInputBar()
+        bar.set_attachment_manager(manager)
+        bar.set_cost_estimator(lambda tokens: CostEstimate(
+            0.0042, True, 2.0, "CNY", "估算"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "a.txt"
+            path.write_text("hello", encoding="utf-8")
+            manager.add_paths([str(path)])
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not manager.ready_drafts:
+                app.processEvents()
+                time.sleep(0.01)
+        app.processEvents()
+        text = bar.hint.text()
+        self.assertIn("输入约 ¥0.0042", text)
+        self.assertIn("估算", text)
+        bar.deleteLater()
+
     def test_format_size_and_summary(self) -> None:
         self.assertEqual(format_size(900), "900 B")
         self.assertEqual(format_size(2048), "2 KB")

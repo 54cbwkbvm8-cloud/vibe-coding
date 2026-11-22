@@ -147,6 +147,7 @@ class ChatInputBar(QWidget):
     files_requested = Signal()
     files_dropped = Signal(list)
     files_pasted = Signal(list)
+    files_clear_requested = Signal()
 
     def __init__(self, parent=None, compact: bool = False) -> None:
         super().__init__(parent)
@@ -239,10 +240,16 @@ class ChatInputBar(QWidget):
     def set_attachment_manager(self, manager) -> None:
         self._attachment_manager = manager
         self._attachment_strip = AttachmentStrip(manager)
+        self._attachment_strip.clear_content_requested.connect(
+            self.files_clear_requested.emit)
         self._attachment_host_layout.addWidget(self._attachment_strip)
         self._attachment_host.setVisible(True)
         manager.changed.connect(self._update_send_enabled)
         manager.notice.connect(lambda _text: self._update_send_enabled())
+
+    def set_cost_estimator(self, estimator) -> None:
+        self._cost_estimator = estimator
+        self._update_send_enabled()
 
     def _update_send_enabled(self) -> None:
         manager = getattr(self, "_attachment_manager", None)
@@ -255,8 +262,16 @@ class ChatInputBar(QWidget):
             ready = len(manager.ready_drafts)
             errors = sum(
                 1 for draft in manager.drafts if draft.status == "error")
+            cost = ""
+            estimator = getattr(self, "_cost_estimator", None)
+            if estimator is not None and manager.tokens:
+                estimate = estimator(manager.tokens)
+                if estimate is not None:
+                    cost = (
+                        f"，输入约 ¥{estimate.cost_cny:.4f}（估算，以官方为准）")
             self.hint.setText(
                 f"将发送 {ready} 个文件，约 {manager.tokens} tokens"
+                + cost
                 + (f"；已跳过 {errors} 个" if errors else "")
             )
         else:

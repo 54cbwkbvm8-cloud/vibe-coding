@@ -94,7 +94,8 @@ class AttachmentChip(QFrame):
             self.meta.setText(
                 f"{draft.display_size} · {draft.token_estimate} tokens")
         elif draft.status == "error":
-            self.meta.setText("解析失败")
+            self.meta.setText(
+                "内存不足" if draft.error_code == "memory" else "解析失败")
         else:
             self.meta.setText(_STATUS.get(draft.status, draft.status))
         self.setProperty("state", draft.status)
@@ -124,6 +125,8 @@ def _badge(draft: AttachmentDraft) -> str:
 
 class AttachmentStrip(QWidget):
     """One row of chips above the Composer input."""
+
+    clear_content_requested = Signal()
 
     def __init__(self, manager, parent=None) -> None:
         super().__init__(parent)
@@ -159,13 +162,17 @@ class AttachmentStrip(QWidget):
         draft = next(
             (d for d in self._manager.drafts if d.id == draft_id), None)
         if draft is not None:
-            AttachmentDetailsDialog(draft, self).exec()
+            dialog = AttachmentDetailsDialog(draft, self)
+            dialog.clear_requested.connect(self.clear_content_requested.emit)
+            dialog.exec()
 
     def _remove(self, draft_id: str) -> None:
         self._manager.remove(draft_id)
 
 
 class AttachmentDetailsDialog(Dialog):
+    clear_requested = Signal()
+
     def __init__(self, draft: AttachmentDraft, parent=None) -> None:
         super().__init__("附件详情", "", parent)
         lines = [
@@ -178,15 +185,25 @@ class AttachmentDetailsDialog(Dialog):
             if draft.attachment is not None and draft.attachment.truncated:
                 lines.append("内容过长，已截断并标记。")
         elif draft.status == "error":
-            lines.append("这个文件没有被读取或发送，可以删除后换一个文件。")
+            lines.append(
+                "内存不足，已停止解析。" if draft.error_code == "memory"
+                else "这个文件没有被读取或发送，可以删除后换一个文件。")
+        lines.append(
+            "文件内容会留在本会话上下文中，后续追问会重复计入输入费用。")
         lines.append("文件内容只保存在内存中，不会写入磁盘。")
         for line in lines:
             label = QLabel(line)
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
             self.content.addWidget(label)
+        clear = self.add_button("清除本会话的文件内容", "secondary")
+        clear.clicked.connect(self._clear)
         self._ok = self.add_button("关闭", "secondary")
         self._ok.clicked.connect(self.accept)
+
+    def _clear(self) -> None:
+        self.clear_requested.emit()
+        self.accept()
 
 
 class AttachmentConsentDialog(Dialog):

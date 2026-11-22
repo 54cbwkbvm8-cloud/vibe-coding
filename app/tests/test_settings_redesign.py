@@ -145,6 +145,10 @@ class SettingsRedesignTests(unittest.TestCase):
             lambda: emitted.append(True))
         panel.attachment_revoke_button.click()
         self.assertEqual(emitted, [True])
+        panel.attachment_token_spin.setValue(120000)
+        self.assertEqual(panel.values().attachment_token_budget, 120000)
+        panel.set_values(AppConfig(attachment_token_budget=64000), None)
+        self.assertEqual(panel.attachment_token_spin.value(), 64000)
         panel.deleteLater()
 
     def test_pet_page_is_greyed_out_without_bridge(self) -> None:

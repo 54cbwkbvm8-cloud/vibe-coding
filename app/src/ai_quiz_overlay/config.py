@@ -146,6 +146,7 @@ class AppConfig:
     voice_start_tone_enabled: bool = DEFAULT_VOICE_START_TONE_ENABLED
     voice_consent_version: int = 0
     attachment_consent_version: int = 0
+    attachment_token_budget: int = 48000
     official_login_consent_version: int = 0
     official_login_terms_read_date: str = ""
     official_login_consent_at: str = ""
@@ -351,6 +352,7 @@ def _config_data(config: AppConfig) -> dict[str, object]:
         "voice_start_tone_enabled": config.voice_start_tone_enabled,
         "voice_consent_version": config.voice_consent_version,
         "attachment_consent_version": config.attachment_consent_version,
+        "attachment_token_budget": config.attachment_token_budget,
         "official_login_consent_version": (
             config.official_login_consent_version
         ),
@@ -705,6 +707,16 @@ def load_config(path: Path | None = None) -> AppConfig:
             "screen_recognition_consent_version 必须是 0 或 1。"
         )
 
+    attachment_token_budget = raw.get("attachment_token_budget", 48000)
+    if (
+        isinstance(attachment_token_budget, bool)
+        or not isinstance(attachment_token_budget, int)
+        or not 1000 <= attachment_token_budget <= 200_000
+    ):
+        raise ConfigError(
+            "attachment_token_budget 必须是 1000 到 200000 的整数。"
+        )
+
     attachment_consent_version = raw.get("attachment_consent_version", 0)
     if (
         isinstance(attachment_consent_version, bool)
@@ -952,6 +964,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         voice_start_tone_enabled=voice_start_tone_enabled,
         voice_consent_version=voice_consent_version,
         attachment_consent_version=attachment_consent_version,
+        attachment_token_budget=attachment_token_budget,
         official_login_consent_version=official_login_consent_version,
         official_login_terms_read_date=official_login_terms_read_date.strip(),
         official_login_consent_at=official_login_consent_at.strip(),
