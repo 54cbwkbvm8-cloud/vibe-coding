@@ -106,7 +106,7 @@ class VoiceModelDialog(QWidget):
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
         title = QLabel("安装本地语音识别模型")
-        title.setObjectName("settingsGroupTitle")
+        title.setObjectName("dialogTitle")
         layout.addWidget(title)
         intro = QLabel(
             "模型下载只在点击“开始下载”后发起。失败时不会自动切换来源，"

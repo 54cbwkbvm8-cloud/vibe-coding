@@ -82,7 +82,7 @@ class ScreenRecognitionPreview(QWidget):
         layout.setContentsMargins(20, 18, 20, 16)
         layout.setSpacing(10)
         title = QLabel("识别当前屏幕")
-        title.setObjectName("settingsGroupTitle")
+        title.setObjectName("dialogTitle")
         layout.addWidget(title)
         self.thumbnail = QLabel()
         self.thumbnail.setObjectName("screenPreviewImage")

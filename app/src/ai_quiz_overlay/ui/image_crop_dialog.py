@@ -192,7 +192,7 @@ class ImageCropDialog(QDialog):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(10)
         title = QLabel("调整图标位置")
-        title.setObjectName("settingsGroupTitle")
+        title.setObjectName("dialogTitle")
         layout.addWidget(title)
         hint = QLabel("拖动图片调整位置，滚轮或滑块缩放。")
         hint.setObjectName("settingsHint")

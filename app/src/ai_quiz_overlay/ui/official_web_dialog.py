@@ -144,7 +144,7 @@ class OfficialWebRiskDialog(QDialog):
                 else "启用官网账号接入（实验性）前请完整阅读"
             )
         )
-        title_label.setObjectName("officialRiskTitle")
+        title_label.setObjectName("dialogTitle")
         title_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(title_label)
 

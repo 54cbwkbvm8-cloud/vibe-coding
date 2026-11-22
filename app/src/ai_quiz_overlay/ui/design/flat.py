@@ -11,7 +11,7 @@ from .theme import TOKENS
 
 
 def paint_flat_surface(widget, painter: QPainter, opacity: float = 1.0,
-                       fill_key: str = "bg") -> None:
+                       fill_key: str = "surface") -> None:
     colors = TOKENS[widget_mode(widget)]
     fill = QColor(colors[fill_key])
     fill.setAlphaF(max(0.0, min(1.0, opacity)) * fill.alphaF())
