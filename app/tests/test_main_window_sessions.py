@@ -19,6 +19,11 @@ from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
 from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
 from ai_quiz_overlay.ui.chat.input_bar import ChatInputBar  # noqa: E402
 from ai_quiz_overlay.ui.chat.message_view import ChatMessageList, CodeBlock, MessageBubble  # noqa: E402
@@ -396,3 +401,7 @@ class ComposerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()

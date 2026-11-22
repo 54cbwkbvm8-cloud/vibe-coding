@@ -17,6 +17,11 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
 from ai_quiz_overlay.services.attachment_session import (  # noqa: E402
     AttachmentDraft,
     compose_prompt,
@@ -292,3 +297,7 @@ class ComposerAttachmentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()

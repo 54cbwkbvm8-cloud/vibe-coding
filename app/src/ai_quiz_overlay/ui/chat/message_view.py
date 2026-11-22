@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import math
 import os
 import re
 
@@ -21,6 +22,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -265,6 +267,47 @@ class CodeBlock(QFrame):
         layout.addWidget(body)
 
 
+class ThinkingDots(QWidget):
+    """Three soft dots; the timer runs only while the widget is visible."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(54, 24)
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(60)
+        self._timer.timeout.connect(self._tick)
+
+    def showEvent(self, event) -> None:
+        self._timer.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 0.12) % 1.0
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        colors = TOKENS[widget_mode(self)]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for index in range(3):
+            phase = (self._phase + index / 3.0) % 1.0
+            wave = 0.5 + 0.5 * math.sin(phase * 6.283185)
+            color = QColor(colors["textMuted"])
+            color.setAlphaF(0.35 + 0.55 * wave)
+            radius = 2.4 + 1.2 * wave
+            painter.setBrush(color)
+            painter.drawEllipse(
+                QRectF(10 + index * 15 - radius,
+                       12 - radius, radius * 2, radius * 2))
+        painter.end()
+
+
 class MessageBubble(QWidget):
     def __init__(self, role: str, text: str = "", image: str | None = None,
                  parent=None) -> None:
@@ -330,6 +373,10 @@ class MessageBubble(QWidget):
             self._content_widgets: list[QWidget] = []
             self._stream_view: MarkdownView | None = None
             self._set_assistant_text(text)
+            self._thinking = None
+            if not text.strip():
+                self._thinking = ThinkingDots()
+                self.body.addWidget(self._thinking)
 
         pixmap = _pixmap_from_data_url(image)
         self.image_label = None
@@ -362,6 +409,50 @@ class MessageBubble(QWidget):
             else:
                 outer.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
                 outer.addStretch(1)
+        self._enter_t = 0.0
+        self._entered = False
+        self._base_margins = self.body.contentsMargins()
+        self._enter_effect = QGraphicsOpacityEffect(self.bubble)
+        self._enter_effect.setOpacity(1.0)
+        self.bubble.setGraphicsEffect(self._enter_effect)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._entered:
+            return
+        self._entered = True
+        if MotionService.instance().multiplier == 0.0:
+            self.bubble.setGraphicsEffect(None)
+            return
+        self._enter_effect.setOpacity(0.0)
+        MotionService.instance().animate(
+            f"message-enter-{id(self)}", 1.0, self._enter,
+            duration_key="fast", easing="enter", start=0.0,
+            done=self._finish_enter,
+        )
+
+    def _finish_enter(self) -> None:
+        self._enter_t = 1.0
+        margins = self._base_margins
+        self.body.setContentsMargins(
+            margins.left(), margins.top(),
+            margins.right(), margins.bottom())
+        self.bubble.setGraphicsEffect(None)
+        self._enter_effect.deleteLater()
+
+    def _enter(self, value: float) -> None:
+        self._enter_t = value
+        self._enter_effect.setOpacity(value)
+        offset = round(6 * (1.0 - value))
+        margins = self._base_margins
+        self.body.setContentsMargins(
+            margins.left(), margins.top() + offset,
+            margins.right(), margins.bottom())
+
+    def _drop_thinking(self) -> None:
+        if getattr(self, "_thinking", None) is not None:
+            self._thinking.deleteLater()
+            self._thinking = None
 
     def set_avatars(self, naiwa: QPixmap | None, user: QPixmap | None) -> None:
         if hasattr(self, "avatar"):
@@ -447,6 +538,7 @@ class MessageBubble(QWidget):
             self.view = view
 
     def append_chunk(self, chunk: str) -> None:
+        self._drop_thinking()
         self._text += chunk
         self._copy_text = self._text
         if self._stream_view is None:
@@ -458,10 +550,12 @@ class MessageBubble(QWidget):
         self._stream_view.set_markdown(self._text, streaming=True)
 
     def end_stream(self, completed: bool = True) -> None:
+        self._drop_thinking()
         self._streaming = False
         self._set_assistant_text(self._text)
 
     def set_error(self, message: str) -> None:
+        self._drop_thinking()
         self._text = message
         self._copy_text = message
         if self.view is not None:
@@ -572,6 +666,19 @@ class ChatMessageList(SmoothScrollArea):
         self._empty = EmptyState()
         self._empty.suggestion_clicked.connect(self.suggestion_clicked.emit)
         self.layout.insertWidget(0, self._empty)
+        self.scroll_button = QToolButton(self)
+        self.scroll_button.setObjectName("scrollBottom")
+        self.scroll_button.setText("↓")
+        self.scroll_button.setToolTip("回到最新")
+        self.scroll_button.setFixedSize(34, 34)
+        self.scroll_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.scroll_button.hide()
+        self.scroll_button.clicked.connect(self._scroll_bottom)
+        self._scroll_effect = QGraphicsOpacityEffect(self.scroll_button)
+        self._scroll_effect.setOpacity(1.0)
+        self.scroll_button.setGraphicsEffect(self._scroll_effect)
+        self.verticalScrollBar().valueChanged.connect(
+            self._update_scroll_button)
 
     def set_brand_logo(self, pixmap: QPixmap | None,
                        naiwa: QPixmap | None = None,
@@ -667,6 +774,39 @@ class ChatMessageList(SmoothScrollArea):
         if self._empty.isVisible():
             self._empty.setMinimumHeight(max(120, self.viewport().height() - 36))
         self._apply_widths()
+        if hasattr(self, "scroll_button"):
+            self._position_scroll_button()
+            self._update_scroll_button()
+
+    def _position_scroll_button(self) -> None:
+        self.scroll_button.move(
+            max(8, self.width() - 34 - 18),
+            max(8, self.height() - 34 - 18),
+        )
+
+    def _update_scroll_button(self, _value: int = 0) -> None:
+        bar = self.verticalScrollBar()
+        visible = bar.maximum() - bar.value() > 8
+        if visible == self.scroll_button.isVisible():
+            return
+        if visible:
+            self._position_scroll_button()
+            self.scroll_button.show()
+            self.scroll_button.raise_()
+            MotionService.instance().animate(
+                "scroll-button", 1.0, self._scroll_button_t,
+                duration_key="fast", easing="enter", start=0.0)
+        else:
+            self._scroll_effect.setOpacity(0.0)
+            self.scroll_button.hide()
+
+    def _scroll_button_t(self, value: float) -> None:
+        self._scroll_effect.setOpacity(value)
+        base = max(8, self.height() - 34 - 18)
+        self.scroll_button.move(
+            max(8, self.width() - 34 - 18),
+            base + round(6 * (1.0 - value)),
+        )
 
     def _scroll_bottom(self) -> None:
         bar = self.verticalScrollBar()

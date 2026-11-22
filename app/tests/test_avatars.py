@@ -15,6 +15,11 @@ from PySide6.QtWidgets import QApplication
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
 from ai_quiz_overlay.config import PersonalizationConfig  # noqa: E402
 from ai_quiz_overlay.personalization_runtime import (  # noqa: E402
     BrandRuntime,
@@ -219,3 +224,7 @@ class AvatarWidgetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()

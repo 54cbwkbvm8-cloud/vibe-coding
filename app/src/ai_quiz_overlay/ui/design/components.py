@@ -754,14 +754,30 @@ class Dialog(QDialog):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._dialog_base = self.geometry()
+
+        def apply(value: float) -> None:
+            self.setWindowOpacity(value)
+            base = self._dialog_base
+            scale = 0.96 + 0.04 * value
+            width = round(base.width() * scale)
+            height = round(base.height() * scale)
+            self.setGeometry(
+                base.center().x() - width // 2,
+                base.center().y() - height // 2,
+                width, height,
+            )
+
         if MotionService.instance().multiplier > 0:
-            self.setWindowOpacity(0.0)
+            apply(0.0)
             MotionService.instance().animate(
-                f"dialog-{id(self)}", 1.0, self.setWindowOpacity,
+                f"dialog-{id(self)}", 1.0, apply,
                 duration_key="base", easing="enter", start=0.0,
+                done=lambda: self.setGeometry(self._dialog_base),
             )
         else:
             self.setWindowOpacity(1.0)
+            self.setGeometry(self._dialog_base)
 
 
 class Progress(QProgressBar):

@@ -1,0 +1,155 @@
+"""Message enter, thinking dots, scroll button, page cross-fade, dialog scale."""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from PySide6.QtCore import QPoint  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
+from ai_quiz_overlay.services.conversation_store import ConversationStore  # noqa: E402
+from ai_quiz_overlay.ui.chat.message_view import (  # noqa: E402
+    ChatMessageList,
+    MessageBubble,
+    ThinkingDots,
+)
+from ai_quiz_overlay.ui.design.components import Dialog  # noqa: E402
+from ai_quiz_overlay.ui.design.motion import MotionService  # noqa: E402
+from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
+from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
+from ai_quiz_overlay.ui.settings_panel import SettingsPanel  # noqa: E402
+
+
+class MotionExtraTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self) -> None:
+        self.service = MotionService.instance()
+        self.service.set_mode("on")
+        self.service.use_test_clock(True)
+        self.service.finish_all()
+        ThemeManager(self.app, "light").apply()
+
+    def tearDown(self) -> None:
+        self.service.finish_all()
+        self.service.use_test_clock(False)
+
+    def test_message_enters_with_opacity_and_offset(self) -> None:
+        bubble = MessageBubble("user", "你好")
+        bubble.show()
+        self.app.processEvents()
+        self.service.advance(40)
+        self.assertGreater(bubble._enter_effect.opacity(), 0.0)
+        self.assertLess(bubble._enter_effect.opacity(), 1.0)
+        self.service.advance(200)
+        self.assertIsNone(bubble.bubble.graphicsEffect())
+        self.assertEqual(bubble.body.contentsMargins().top(),
+                         bubble._base_margins.top())
+        bubble.hide()
+        bubble.deleteLater()
+
+    def test_thinking_dots_stop_and_are_removed_on_first_chunk(self) -> None:
+        bubble = MessageBubble("assistant", "")
+        bubble.show()
+        self.app.processEvents()
+        dots = bubble._thinking
+        self.assertIsInstance(dots, ThinkingDots)
+        self.assertTrue(dots._timer.isActive())
+        bubble.append_chunk("answer")
+        self.assertIsNone(bubble._thinking)
+        dots.hide()
+        self.assertFalse(dots._timer.isActive())
+        bubble.hide()
+        bubble.deleteLater()
+
+    def test_scroll_button_appears_above_bottom_and_scrolls(self) -> None:
+        view = ChatMessageList()
+        view.resize(600, 260)
+        view.show()
+        self.app.processEvents()
+        for index in range(12):
+            view.add_user(f"第 {index} 条消息")
+        self.app.processEvents()
+        self.service.finish_all()
+        self.app.processEvents()
+        bar = view.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(0)
+        self.app.processEvents()
+        self.service.finish_all()
+        self.assertTrue(view.scroll_button.isVisible())
+        view.scroll_button.click()
+        self.service.finish_all()
+        self.app.processEvents()
+        self.service.finish_all()
+        self.assertEqual(bar.value(), bar.maximum())
+        self.assertFalse(view.scroll_button.isVisible())
+        view.hide()
+        view.deleteLater()
+
+    def test_settings_page_crossfade_has_one_overlay_and_cleans_up(self) -> None:
+        panel = SettingsPanel()
+        panel.resize(1100, 760)
+        panel.show()
+        self.app.processEvents()
+        panel._last_page_switch = 0.0
+        panel._select_page(2)
+        self.assertIsNotNone(panel._page_overlay)
+        self.service.advance(100)
+        panel._select_page(3)
+        self.assertIsNotNone(panel._page_overlay)
+        self.service.advance(300)
+        self.assertIsNone(panel._page_overlay)
+        panel.hide()
+        panel.deleteLater()
+
+    def test_main_settings_switch_crossfade(self) -> None:
+        window = MainWindow(ConversationStore())
+        window.resize(1000, 720)
+        window.show()
+        self.app.processEvents()
+        window.show_settings_page()
+        self.assertIsNotNone(window._page_overlay)
+        self.service.finish_all()
+        self.assertIsNone(window._page_overlay)
+        window.show_chat_page()
+        self.assertIsNotNone(window._page_overlay)
+        self.service.finish_all()
+        self.assertIsNone(window._page_overlay)
+        window.hide()
+        window.deleteLater()
+
+    def test_dialog_scales_from_96_percent(self) -> None:
+        dialog = Dialog("标题", "正文")
+        dialog.resize(520, 300)
+        dialog.show()
+        self.app.processEvents()
+        base = dialog._dialog_base
+        self.service.advance(40)
+        self.assertLess(dialog.width(), base.width())
+        self.service.advance(300)
+        self.assertEqual(dialog.size(), base.size())
+        dialog.hide()
+        dialog.deleteLater()
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()

@@ -84,6 +84,7 @@ from .chat.message_view import ChatMessageList
 from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
+from .design.snapshot import SnapshotOverlay
 from .design.focus import InputFocusFilter
 from .design.motion import (
     MotionService,
@@ -108,27 +109,7 @@ HTBOTTOMLEFT = 16
 HTBOTTOMRIGHT = 17
 
 
-class ThemeFadeOverlay(QWidget):
-    """Snapshot layer for a cross-fade without QGraphicsEffect."""
-
-    def __init__(self, pixmap, parent=None) -> None:
-        super().__init__(parent)
-        self._pixmap = pixmap
-        self._opacity = 1.0
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-
-    def set_opacity(self, value: float) -> None:
-        self._opacity = max(0.0, min(1.0, float(value)))
-        self.update()
-
-    def paintEvent(self, _event) -> None:
-        if self._pixmap is None or self._pixmap.isNull():
-            return
-        painter = QPainter(self)
-        painter.setOpacity(self._opacity)
-        painter.drawPixmap(0, 0, self._pixmap)
-        painter.end()
+ThemeFadeOverlay = SnapshotOverlay
 
 
 class MainWindow(QWidget):
@@ -1056,7 +1037,38 @@ class MainWindow(QWidget):
         )
 
     @Slot()
+    def _fade_switch(self, switch) -> None:
+        overlay = getattr(self, "_page_overlay", None)
+        if overlay is not None:
+            overlay.deleteLater()
+            self._page_overlay = None
+        if not self.isVisible() or MotionService.instance().multiplier == 0.0:
+            switch()
+            return
+        snapshot = self.grab()
+        switch()
+        overlay = SnapshotOverlay(snapshot, self)
+        overlay.setGeometry(self.rect())
+        overlay.show()
+        overlay.raise_()
+        self._page_overlay = overlay
+
+        def finish() -> None:
+            overlay.deleteLater()
+            if getattr(self, "_page_overlay", None) is overlay:
+                self._page_overlay = None
+
+        MotionService.instance().animate(
+            "page-fade", 0.0,
+            lambda value: overlay.set_opacity(1.0 - value),
+            duration_key="base", easing="enter", start=1.0,
+            done=finish,
+        )
+
     def show_settings_page(self) -> None:
+        self._fade_switch(self._show_settings_page)
+
+    def _show_settings_page(self) -> None:
         if self._compact_mode:
             self.set_compact_mode(False)
         self._settings_active = True
@@ -1107,6 +1119,9 @@ class MainWindow(QWidget):
 
     @Slot()
     def show_chat_page(self) -> None:
+        self._fade_switch(self._show_chat_page)
+
+    def _show_chat_page(self) -> None:
         if self._api_config is not None:
             self.set_window_opacity(self._api_config.opacity)
         self._settings_active = False

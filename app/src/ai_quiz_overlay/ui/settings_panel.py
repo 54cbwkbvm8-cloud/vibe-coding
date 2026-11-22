@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QSignalBlocker, QTimer, Qt, Signal
@@ -79,6 +80,8 @@ from .design.components import (
     SwitchRow,
 )
 from .design.theme import LAYOUT, SHADOW, SPACE
+from .design.motion import MotionService
+from .design.snapshot import SnapshotOverlay
 from .brand_assets import title_logo_pixmap
 from .chat.avatar import Avatar
 from .design.inputs import AnimatedComboBox, AnimatedLineEdit
@@ -390,6 +393,8 @@ class SettingsPanel(QWidget):
         outer.setSpacing(0)
 
         self._syncing = False
+        self._page_overlay = None
+        self._last_page_switch = 0.0
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
@@ -512,6 +517,41 @@ class SettingsPanel(QWidget):
     def _select_page(self, index: int) -> None:
         if self._syncing or index < 0:
             return
+        now = time.monotonic()
+        animate = (
+            self.isVisible()
+            and MotionService.instance().multiplier > 0.0
+            and now - self._last_page_switch > 0.15
+        )
+        self._last_page_switch = now
+        if not animate:
+            self._apply_page(index)
+            return
+        overlay = self._page_overlay
+        if overlay is not None:
+            overlay.deleteLater()
+            self._page_overlay = None
+        snapshot = self.grab()
+        self._apply_page(index)
+        overlay = SnapshotOverlay(snapshot, self)
+        overlay.setGeometry(self.rect())
+        overlay.show()
+        overlay.raise_()
+        self._page_overlay = overlay
+
+        def finish() -> None:
+            overlay.deleteLater()
+            if getattr(self, "_page_overlay", None) is overlay:
+                self._page_overlay = None
+
+        MotionService.instance().animate(
+            "settings-page-fade", 0.0,
+            lambda value: overlay.set_opacity(1.0 - value),
+            duration_key="base", easing="enter", start=1.0,
+            done=finish,
+        )
+
+    def _apply_page(self, index: int) -> None:
         self._syncing = True
         self.tabs.setCurrentIndex(index)
         self.page_stack.setCurrentIndex(index)

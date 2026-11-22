@@ -17,6 +17,11 @@ from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
 from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
 
@@ -163,3 +168,7 @@ class ChatShellEdgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
@@ -36,7 +36,8 @@ class AttachmentChip(QFrame):
     clicked = Signal(str)
     remove_requested = Signal(str)
 
-    def __init__(self, draft: AttachmentDraft, parent=None) -> None:
+    def __init__(self, draft: AttachmentDraft, parent=None,
+                 delay_ms: int = 0) -> None:
         super().__init__(parent)
         self.setObjectName("AttachmentChip")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -68,11 +69,17 @@ class AttachmentChip(QFrame):
         self._effect = QGraphicsOpacityEffect(self)
         self._effect.setOpacity(0.0)
         self.setGraphicsEffect(self._effect)
+        if delay_ms > 0:
+            QTimer.singleShot(delay_ms, self._fade_in)
+        else:
+            self._fade_in()
+        self.update_draft(draft)
+
+    def _fade_in(self) -> None:
         MotionService.instance().animate(
             f"chip-in-{id(self)}", 1.0, self._opacity,
             duration_key="fast", easing="enter",
         )
-        self.update_draft(draft)
 
     def _opacity(self, value: float) -> None:
         self._effect.setOpacity(value)
@@ -138,7 +145,8 @@ class AttachmentStrip(QWidget):
         for draft in self._manager.drafts:
             chip = self._chips.get(draft.id)
             if chip is None:
-                chip = AttachmentChip(draft, self)
+                delay = min(len(self._chips), 4) * 40
+                chip = AttachmentChip(draft, self, delay_ms=delay)
                 chip.clicked.connect(self._show_details)
                 chip.remove_requested.connect(self._remove)
                 self._chips[draft.id] = chip

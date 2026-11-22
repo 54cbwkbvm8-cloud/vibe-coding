@@ -409,6 +409,19 @@ QToolButton#attachmentClose {{
     min-height: 24px;
     font-size: 14px;
 }}
+QToolButton#scrollBottom {{
+    background: {colors['surface']};
+    border: 1px solid {colors['controlBorder']};
+    border-radius: {slider_handle}px;
+    color: {colors['text']};
+    font-size: 16px;
+    min-width: 34px;
+    min-height: 34px;
+}}
+QToolButton#scrollBottom:hover {{
+    background: {colors['controlHover']};
+    border-color: {colors['controlBorderHover']};
+}}
 QToolButton#attachmentClose:hover {{
     background: {colors['controlPressed']};
     color: {colors['text']};

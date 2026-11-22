@@ -36,6 +36,11 @@ from PySide6.QtWidgets import (  # noqa: E402
     QWidget,
 )
 
+try:  # noqa: E402
+    from .qt_cleanup import cleanup_qtwidgets
+except ImportError:
+    from qt_cleanup import cleanup_qtwidgets
+
 from ai_quiz_overlay.ui.design import components as C  # noqa: E402
 from ai_quiz_overlay.ui.design.previews import build_all  # noqa: E402
 from ai_quiz_overlay.ui.design.theme import TOKENS  # noqa: E402
@@ -193,3 +198,7 @@ class RenderedCornerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tearDownModule() -> None:
+    cleanup_qtwidgets()
