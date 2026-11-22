@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 from .icons import paint_icon
 from .motion import MotionService
 from .flat import paint_flat_surface
+from .scrim import ModalScrim
 from .inputs import AnimatedLineEdit, AnimatedPlainTextEdit
 from .mode import widget_mode
 from .radius import BASE_RADIUS, radius_for_height, radius_for_size
@@ -766,17 +767,13 @@ class Dialog(QDialog):
         parent = self.parentWidget()
         scrim = None
         if parent is not None:
-            scrim = QWidget(parent)
-            scrim.setAttribute(
-                Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            scrim.setStyleSheet("background: rgba(0, 0, 0, 90);")
-            scrim.setGeometry(parent.rect())
-            scrim.show()
-            scrim.raise_()
+            scrim = ModalScrim(parent)
+            scrim.show_fade()
         try:
             return super().exec()
         finally:
             if scrim is not None:
+                scrim.hide()
                 scrim.deleteLater()
 
     def add_button(self, text: str, role: str = "secondary") -> Button:

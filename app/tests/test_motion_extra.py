@@ -25,7 +25,11 @@ from ai_quiz_overlay.ui.chat.message_view import (  # noqa: E402
     MessageBubble,
     ThinkingDots,
 )
+from ai_quiz_overlay.ui.chat.controls import StatusDot  # noqa: E402
 from ai_quiz_overlay.ui.design.components import Dialog  # noqa: E402
+from ai_quiz_overlay.ui.design.scrim import ModalScrim  # noqa: E402
+from ai_quiz_overlay.ui.design.window_scale import animate_window_scale  # noqa: E402
+from ai_quiz_overlay.ui.screenshot_preview import ScreenshotPreview  # noqa: E402
 from ai_quiz_overlay.ui.design.motion import MotionService  # noqa: E402
 from ai_quiz_overlay.ui.design.theme_manager import ThemeManager  # noqa: E402
 from ai_quiz_overlay.ui.main_window import MainWindow  # noqa: E402
@@ -132,6 +136,69 @@ class MotionExtraTests(unittest.TestCase):
         self.assertIsNone(window._page_overlay)
         window.hide()
         window.deleteLater()
+
+    def test_window_scale_starts_at_98_and_settles(self) -> None:
+        from PySide6.QtWidgets import QWidget
+        from PySide6.QtGui import QImage
+        widget = QWidget()
+        widget.setGeometry(100, 100, 400, 300)
+        base = widget.geometry()
+        animate_window_scale(widget)
+        self.service.advance(40)
+        self.assertLess(widget.width(), base.width())
+        self.assertGreater(widget.width(), round(base.width() * 0.97))
+        self.service.finish_all()
+        self.assertEqual(widget.geometry(), base)
+        # Interruption leaves one keyed animation and still converges.
+        animate_window_scale(widget)
+        self.service.advance(30)
+        animate_window_scale(widget)
+        self.service.finish_all()
+        self.assertEqual(widget.geometry(), base)
+        widget.deleteLater()
+
+    def test_modal_scrim_fades(self) -> None:
+        from PySide6.QtWidgets import QWidget
+        parent = QWidget()
+        parent.resize(300, 200)
+        parent.show()
+        self.app.processEvents()
+        scrim = ModalScrim(parent)
+        scrim.show_fade()
+        self.service.advance(30)
+        image = scrim.grab().toImage()
+        self.assertGreater(image.pixelColor(10, 10).alpha(), 0)
+        self.service.advance(200)
+        image = scrim.grab().toImage()
+        self.assertGreater(image.pixelColor(10, 10).alpha(), 0)
+        scrim.hide()
+        parent.hide()
+        scrim.deleteLater()
+        parent.deleteLater()
+
+    def test_status_dot_timer_only_while_busy(self) -> None:
+        dot = StatusDot()
+        dot.show()
+        self.app.processEvents()
+        dot.set_state("thinking")
+        self.assertTrue(dot._timer.isActive())
+        dot.set_state("idle")
+        self.assertFalse(dot._timer.isActive())
+        dot.hide()
+        dot.deleteLater()
+
+    def test_screenshot_preview_fades_in(self) -> None:
+        from PySide6.QtGui import QImage
+        preview = ScreenshotPreview()
+        image = QImage(20, 20, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        preview.set_image(image)
+        self.service.advance(30)
+        self.assertGreater(preview._effect.opacity(), 0.0)
+        self.service.advance(200)
+        self.assertAlmostEqual(preview._effect.opacity(), 1.0, places=2)
+        preview.hide()
+        preview.deleteLater()
 
     def test_dialog_scales_from_96_percent(self) -> None:
         dialog = Dialog("标题", "正文")

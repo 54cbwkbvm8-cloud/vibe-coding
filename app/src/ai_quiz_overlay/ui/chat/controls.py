@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+import math
+
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
@@ -173,9 +175,33 @@ class StatusDot(QWidget):
         super().__init__(parent)
         self.setFixedSize(8, 8)
         self._state = "idle"
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(60)
+        self._timer.timeout.connect(self._tick)
 
     def set_state(self, state: str) -> None:
         self._state = state
+        self._sync_timer()
+        self.update()
+
+    def showEvent(self, event) -> None:
+        self._sync_timer()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def _sync_timer(self) -> None:
+        busy = self._state in ("thinking", "answering", "listening")
+        if busy and self.isVisible():
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 0.08) % 1.0
         self.update()
 
     def paintEvent(self, _event) -> None:
@@ -191,6 +217,15 @@ class StatusDot(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color)
-        painter.drawEllipse(QRectF(self.rect()))
+        busy = self._state in ("thinking", "answering", "listening")
+        if busy:
+            wave = 0.5 + 0.5 * math.sin(self._phase * 6.283185)
+            color.setAlphaF(0.55 + 0.45 * wave)
+            inset = 0.5 * (1.0 - wave)
+            painter.setBrush(color)
+            painter.drawEllipse(
+                QRectF(self.rect()).adjusted(inset, inset, -inset, -inset))
+        else:
+            painter.setBrush(color)
+            painter.drawEllipse(QRectF(self.rect()))
         painter.end()

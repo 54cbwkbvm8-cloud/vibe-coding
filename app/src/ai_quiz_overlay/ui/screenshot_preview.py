@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QImage, QPixmap
+from .design.motion import MotionService
 from PySide6.QtWidgets import (
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QToolButton,
@@ -21,6 +23,9 @@ class ScreenshotPreview(QWidget):
         super().__init__(parent)
         self._image: QImage | None = None
         self.setObjectName("screenshotPreview")
+        self._effect = QGraphicsOpacityEffect(self)
+        self._effect.setOpacity(1.0)
+        self.setGraphicsEffect(self._effect)
         self.hide()
 
         layout = QHBoxLayout(self)
@@ -58,6 +63,11 @@ class ScreenshotPreview(QWidget):
         )
         self.thumbnail.setPixmap(preview)
         self.show()
+        self._effect.setOpacity(0.0)
+        MotionService.instance().animate(
+            f"screenshot-preview-{id(self)}", 1.0,
+            self._effect.setOpacity, duration_key="fast", easing="enter",
+            start=0.0)
 
     def image(self) -> QImage | None:
         return self._image.copy() if self._image is not None else None

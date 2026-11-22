@@ -114,7 +114,8 @@ class ListenerTests(unittest.TestCase):
         listener.status_changed.connect(states.append)
         listener.start()
         try:
-            self.assertTrue(self._wait(lambda: listener.connected))
+            self.assertTrue(self._wait(
+                lambda: listener.connected and bool(states)))
             self.assertTrue(any(states))
             self.assertEqual(states[-1], True)
         finally:

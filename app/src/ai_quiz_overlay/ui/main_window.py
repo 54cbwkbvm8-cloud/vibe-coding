@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import ctypes
 from ctypes import wintypes
 
@@ -86,6 +88,7 @@ from .chat.sidebar import SidebarContent
 from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
 from .design.snapshot import SnapshotOverlay
+from .design.window_scale import animate_window_scale
 from .design.focus import InputFocusFilter
 from .design.motion import (
     MotionService,
@@ -689,6 +692,13 @@ class MainWindow(QWidget):
         )
         self.setWindowOpacity(0.0)
         self.show()
+        if (
+            os.environ.get("QT_QPA_PLATFORM") != "offscreen"
+            and MotionService.instance().multiplier > 0.0
+            and not self.isMaximized()
+            and not self.isFullScreen()
+        ):
+            animate_window_scale(self)
         MotionService.instance().animate(
             "window-opacity", 1.0,
             self.setWindowOpacity,
