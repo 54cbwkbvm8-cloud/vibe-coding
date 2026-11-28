@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 
 def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
@@ -176,3 +176,17 @@ def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
             painter.setBrush(color)
             painter.drawEllipse(QPointF(cx, cy + h * 0.22), w * 0.035, h * 0.035)
     painter.restore()
+
+
+
+def line_icon(kind: str, color: QColor, size: int = 18) -> QIcon:
+    icon = QIcon()
+    for scale in (1, 2, 3):
+        pixmap = QPixmap(size * scale, size * scale)
+        pixmap.setDevicePixelRatio(scale)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        paint_icon(painter, kind, QRectF(0, 0, size, size), color)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon

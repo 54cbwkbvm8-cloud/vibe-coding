@@ -159,6 +159,25 @@ class BrandingTests(unittest.TestCase):
         finally:
             set_brand_runtime(runtime_from_config(AppConfig()))
 
+    def test_tray_menu_has_icons_and_preserves_all_action_signals(self) -> None:
+        tray = TrayController()
+        menu = tray._tray.contextMenu()
+        self.assertTrue(menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        menu.aboutToShow.emit()
+        actions = [action for action in menu.actions() if not action.isSeparator()]
+        self.assertEqual(len(actions), 4)
+        self.assertTrue(all(not action.icon().isNull() for action in actions))
+        events = []
+        for index, signal in enumerate((
+            tray.show_requested, tray.ball_visibility_requested,
+            tray.about_requested, tray.exit_requested,
+        )):
+            signal.connect(lambda at=index: events.append(at))
+        for action in actions:
+            action.trigger()
+        self.assertEqual(events, [0, 1, 2, 3])
+        tray.deleteLater()
+
     def test_custom_app_logo_and_ball_assets_apply_at_runtime(self) -> None:
         import tempfile
 

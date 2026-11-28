@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
 from .brand_assets import load_app_icon
+from .design.icons import line_icon
+from .design.mode import widget_mode
+from .design.theme import TOKENS
 
 
 def _menu_plain(text: str) -> str:
@@ -32,6 +36,11 @@ class TrayController(QObject):
         self._tray.setToolTip(runtime.software_name)
 
         self._menu = QMenu()
+        self._menu.setObjectName("TrayMenu")
+        self._menu.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self._menu.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint)
+        self._menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self._menu.aboutToShow.connect(self._refresh_menu_icons)
         self.show_action = self._menu.addAction(
             _menu_plain(f"显示{runtime.interface_name}")
         )
@@ -42,7 +51,7 @@ class TrayController(QObject):
             _menu_plain(f"关于 {runtime.software_name}")
         )
         self._menu.addSeparator()
-        exit_action = self._menu.addAction("退出")
+        self.exit_action = self._menu.addAction("退出")
 
         self.show_action.triggered.connect(
             lambda: self.show_requested.emit()
@@ -53,9 +62,23 @@ class TrayController(QObject):
         self.about_action.triggered.connect(
             lambda: self.about_requested.emit()
         )
-        exit_action.triggered.connect(lambda: self.exit_requested.emit())
+        self.exit_action.triggered.connect(lambda: self.exit_requested.emit())
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._on_activated)
+
+    def _refresh_menu_icons(self) -> None:
+        colors = TOKENS[widget_mode(self._menu)]
+        for action, icon in (
+            (self.show_action, "eye"),
+            (self.ball_visibility_action, "paw"),
+            (self.about_action, "info"),
+            (self.exit_action, "close"),
+        ):
+            role = "text" if action.isEnabled() else "textDisabled"
+            rendered = line_icon(icon, QColor(colors[role]))
+            # The stylesheet menu style scales its icon cell with the window.
+            # Passing a 1x logical pixmap avoids scaling that cell twice.
+            action.setIcon(QIcon(rendered.pixmap(QSize(18, 18), 1.0)))
 
     @property
     def is_available(self) -> bool:

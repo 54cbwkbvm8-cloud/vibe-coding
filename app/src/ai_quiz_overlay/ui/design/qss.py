@@ -354,6 +354,26 @@ QMenu::item {{
 QMenu::item:selected {{
     background: {colors['hover']};
 }}
+QMenu#TrayMenu {{
+    border-color: {colors['controlBorder']};
+}}
+QMenu#TrayMenu::item {{
+    padding: 4px 16px 4px 12px;
+    min-height: 28px;
+    margin: 2px;
+}}
+QMenu#TrayMenu::item:selected {{
+    background: {colors['controlHover']};
+    color: {colors['text']};
+}}
+QMenu#TrayMenu::item:disabled {{
+    color: {colors['textDisabled']};
+}}
+QMenu#TrayMenu::separator {{
+    height: 1px;
+    margin: 4px 10px;
+    background: {colors['borderSubtle']};
+}}
 QToolTip {{
     background: {colors['surface']};
     color: {colors['text']};
