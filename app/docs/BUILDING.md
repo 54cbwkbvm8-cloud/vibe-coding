@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\build\package.ps1
 先安装可选依赖：
 
 ```powershell
-python -m pip install -r requirements-official-web.txt
+python -m pip install -r requirements-build.txt -r requirements-official-web.txt
 ```
 
 在 Windows x64 Python 环境中构建：
@@ -84,6 +84,10 @@ python -m pip install -r requirements-official-web.txt
 python .\build\build_official_web_component.py `
   --output-dir .\outputs\official-web-component
 ```
+
+浏览器辅助进程通过标准输入输出传输控制消息。构建使用支持重定向的
+PyInstaller bootloader，并在独立启动时隐藏控制台。外观复用主程序的令牌，
+组件加载既有多分辨率标识。
 
 构建脚本生成：
 
