@@ -65,6 +65,9 @@ class OfficialWebProcessManager(QObject):
         interface_name: str = "",
         logo_path: str = "",
         opacity: float = 1.0,
+        theme: str = "system",
+        control_emphasis: str = "更轻",
+        motion_mode: str = "system",
     ) -> bool:
         if self._process is not None:
             return True
@@ -88,6 +91,9 @@ class OfficialWebProcessManager(QObject):
                     logo_path,
                     "--opacity",
                     f"{max(0.2, min(1.0, float(opacity))):.3f}",
+                    "--theme", theme,
+                    "--control-emphasis", control_emphasis,
+                    "--motion-mode", motion_mode,
                 )
             )
         process.setArguments(arguments)
@@ -157,6 +163,15 @@ class OfficialWebProcessManager(QObject):
                 "value": max(0.2, min(1.0, float(opacity))),
             }
         )
+
+    def set_appearance(self, theme: str, control_emphasis: str,
+                       motion_mode: str) -> bool:
+        return self._send_command({
+            "command": "set_appearance",
+            "theme": theme,
+            "control_emphasis": control_emphasis,
+            "motion_mode": motion_mode,
+        })
 
     def set_voice_state(self, state: str) -> bool:
         return self._send_command(

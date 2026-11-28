@@ -60,7 +60,6 @@ from .services.official_web import (
     consent_timestamp_now,
     browser_consent_is_current,
     browser_mode_ready,
-    official_web_ready,
     startup_access_config,
 )
 from .services.official_web_component import (
@@ -241,6 +240,9 @@ class ApplicationController(QObject):
         self.screen_recognition_preview.apply_brand(self._brand_runtime)
         self.screen_recognition_preview.set_opacity(self._config.opacity)
         self.official_web_process = OfficialWebProcessManager(parent=self)
+        self.window.settings_panel.theme_preview.connect(self._preview_browser_appearance)
+        self.window.settings_panel.emphasis_preview.connect(self._preview_browser_appearance)
+        self.window.settings_panel.motion_preview.connect(self._preview_browser_appearance)
         self.browser_clipboard = BrowserClipboardGuard(
             auto_clear_enabled=(
                 self._config.browser_clipboard_auto_clear_enabled
@@ -701,6 +703,9 @@ class ApplicationController(QObject):
                 else ""
             ),
             opacity=self._config.opacity,
+            theme=self._config.theme,
+            control_emphasis=self._config.control_emphasis,
+            motion_mode=self._config.motion_mode,
         )
         if not started:
             log_event(
@@ -712,6 +717,12 @@ class ApplicationController(QObject):
                 is_error=True,
             )
         return started
+
+    @Slot(str)
+    def _preview_browser_appearance(self, _changed: str) -> None:
+        self.official_web_process.set_appearance(
+            *self.window.settings_panel.appearance_values()
+        )
 
     @Slot()
     def activate_browser_mode(self) -> None:
@@ -890,7 +901,7 @@ class ApplicationController(QObject):
             self.window.show_overlay()
             self.window.set_settings_status("已切换回 API 接入。")
             return
-        if key not in {"official_login", "official_browser"}:
+        if key != "official_browser":
             return
         status = self._query_official_component_status()
         self._official_component_status_value = status
@@ -901,105 +912,62 @@ class ApplicationController(QObject):
                 is_error=True,
             )
             return
-        if key == "official_browser":
-            if not self._show_browser_consent_gate():
-                self.window.settings_panel.select_access_method(previous)
-                self.window.set_settings_status(
-                    "已取消切换，接入方式保持不变。"
-                )
-                return
-            if not self._record_browser_consent():
-                self.window.settings_panel.select_access_method(previous)
-                return
-            updated = replace(
-                self._config,
-                access_method="official_browser",
-            )
-            prepared = None
-            try:
-                prepared = self.hotkey_registry.prepare(
-                    hotkey_values(updated),
-                    active_context_hotkey_keys(
-                        updated.access_method,
-                        updated.work_mode,
-                    ),
-                )
-                save_config(updated, self._config_path)
-            except (HotkeyConfigError, OSError, RuntimeError) as exc:
-                if prepared is not None:
-                    prepared.rollback()
-                self.window.settings_panel.select_access_method(previous)
-                self.window.set_settings_status(
-                    f"切换浏览器模式失败：{exc}",
-                    is_error=True,
-                )
-                return
-            assert prepared is not None
-            self.official_web_process.stop()
-            prepared.commit()
-            self._config = updated
-            self.window.settings_panel.set_browser_consent(
-                version=updated.browser_mode_consent_version,
-                terms_read_date=updated.browser_mode_terms_read_date,
-                consent_at=updated.browser_mode_consent_at,
-            )
-            self._refresh_official_component_status()
-            if not self._start_browser_process():
-                self._fallback_browser_to_api(
-                    "浏览器组件启动失败，已回退到 API 接入。"
-                )
-                return
+        if not self._show_browser_consent_gate():
+            self.window.settings_panel.select_access_method(previous)
             self.window.set_settings_status(
-                "浏览器模式已启用。官网页面中的对话仍由你手动操作。"
+                "已取消切换，接入方式保持不变。"
             )
-            log_event("official_browser_mode_enabled")
             return
-        if not self._show_official_consent_gate():
-            self.window.settings_panel.select_access_method(previous)
-            self.window.set_settings_status("已取消切换，接入方式保持不变。")
-            return
-        if not self._record_official_consent():
+        if not self._record_browser_consent():
             self.window.settings_panel.select_access_method(previous)
             return
-        updated = replace(self._config, access_method="official_login")
+        updated = replace(
+            self._config,
+            access_method="official_browser",
+        )
+        prepared = None
         try:
+            prepared = self.hotkey_registry.prepare(
+                hotkey_values(updated),
+                active_context_hotkey_keys(
+                    updated.access_method,
+                    updated.work_mode,
+                ),
+            )
             save_config(updated, self._config_path)
-        except OSError as exc:
+        except (HotkeyConfigError, OSError, RuntimeError) as exc:
+            if prepared is not None:
+                prepared.rollback()
             self.window.settings_panel.select_access_method(previous)
             self.window.set_settings_status(
-                f"保存官网账号接入方式失败：{exc}",
+                f"切换浏览器模式失败：{exc}",
                 is_error=True,
             )
             return
-        self._config = updated
+        assert prepared is not None
         self.official_web_process.stop()
-        self._refresh_official_component_status()
-        self.window.set_settings_status(
-            "已启用官网账号接入（实验性）。请导入组件后再打开登录面板。"
+        prepared.commit()
+        self._config = updated
+        self.window.settings_panel.set_browser_consent(
+            version=updated.browser_mode_consent_version,
+            terms_read_date=updated.browser_mode_terms_read_date,
+            consent_at=updated.browser_mode_consent_at,
         )
+        self._refresh_official_component_status()
+        if not self._start_browser_process():
+            self._fallback_browser_to_api(
+                "浏览器组件启动失败，已回退到 API 接入。"
+            )
+            return
+        self.window.set_settings_status(
+            "浏览器模式已启用。官网页面中的对话仍由你手动操作。"
+        )
+        log_event("official_browser_mode_enabled")
 
     @Slot()
     def open_official_login_panel(self) -> None:
-        if not consent_is_current(self._config):
-            if not self._show_official_consent_gate():
-                return
-            if not self._record_official_consent():
-                return
-        self._refresh_official_component_status()
-        status = self._official_component_status_value
-        ready, message = official_web_ready(
-            self._config,
-            status.installed,
-            status.message,
-        )
-        if not ready:
-            self.window.set_settings_status(
-                message,
-                is_error=True,
-            )
-            return
-        session_dir = get_config_directory() / OFFICIAL_LOGIN_SESSION_DIRECTORY
-        self.official_web_process.start(status, session_dir=session_dir)
+        self.window.set_settings_status(
+            "官网账号接入已停用，请选择官网浏览器模式。")
 
     @Slot()
     def show_official_risk_reader(self) -> None:
@@ -1507,6 +1475,10 @@ class ApplicationController(QObject):
             getattr(self._config, "motion_mode", "system")
         )
         if self._is_browser_mode():
+            self.official_web_process.set_appearance(
+                self._config.theme, self._config.control_emphasis,
+                self._config.motion_mode,
+            )
             self.window.hide_overlay()
             self.assistant.input_bar.hide()
             self.assistant.bubble.hide()
@@ -1780,6 +1752,10 @@ class ApplicationController(QObject):
         browser_process = getattr(self, "official_web_process", None)
         if browser_process is not None:
             browser_process.set_window_opacity(updated_config.opacity)
+            browser_process.set_appearance(
+                updated_config.theme, updated_config.control_emphasis,
+                updated_config.motion_mode,
+            )
         self._refresh_voice_settings_view()
         if context_changed:
             self.mode_coordinator.transition_to(

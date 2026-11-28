@@ -119,6 +119,17 @@ class OfficialWebRiskTests(unittest.TestCase):
         self.assertEqual(updated.official_login_consent_version, 0)
         self.assertIn("同意", reason)
 
+    def test_previously_consented_legacy_login_falls_back_to_api(self) -> None:
+        config = AppConfig(
+            access_method="official_login",
+            official_login_consent_version=OFFICIAL_LOGIN_RISK_VERSION,
+            official_login_terms_read_date=OFFICIAL_LOGIN_TERMS_READ_DATE,
+            official_login_consent_at="2026-11-08T10:00:00+08:00",
+        )
+        updated, reason = startup_access_config(config, component_installed=True)
+        self.assertEqual(updated.access_method, "api")
+        self.assertIn("已停用", reason)
+
     def test_api_modules_do_not_import_qtwebengine(self) -> None:
         self.assertNotIn("PySide6.QtWebEngineCore", sys.modules)
         self.assertNotIn("PySide6.QtWebEngineWidgets", sys.modules)
@@ -503,6 +514,28 @@ class OfficialWebProcessTests(unittest.TestCase):
         self.assertIn('"command": "set_opacity"', payloads[2])
         self.assertIn('"command": "set_voice_state"', payloads[3])
         manager.stop()
+
+    def test_browser_appearance_launch_and_live_update(self) -> None:
+        process = _FakeProcess()
+        manager = OfficialWebProcessManager(process_factory=lambda: process)
+        status = ComponentStatus(
+            True, "ready", "fixture", Path("C:/component/host.exe"), "hash",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            manager.start(
+                status, session_dir=Path(directory), browser_mode=True,
+                theme="dark", control_emphasis="极淡", motion_mode="off",
+            )
+            options = dict(zip(process.arguments[3::2], process.arguments[4::2]))
+            self.assertEqual(options["--theme"], "dark")
+            self.assertEqual(options["--control-emphasis"], "极淡")
+            self.assertEqual(options["--motion-mode"], "off")
+            self.assertTrue(manager.set_appearance("light", "更轻", "system"))
+            self.assertEqual(json.loads(process.written), {
+                "command": "set_appearance", "theme": "light",
+                "control_emphasis": "更轻", "motion_mode": "system",
+            })
+            manager.stop()
 
     def test_countdown_pauses_when_window_is_not_active(self) -> None:
         clock = {"now": 10.0, "active": True}

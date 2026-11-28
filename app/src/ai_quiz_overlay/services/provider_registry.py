@@ -26,8 +26,8 @@ ACCESS_METHODS = (
     AccessMethodDefinition(
         key="official_login",
         label="官网账号接入（实验性）",
-        enabled=True,
-        unavailable_reason="需要先导入实验性官网组件并接受风险说明",
+        enabled=False,
+        unavailable_reason="该方式已停用，请使用官网浏览器模式",
     ),
     AccessMethodDefinition(
         key="official_browser",

@@ -32,6 +32,19 @@ def paint_icon(painter: QPainter, kind: str, rect: QRectF, color: QColor,
     elif kind == "expand":
         painter.drawRect(QRectF(x + w * 0.18, y + h * 0.18, w * 0.40, h * 0.40))
         painter.drawRect(QRectF(x + w * 0.42, y + h * 0.42, w * 0.40, h * 0.40))
+    elif kind in ("back", "forward"):
+        direction = -1 if kind == "back" else 1
+        tip = cx + direction * w * 0.26
+        inner = cx + direction * w * 0.04
+        tail = cx - direction * w * 0.26
+        painter.drawLine(QPointF(tail, cy), QPointF(tip, cy))
+        painter.drawLine(QPointF(inner, cy - h * 0.20), QPointF(tip, cy))
+        painter.drawLine(QPointF(inner, cy + h * 0.20), QPointF(tip, cy))
+    elif kind == "reload":
+        painter.drawArc(QRectF(cx - w * 0.25, cy - h * 0.25, w * 0.50, h * 0.50),
+                        45 * 16, 315 * 16)
+        painter.drawLine(QPointF(cx + w * 0.25, cy), QPointF(cx + w * 0.25, cy - h * 0.24))
+        painter.drawLine(QPointF(cx + w * 0.25, cy), QPointF(cx + w * 0.04, cy))
     elif kind == "pin":
         path = QPainterPath()
         path.moveTo(cx, y + h * 0.22)

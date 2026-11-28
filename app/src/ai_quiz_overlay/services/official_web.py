@@ -25,7 +25,7 @@ OFFICIAL_LOGIN_PRIVACY_URL = (
     "https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html"
 )
 OFFICIAL_LOGIN_COMPONENT_ID = "official-web"
-OFFICIAL_LOGIN_COMPONENT_VERSION = "13c-1"
+OFFICIAL_LOGIN_COMPONENT_VERSION = "p4-1"
 OFFICIAL_LOGIN_COMPONENT_APP_VERSION = APP_VERSION
 OFFICIAL_LOGIN_SESSION_DIRECTORY = "web_session"
 
@@ -172,12 +172,11 @@ def runtime_access_method(
     component_installed: bool = True,
     with_reason: bool = False,
 ):
-    if config.access_method in {"official_login", "official_browser"}:
-        valid_consent = (
-            consent_is_current(config)
-            if config.access_method == "official_login"
-            else browser_consent_is_current(config)
-        )
+    if config.access_method == "official_login":
+        reason = "官网账号接入已停用，已回退到 API 接入。请重新确认浏览器模式的风险同意。"
+        return ("api", reason) if with_reason else "api"
+    if config.access_method == "official_browser":
+        valid_consent = browser_consent_is_current(config)
         if not valid_consent:
             reason = "官网接入的风险同意已失效，已回退到 API 接入。"
             return ("api", reason) if with_reason else "api"

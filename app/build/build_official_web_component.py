@@ -63,7 +63,11 @@ def _build_component_tree(
         "-m",
         "PyInstaller",
         "--onedir",
-        "--windowed",
+        # QProcess redirects the component's stdio for JSON IPC. The
+        # windowed PyInstaller bootloader would discard Python's stdio.
+        "--console",
+        "--hide-console",
+        "hide-early",
         "--noconfirm",
         "--clean",
         "--name",
@@ -80,7 +84,13 @@ def _build_component_tree(
         str(ROOT / "component"),
         "--hidden-import",
         "official_web_browser_host",
+        "--hidden-import",
+        "ai_quiz_overlay.ui.design.theme",
     ]
+    brand = ROOT / "assets" / "brand"
+    command.extend(("--icon", str(brand / "app_icon.ico")))
+    for scale in (1, 2, 3):
+        command.extend(("--add-data", f"{brand / f'logo@{scale}x.png'}:assets/brand"))
     command.append(str(ROOT / "component" / "official_web_host.py"))
     subprocess.run(command, cwd=ROOT, check=True)
     built_root = dist_dir / "official-web-host"

@@ -799,7 +799,7 @@ class GlassUITests(unittest.TestCase):
         )
         window.deleteLater()
 
-    def test_experimental_access_remains_selectable(self) -> None:
+    def test_manual_browser_access_and_work_mode_are_selectable(self) -> None:
         panel = SettingsPanel()
         panel.set_official_web_state(
             installed=True,
@@ -814,15 +814,18 @@ class GlassUITests(unittest.TestCase):
         global_assistant = panel.work_mode_selection.button_for(
             "global_assistant"
         )
-        self.assertTrue(official_login.isEnabled())
-        self.assertIn("实验性", official_login.text())
-        self.assertIn("非官方", official_login.text())
+        browser = panel.access_selection.button_for("official_browser")
+        self.assertFalse(official_login.isEnabled())
+        self.assertIn("已停用", official_login.text())
+        self.assertTrue(browser.isEnabled())
         self.assertTrue(global_assistant.isEnabled())
         QTest.mouseClick(official_login, Qt.MouseButton.LeftButton)
+        self.assertEqual(panel.access_selection.selected_key(), "api")
+        QTest.mouseClick(browser, Qt.MouseButton.LeftButton)
         QTest.mouseClick(global_assistant, Qt.MouseButton.LeftButton)
         self.assertEqual(
             panel.access_selection.selected_key(),
-            "official_login",
+            "official_browser",
         )
         self.assertEqual(
             panel.work_mode_selection.selected_key(),
@@ -844,10 +847,12 @@ class GlassUITests(unittest.TestCase):
             terms_read_date="2026-11-08",
             consent_at="2026-11-08T10:00:00+08:00",
         )
-        self.assertTrue(panel.official_login_button.isEnabled())
+        self.assertFalse(panel.official_login_button.isEnabled())
         self.assertTrue(panel.official_revoke_button.isEnabled())
         panel.access_selection.button_for("official_login").click()
-        self.assertEqual(requests[-1], "official_login")
+        self.assertEqual(requests, [])
+        panel.access_selection.button_for("official_browser").click()
+        self.assertEqual(requests[-1], "official_browser")
         window = MainWindow()
         window.set_official_mode_badge(True)
         self.assertFalse(window.title_bar.official_badge.isHidden())

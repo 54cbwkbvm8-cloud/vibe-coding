@@ -188,6 +188,16 @@ class OfficialBrowserPolicyTests(unittest.TestCase):
         )
         self.assertIn("createWindow", source)
 
+    def test_component_entrypoint_has_no_legacy_page_inspection(self) -> None:
+        source = (
+            PROJECT_ROOT / "component" / "official_web_host.py"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "runJavaScript", "official_web_selectors", "cookieStore",
+            "QWebEngineScript", "toHtml", "toPlainText", "setHttpUserAgent",
+        ):
+            self.assertNotIn(token, source, token)
+
     def test_no_custom_remote_debugging_environment_is_set(self) -> None:
         build_source = (
             PROJECT_ROOT / "build" / "build_official_web_component.py"

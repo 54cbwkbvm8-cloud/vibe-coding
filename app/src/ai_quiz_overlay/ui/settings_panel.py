@@ -592,7 +592,7 @@ class SettingsPanel(QWidget):
                 label=definition.label,
                 enabled=definition.enabled,
                 subtitle=(
-                    "实验性 · 非官方 · 有账号风险"
+                    "已停用"
                     if definition.key == "official_login"
                     else "独立浏览器 · 不读取页面"
                     if definition.key == "official_browser"
@@ -614,7 +614,7 @@ class SettingsPanel(QWidget):
 
         layout.addWidget(self._group_title("实验性官网组件"))
         official_intro = QLabel(
-            "两种官网方式都使用同一个独立可选组件，主程序不会加载 "
+            "官网浏览器使用独立可选组件，主程序不会加载 "
             "QtWebEngine。组件必须由本机构建并手动导入，不接受联网下载。"
         )
         official_intro.setObjectName("settingsHint")
@@ -2037,7 +2037,20 @@ class SettingsPanel(QWidget):
         self._update_browser_controls()
         self._validate_hotkey_editors()
 
+    def appearance_values(self) -> tuple[str, str, str]:
+        theme = ("light", "dark", "system")[
+            max(0, min(2, self.theme_segmented.current()))
+        ]
+        emphasis = ("轻", "更轻", "极淡")[
+            max(0, min(2, self.emphasis_segmented.current()))
+        ]
+        motion = ("system", "on", "off")[
+            max(0, min(2, self.motion_segmented.current()))
+        ]
+        return theme, emphasis, motion
+
     def values(self) -> SettingsValues:
+        theme, emphasis, motion = self.appearance_values()
         return SettingsValues(
             api_key=self.api_key_edit.text().strip(),
             access_method=(
@@ -2060,15 +2073,9 @@ class SettingsPanel(QWidget):
             no_focus_mode=self.no_focus_checkbox.isChecked(),
             opacity=self.opacity_slider.value() / 100,
             acrylic_enabled=self._acrylic_desired_enabled,
-            theme=("light", "dark", "system")[
-                max(0, min(2, self.theme_segmented.current()))
-            ],
-            motion_mode=("system", "on", "off")[
-                max(0, min(2, self.motion_segmented.current()))
-            ],
-            control_emphasis=("轻", "更轻", "极淡")[
-                max(0, min(2, self.emphasis_segmented.current()))
-            ],
+            theme=theme,
+            motion_mode=motion,
+            control_emphasis=emphasis,
             attachment_token_budget=self.attachment_token_spin.value(),
             assistant_ball_persistent=(
                 self.assistant_ball_persistent_checkbox.isChecked()
@@ -2491,14 +2498,8 @@ class SettingsPanel(QWidget):
     def _update_official_controls(self) -> None:
         if hasattr(self, "access_selection"):
             self.access_selection.set_option_enabled(
-                "official_login",
-                self._official_component_installed,
-                (
-                    "实验性 · 非官方 · 有账号风险"
-                    if self._official_component_installed
-                    else "需先导入实验性组件"
-                ),
-                "请先导入由本机构建并通过校验的官网组件。",
+                "official_login", False, "已停用",
+                "请选择 DeepSeek 官网（浏览器模式）。",
             )
             self.access_selection.set_option_enabled(
                 "official_browser",
@@ -2510,14 +2511,12 @@ class SettingsPanel(QWidget):
                 ),
                 "请先导入由本机构建并通过校验的官网组件。",
             )
-        enabled = self._official_component_installed and (
-            self._official_consent_current
-        )
         if hasattr(self, "official_login_button"):
-            self.official_login_button.setEnabled(enabled)
-            self.official_revoke_button.setEnabled(
-                self._official_consent_current
-            )
+            self.official_login_button.setEnabled(False)
+            self.official_login_button.hide()
+            self.official_risk_button.hide()
+            self.official_revoke_button.setEnabled(self._official_consent_current)
+            self.official_revoke_button.setVisible(self._official_consent_current)
 
     def _update_browser_controls(self) -> None:
         if not hasattr(self, "browser_open_button"):

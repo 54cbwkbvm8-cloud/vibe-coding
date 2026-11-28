@@ -11,15 +11,12 @@ from pathlib import Path
 import ctypes
 from ctypes import wintypes
 import json
-import os
 import sys
-import threading
 
 from PySide6.QtCore import (
     QEvent,
     QPoint,
-    QRect,
-    QRectF,
+    QSize,
     Qt,
     QThread,
     QTimer,
@@ -27,29 +24,21 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
-    QColor,
     QCloseEvent,
     QDesktopServices,
-    QFont,
     QGuiApplication,
-    QMouseEvent,
     QPainter,
-    QPixmap,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMenu,
-    QPushButton,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 from PySide6.QtWebEngineCore import (
     QWebEnginePage,
-    QWebEnginePermission,
     QWebEngineProfile,
     QWebEngineSettings,
 )
@@ -66,9 +55,13 @@ from ai_quiz_overlay.services.browser_policy import (
     main_frame_action,
     popup_action,
 )
-from ai_quiz_overlay.theme import APP_STYLE, THEME
-from ai_quiz_overlay.ui.glass_renderer import draw_glass_window
-from ai_quiz_overlay.ui.title_bar import TrafficLightButton
+from ai_quiz_overlay.ui.brand_assets import load_logo_icon
+from ai_quiz_overlay.ui.design.components import AnimatedButton, LineIconButton, TextInput
+from ai_quiz_overlay.ui.design.emphasis import PRESETS
+from ai_quiz_overlay.ui.design.flat import paint_flat_surface
+from ai_quiz_overlay.ui.design.motion import MotionService, install_system_setting_filter
+from ai_quiz_overlay.ui.design.theme import EMPHASIS, SPACE
+from ai_quiz_overlay.ui.design.theme_manager import MODES, ThemeManager
 from ai_quiz_overlay.win32.native_resize import NativeResizeFilter
 
 
@@ -157,11 +150,18 @@ class _PopupPage(QWebEnginePage):
 
 
 class _LineReader(QThread):
-    line_ready = Signal(str)
+    command_ready = Signal(dict)
 
     def run(self) -> None:
         for line in sys.stdin:
-            self.line_ready.emit(line.rstrip("\r\n"))
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(message, dict):
+                self.command_ready.emit(message)
+                if message.get("command") == "shutdown":
+                    return
 
 
 class BrowserWindow(QWidget):
@@ -174,14 +174,13 @@ class BrowserWindow(QWidget):
         self,
         *,
         profile: QWebEngineProfile,
-        profile_dir: Path,
         interface_name: str,
         logo_path: str | None,
         opacity: float,
     ) -> None:
         super().__init__()
         self._profile = profile
-        self._profile_dir = profile_dir
+        self._shutting_down = False
         self._opacity = max(0.2, min(1.0, opacity))
         self._drag_offset: QPoint | None = None
         self._resize_user32 = (
@@ -219,18 +218,20 @@ class BrowserWindow(QWidget):
         else:
             self.resize(1100, 800)
         self.setWindowTitle(interface_name)
-        self.setWindowOpacity(self._opacity)
         self._interface_name = interface_name
         self._logo_path = logo_path
         self._build_ui()
         self._install_resize_filter()
         self._view.urlChanged.connect(self._url_changed)
+
+    def open_official_page(self) -> None:
         self._view.load(QUrl(OFFICIAL_BROWSER_URL))
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(4)
+        gutter = SPACE["md"]
+        outer.setContentsMargins(gutter, gutter, gutter, gutter)
+        outer.setSpacing(SPACE["sm"])
 
         title_row = QWidget()
         title_row.setObjectName("browserTitleRow")
@@ -238,58 +239,31 @@ class BrowserWindow(QWidget):
         title_layout.setContentsMargins(6, 2, 6, 2)
         title_layout.setSpacing(6)
 
-        close_button = TrafficLightButton(
-            THEME.danger,
-            "隐藏到托盘",
-            "close",
-        )
-        close_button.clicked.connect(self.hidden_requested.emit)
-        minimize_button = TrafficLightButton(
-            THEME.warning,
-            "最小化",
-            "minimize",
-        )
-        minimize_button.clicked.connect(self.showMinimized)
-        maximize_button = TrafficLightButton(
-            THEME.success,
-            "最大化/还原",
-            "maximize",
-        )
-        maximize_button.clicked.connect(self._toggle_maximized)
-        self._maximize_button = maximize_button
-        for button in (close_button, minimize_button, maximize_button):
-            title_layout.addWidget(button)
-
         logo = QLabel()
-        if self._logo_path and Path(self._logo_path).is_file():
-            pixmap = QPixmap(self._logo_path)
-            if not pixmap.isNull():
-                logo.setPixmap(
-                    pixmap.scaled(
-                        28,
-                        28,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                )
         logo.setFixedSize(30, 30)
         self._logo_label = logo
+        self._update_logo()
         title_layout.addWidget(logo)
         title = QLabel(self._interface_name)
         title.setTextFormat(Qt.TextFormat.PlainText)
-        title.setObjectName("browserTitle")
+        title.setObjectName("groupTitle")
         self._title_label = title
         title_layout.addWidget(title, 1)
-        risk_badge = QToolButton()
-        risk_badge.setText("实验性·非官方")
+        risk_badge = AnimatedButton("实验性 · 非官方")
         risk_badge.setToolTip("点击重新阅读浏览器模式风险说明")
-        risk_badge.setObjectName("browserRiskBadge")
         risk_badge.clicked.connect(self.risk_requested.emit)
         title_layout.addWidget(risk_badge)
-        return_button = QPushButton("返回软件")
-        return_button.setObjectName("browserReturnButton")
+        return_button = AnimatedButton("返回软件")
         return_button.clicked.connect(self.return_requested.emit)
         title_layout.addWidget(return_button)
+        minimize = LineIconButton("minimize", "最小化")
+        minimize.clicked.connect(self.showMinimized)
+        self._maximize_button = LineIconButton("expand", "最大化/还原")
+        self._maximize_button.clicked.connect(self._toggle_maximized)
+        hide = LineIconButton("tray", "隐藏到托盘")
+        hide.clicked.connect(self.hidden_requested.emit)
+        for button in (minimize, self._maximize_button, hide):
+            title_layout.addWidget(button)
         title_row.installEventFilter(self)
         self._title_row = title_row
         outer.addWidget(title_row)
@@ -299,41 +273,37 @@ class BrowserWindow(QWidget):
         toolbar_layout = QHBoxLayout(toolbar)
         toolbar_layout.setContentsMargins(4, 0, 4, 4)
         toolbar_layout.setSpacing(4)
-        back = QToolButton()
-        back.setText("←")
-        back.setToolTip("后退")
+        back = LineIconButton("back", "后退")
         back.clicked.connect(lambda: self._view.back())
-        forward = QToolButton()
-        forward.setText("→")
-        forward.setToolTip("前进")
+        forward = LineIconButton("forward", "前进")
         forward.clicked.connect(lambda: self._view.forward())
-        reload_button = QToolButton()
-        reload_button.setText("↻")
-        reload_button.setToolTip("刷新")
+        reload_button = LineIconButton("reload", "刷新")
         reload_button.clicked.connect(lambda: self._view.reload())
         toolbar_layout.addWidget(back)
         toolbar_layout.addWidget(forward)
         toolbar_layout.addWidget(reload_button)
-        self._address = QLineEdit()
+        self._address = TextInput()
         self._address.setReadOnly(True)
         self._address.setObjectName("browserAddress")
         toolbar_layout.addWidget(self._address, 1)
         self._voice_status = QLabel()
-        self._voice_status.setObjectName("browserVoiceStatus")
+        self._voice_status.setProperty("muted", True)
+        self._voice_status.setWordWrap(True)
         self._voice_status.hide()
-        toolbar_layout.addWidget(self._voice_status)
-        voice_button = QPushButton("语音转文字")
+        voice_button = AnimatedButton("语音转文字")
         voice_button.setToolTip("转写完成后只复制到剪贴板")
         voice_button.clicked.connect(self.voice_requested.emit)
         self._voice_button = voice_button
         toolbar_layout.addWidget(voice_button)
         outer.addWidget(toolbar)
+        outer.addWidget(self._voice_status)
 
         content_frame = QWidget()
-        content_frame.setObjectName("browserContentFrame")
+        content_frame.setObjectName("Card")
         self._content_frame = content_frame
         content_layout = QVBoxLayout(content_frame)
-        content_layout.setContentsMargins(20, 4, 20, 20)
+        inset = SPACE["md"]
+        content_layout.setContentsMargins(inset, inset, inset, inset)
         content_layout.setSpacing(0)
         self._view = QWebEngineView()
         self._page = _BrowserPage(self._profile, self)
@@ -423,23 +393,21 @@ class BrowserWindow(QWidget):
 
     def set_window_opacity(self, value: float) -> None:
         self._opacity = max(0.2, min(1.0, value))
-        self.setWindowOpacity(self._opacity)
+        self.update()
 
     def set_brand(self, interface_name: str, logo_path: str | None) -> None:
         self._interface_name = interface_name
         self._logo_path = logo_path
         self.setWindowTitle(interface_name)
         self._title_label.setText(interface_name)
-        pixmap = QPixmap(logo_path) if logo_path else QPixmap()
-        if not pixmap.isNull():
-            self._logo_label.setPixmap(
-                pixmap.scaled(
-                    28,
-                    28,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
+        self._update_logo()
+
+    def _update_logo(self) -> None:
+        try:
+            icon = load_logo_icon(self._logo_path or "")
+        except FileNotFoundError:
+            icon = load_logo_icon()
+        self._logo_label.setPixmap(icon.pixmap(QSize(28, 28), self.devicePixelRatioF()))
 
     def set_voice_state(self, state: str) -> None:
         listening = state == "listening"
@@ -463,23 +431,21 @@ class BrowserWindow(QWidget):
             ),
         )
 
-    def paintEvent(self, event) -> None:
+    def paintEvent(self, _event) -> None:
         painter = QPainter(self)
-        draw_glass_window(
-            painter,
-            self.rect(),
-            opacity=self._opacity,
-            acrylic_active=False,
-            active=self.isActiveWindow(),
-        )
+        paint_flat_surface(self, painter, self._opacity)
 
     def _toggle_maximized(self) -> None:
         if self.isMaximized():
             self.showNormal()
-            self._maximize_button.set_symbol("maximize")
         else:
             self.showMaximized()
-            self._maximize_button.set_symbol("restore")
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "_maximize_button"):
+            self._maximize_button.kind = "compact" if self.isMaximized() else "expand"
+            self._maximize_button.update()
+        super().changeEvent(event)
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self._title_row:
@@ -575,7 +541,16 @@ class BrowserWindow(QWidget):
             return HTBOTTOM
         return 0
 
+    def shutdown(self) -> None:
+        self._shutting_down = True
+        self.close()
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._shutting_down:
+            self.hidden_requested.emit()
+            self.hide()
+            event.ignore()
+            return
         if self._native_resize_filter is not None:
             app = QApplication.instance()
             if app is not None:
@@ -591,10 +566,17 @@ def run_browser() -> int:
     parser.add_argument("--interface-name", default="超级奶蛙助手")
     parser.add_argument("--logo-path", default="")
     parser.add_argument("--opacity", type=float, default=1.0)
+    parser.add_argument("--theme", choices=MODES, default="system")
+    parser.add_argument("--control-emphasis", choices=PRESETS, default=EMPHASIS["preset"])
+    parser.add_argument("--motion-mode", choices=("system", "on", "off"), default="system")
     args, _ = parser.parse_known_args()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.setStyleSheet(APP_STYLE)
+    theme = ThemeManager(app, args.theme)
+    theme.set_emphasis(args.control_emphasis)
+    theme.apply()
+    MotionService.instance().set_mode(args.motion_mode)
+    animation_filter = install_system_setting_filter()
     profile = QWebEngineProfile("official-browser", app)
     profile.setPersistentStoragePath(str(args.profile_dir))
     profile.setCachePath(str(args.profile_dir / "cache"))
@@ -603,34 +585,36 @@ def run_browser() -> int:
     )
     window = BrowserWindow(
         profile=profile,
-        profile_dir=args.profile_dir,
         interface_name=args.interface_name,
         logo_path=args.logo_path or None,
         opacity=args.opacity,
     )
     reader = _LineReader()
 
-    def command(line: str) -> None:
-        try:
-            payload = json.loads(line)
-        except json.JSONDecodeError:
-            return
+    def show_window() -> None:
+        window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    def command(payload: dict) -> None:
         command_name = payload.get("command")
         if command_name == "show":
-            window.show()
-            window.raise_()
-            window.activateWindow()
+            show_window()
         elif command_name == "hide":
             window.hide()
         elif command_name == "toggle":
             if window.isVisible():
                 window.hide()
             else:
-                window.show()
-                window.raise_()
-                window.activateWindow()
+                show_window()
         elif command_name == "set_opacity":
             window.set_window_opacity(float(payload.get("value", 1.0)))
+        elif command_name == "set_appearance":
+            theme.set_emphasis(payload.get("control_emphasis", EMPHASIS["preset"]))
+            theme.set_mode(payload.get("theme", "system"))
+            MotionService.instance().set_mode(payload.get("motion_mode", "system"))
+            window.update()
         elif command_name == "set_voice_state":
             window.set_voice_state(str(payload.get("state", "")))
         elif command_name == "set_message":
@@ -640,12 +624,12 @@ def run_browser() -> int:
                 str(payload.get("interface_name", "超级奶蛙助手")),
                 str(payload.get("logo_path", "")) or None,
             )
-        elif command_name == "shutdown":
-            window.close()
-            app.quit()
+    def shutdown() -> None:
+        window.shutdown()
+        app.quit()
 
-    reader.line_ready.connect(command)
-    reader.start()
+    reader.command_ready.connect(command)
+    reader.finished.connect(shutdown)
     window.return_requested.connect(
         lambda: (_event({"event": "return_to_main"}))
     )
@@ -659,6 +643,8 @@ def run_browser() -> int:
         lambda: (_event({"event": "voice_requested"}))
     )
     window.show()
+    window.open_official_page()
+    reader.start()
     chromium_version = ""
     if qWebEngineChromiumVersion is not None:
         try:
@@ -671,4 +657,21 @@ def run_browser() -> int:
             "chromium_version": chromium_version,
         }
     )
-    return app.exec()
+    result = app.exec()
+    if animation_filter is not None:
+        app.eventDispatcher().removeNativeEventFilter(animation_filter)
+    return result
+
+
+def self_check() -> int:
+    app = QApplication([])
+    app.setStyle("Fusion")
+    ThemeManager(app, "light").apply()
+    profile = QWebEngineProfile(app)
+    window = BrowserWindow(
+        profile=profile, interface_name="超级奶蛙助手", logo_path=None, opacity=1.0,
+    )
+    app.processEvents()
+    window.shutdown()
+    _event({"status": "self_check", "ok": True})
+    return 0
