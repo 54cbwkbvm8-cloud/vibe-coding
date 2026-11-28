@@ -8,7 +8,21 @@
 > `api-docs.deepseek.com`（WebFetch 被策略阻断，WebSearch 无结果），因此本文件是
 > **用户提供的事实记录**，不是 Claude 亲自核验的官方页面。
 
-## 模型
+## 2026-11-28 复核
+
+直接读取 [模型与价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)、
+[思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) 和
+[图像理解](https://api-docs.deepseek.com/zh-cn/guides/vision/)。
+`deepseek-flash` 仍为 DeepSeek-V4.1-Flash-1017，`deepseek-v4-pro` 为
+DeepSeek-V4-Pro-0813，两者上下文 1M、最大输出 384K。Flash 价格沿用下表；
+Pro 补充缓存命中空闲 ¥0.15、高峰 ¥0.30 / 百万 tokens。本项目按缓存未命中
+估算，因此 Pro 的附件费用计算无变化。思考模式仍默认开启，Chat Completions
+继续显式指定 `"thinking": {"type": "disabled"}`。
+
+现行官方文档已提供 Files API，并说明 Flash 可引用上传的图片。本项目继续在本机
+提取附件文本、按既定上下文预算发送，无需上传原文件。核对只读取公开文档。
+
+## 历史模型记录
 
 | 项 | 内容 |
 | --- | --- |
