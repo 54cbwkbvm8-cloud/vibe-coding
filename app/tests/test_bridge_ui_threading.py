@@ -25,6 +25,7 @@ IPET_HOST_METHODS = {
     "BubbleText",
     "BubbleExport",
     "SetBubbleDimmed",
+    "SetBubbleTheme",
 }
 
 

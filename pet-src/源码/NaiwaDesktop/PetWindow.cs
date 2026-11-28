@@ -1575,6 +1575,17 @@ internal sealed class PetWindow : Form, IPetHost
 		});
 	}
 
+	public void SetBubbleTheme(string theme)
+	{
+		UiPost(delegate
+		{
+			if (bubble != null)
+			{
+				bubble.SetTheme(theme);
+			}
+		});
+	}
+
 	public void AppendBubble(List<object> blocks)
 	{
 		UiPost(delegate

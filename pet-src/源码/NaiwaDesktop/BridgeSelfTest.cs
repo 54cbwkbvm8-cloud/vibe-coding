@@ -336,6 +336,12 @@ internal static class BridgeSelfTest
 				Send(client, "{\"v\":1,\"id\":2,\"kind\":\"cmd\",\"name\":\"ping\",\"payload\":{}}");
 				BridgeMessage pong = Read(client);
 				Check(pong.Kind == "ack" && pong.Id == 2, "ping acknowledged");
+				Send(client, "{\"v\":1,\"id\":3,\"kind\":\"cmd\",\"name\":\"bubble.theme\",\"payload\":{\"theme\":\"dark\"}}");
+				BridgeMessage themeAck = Read(client);
+				Check(themeAck.Kind == "ack" && themeAck.Name == "bubble.theme", "bubble.theme acknowledged");
+				Send(client, "{\"v\":1,\"id\":4,\"kind\":\"cmd\",\"name\":\"bubble.theme\",\"payload\":{\"theme\":\"invalid\"}}");
+				BridgeMessage themeError = Read(client);
+				Check(themeError.Kind == "err" && themeError.Code == BridgeError.BadPayload, "invalid bubble.theme rejected");
 			}
 
 			using (NamedPipeClientStream client = Connect(name))

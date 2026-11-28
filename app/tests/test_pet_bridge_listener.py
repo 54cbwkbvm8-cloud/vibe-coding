@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import queue
+import tempfile
 import sys
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -25,12 +29,22 @@ class FakeClient:
             self.messages.put(message)
         self.shown: list[tuple[list, str]] = []
         self.closed = False
+        self.calls = []
 
     def connect(self, timeout_ms=0):
         return self
 
     def handshake(self, timeout_ms=0, token=None):
         return {"payload": {}}
+
+    def receive_if_ready(self, timeout_ms=100):
+        return self.receive(timeout_ms) if not self.messages.empty() else None
+
+    def call(self, name, payload=None, timeout_ms=0):
+        self.calls.append((name, payload or {}))
+        if name == "bubble.show":
+            self.show_bubble(payload["blocks"], payload["theme"], timeout_ms)
+        return {"kind": "ack", "payload": {}}
 
     def receive(self, timeout_ms=100):
         try:
@@ -60,6 +74,48 @@ class ListenerTests(unittest.TestCase):
             time.sleep(0.01)
         return False
 
+    def test_application_controller_constructs_and_binds_one_bridge(self) -> None:
+        from ai_quiz_overlay.controller import ApplicationController
+        from ai_quiz_overlay.logging_config import LOGGER_NAME
+
+        logger = logging.getLogger(LOGGER_NAME)
+        initial_handlers = set(logger.handlers)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"APPDATA": directory, "LOCALAPPDATA": directory},
+        ), patch("ai_quiz_overlay.controller.load_api_key", return_value=None):
+            controller = ApplicationController(self.app)
+            self.app.processEvents()
+            try:
+                service = controller.window.settings_panel._pet_service
+                self.assertIs(service._bridge, controller.pet_bridge)
+            finally:
+                controller.cleanup()
+                self.assertFalse(controller.pet_bridge._thread.is_alive())
+                for handler in set(logger.handlers) - initial_handlers:
+                    logger.removeHandler(handler)
+                    handler.close()
+                controller.window.deleteLater()
+                controller.deleteLater()
+                self.app.processEvents()
+
+    def test_default_client_uses_installed_executable_for_identity(self) -> None:
+        with patch("ai_quiz_overlay.services.pet_bridge.listener.PetBridgeClient") as client:
+            listener = PetBridgeListener()
+            listener._factory()
+        self.assertTrue(client.call_args.kwargs["expected_exe"].endswith("奶蛙桌宠.exe"))
+
+    def test_subscribes_before_reporting_connection(self) -> None:
+        client = FakeClient()
+        listener = PetBridgeListener(client_factory=lambda: client)
+        listener.start()
+        try:
+            self.assertTrue(self._wait(lambda: listener.connected))
+            self.assertEqual(client.calls[0], (
+                "event.subscribe", {"events": ["bubble.event", "pet.clicked"]},
+            ))
+        finally:
+            listener.stop()
+
     def test_bubble_actions_are_dispatched_without_content(self) -> None:
         client = FakeClient([
             {"kind": "evt", "name": "bubble.event",
@@ -82,7 +138,7 @@ class ListenerTests(unittest.TestCase):
             listener.stop()
         self.assertFalse(listener.connected)
 
-    def test_theme_resend_uses_last_blocks(self) -> None:
+    def test_theme_update_never_resends_content_or_reopens_bubble(self) -> None:
         client = FakeClient()
         listener = PetBridgeListener(client_factory=lambda: client)
         listener.start()
@@ -91,10 +147,10 @@ class ListenerTests(unittest.TestCase):
             blocks = [{"type": "paragraph", "text": "answer"}]
             self.assertTrue(listener.show_bubble(blocks, "light"))
             self.assertTrue(listener.resend_theme("dark"))
-            self.assertEqual(client.shown, [
-                (blocks, "light"),
-                (blocks, "dark"),
-            ])
+            self.assertTrue(self._wait(
+                lambda: ("bubble.theme", {"theme": "dark"}) in client.calls,
+            ))
+            self.assertEqual(client.shown, [(blocks, "light")])
         finally:
             listener.stop()
 

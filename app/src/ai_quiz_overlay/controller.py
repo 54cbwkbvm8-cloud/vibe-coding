@@ -68,6 +68,7 @@ from .services.official_web_component import (
     remove_session_directory,
 )
 from .services.official_web_process import OfficialWebProcessManager
+from .services.pet_bridge.listener import PetBridgeListener
 from .services.provider_registry import create_chat_provider
 from .hotkey_definitions import active_context_hotkey_keys
 from .services.voice_audio import list_microphone_devices
@@ -159,6 +160,7 @@ class ApplicationController(QObject):
         self._browser_voice_active = False
         self._main_voice_active = False
         self._browser_chromium_version = ""
+        self._pet_reply_conversation = None
 
         try:
             self._config = load_config(self._config_path)
@@ -228,7 +230,8 @@ class ApplicationController(QObject):
         self.session_store = ConversationStore()
         self.window = MainWindow(self.session_store)
         self.pet_bridge = PetBridgeListener(self)
-        QTimer.singleShot(0, self.pet_bridge.start)
+        self.window.settings_panel.bind_pet_bridge(self.pet_bridge)
+        QTimer.singleShot(0, self._start_pet_bridge)
         self.window.apply_brand(self._brand_runtime)
         self.window.restore_saved_geometry(self._config.window_geometry)
         self.window.load_api_settings(self._config, self._api_key)
@@ -252,6 +255,7 @@ class ApplicationController(QObject):
         )
         self.assistant.settings_requested.connect(self.open_settings)
         self.assistant.exit_requested.connect(self.request_exit)
+        self.assistant.reply_completed.connect(self._show_pet_reply)
         self.assistant.show_full_answer_requested.connect(
             self.show_assistant_conversation
         )
@@ -290,6 +294,8 @@ class ApplicationController(QObject):
         self.pet_bridge.bubble_event.connect(
             self._on_bubble_event, Qt.ConnectionType.QueuedConnection)
         self.pet_bridge.status_changed.connect(self._on_bridge_status)
+        self.pet_bridge.bubble_displayed.connect(
+            self._on_pet_bubble_displayed, Qt.ConnectionType.QueuedConnection)
         self.window.theme_applied.connect(
             self.pet_bridge.resend_theme)
         self.window.settings_requested.connect(self.open_settings)
@@ -780,7 +786,6 @@ class ApplicationController(QObject):
         self.official_web_process.show()
 
     def _fallback_browser_to_api(self, message: str) -> None:
-        self.pet_bridge.stop()
         self.official_web_process.stop()
         previous = self._config
         updated = replace(
@@ -1183,22 +1188,58 @@ class ApplicationController(QObject):
         self.hotkeys.deleteLater()
         QTimer.singleShot(0, self._app.quit)
 
+    @Slot(int, str)
+    def _show_pet_reply(self, conversation_id: int, answer: str) -> None:
+        if not self.pet_bridge.connected:
+            return
+        text = answer[:32500]
+        if not text.strip():
+            return
+        blocks = [
+            {"type": "p", "text": text[start:start + 4000]}
+            for start in range(0, len(text), 4000)
+        ]
+        if len(answer) > len(text):
+            blocks.append({"type": "p", "text": "回答较长，点击查看完整回答。"})
+        self.pet_bridge.show_bubble(
+            blocks, self.window._theme_mode, conversation_id=conversation_id,
+        )
+
+    @Slot(int)
+    def _on_pet_bubble_displayed(self, conversation_id: int) -> None:
+        self._pet_reply_conversation = conversation_id
+        if not self.assistant.is_busy:
+            self.assistant.bubble.hide()
+
     @Slot(str)
     def _on_bubble_event(self, action: str) -> None:
         if action == "show":
+            conversation_id = self._pet_reply_conversation
             self.window.show_chat_page()
-            self.window.show_overlay()
+            if conversation_id is None:
+                self.window.show_overlay()
+            else:
+                self.show_assistant_conversation(conversation_id)
         elif action == "copy":
             self.window.show_status("已复制")
         elif action == "close":
+            self._pet_reply_conversation = None
             self.window.hide_notice()
 
     @Slot(bool)
     def _on_bridge_status(self, connected: bool) -> None:
         if not connected:
+            if self._pet_reply_conversation is not None and self.assistant.mode_active:
+                self.assistant.bubble.show_near(self.assistant.ball.geometry())
+            self._pet_reply_conversation = None
             self.window.show_status("桌宠气泡未连接，使用应用内气泡")
         else:
             self.window.show_status("桌宠气泡已连接")
+
+    @Slot()
+    def _start_pet_bridge(self) -> None:
+        if not self._cleaned_up:
+            self.pet_bridge.start()
 
     @Slot()
     def cleanup(self) -> None:
@@ -1206,6 +1247,7 @@ class ApplicationController(QObject):
             return
         self._cleaned_up = True
         log_event("app_cleanup_started")
+        self.pet_bridge.stop()
         self._discard_personalization_draft()
         self._save_window_geometry()
         self.hotkey_registry.unregister_all()

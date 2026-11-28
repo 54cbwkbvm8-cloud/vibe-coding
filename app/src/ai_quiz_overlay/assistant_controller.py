@@ -61,6 +61,7 @@ class AssistantController(QObject):
     auto_listen_requested = Signal()
     voice_input_requested = Signal()
     show_full_answer_requested = Signal(int)
+    reply_completed = Signal(int, str)
 
     def __init__(self, parent: QObject | None = None,
                  session_store: ConversationStore | None = None) -> None:
@@ -472,6 +473,8 @@ class AssistantController(QObject):
             if self._session_store is not None and self._conversation is not None:
                 self._session_store.touch(self._conversation)
             self.bubble.show_result()
+            if self._conversation is not None:
+                self.reply_completed.emit(self._conversation.id, self._stream_message)
         elif self._stream_kind == "cancelled":
             self._session.cancel_turn()
             self.bubble.show_result("已停止生成")

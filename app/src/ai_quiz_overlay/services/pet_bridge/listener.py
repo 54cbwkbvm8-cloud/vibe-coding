@@ -1,25 +1,38 @@
-"""Persistent C# pet-bridge listener: bubble events, theme resend, reconnect."""
+"""One verified pipe connection for desktop pet events and commands."""
 
 from __future__ import annotations
 
+from concurrent.futures import Future, TimeoutError as CommandTimeout
+from functools import partial
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import sys
 import threading
 import time
 from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
-from .client import PetBridgeClient
+from .client import BridgeIdentityError, PetBridgeClient
 from .protocol import ProtocolError
 
 
+def installed_pet_exe() -> str:
+    override = os.environ.get("NAIWA_PET_EXE")
+    if override:
+        return override
+    if getattr(sys, "frozen", False):
+        root = Path(sys.executable).resolve().parent
+    else:
+        root = Path(__file__).resolve().parents[5]
+    return str(root / "pet-src" / "奶蛙桌宠.exe")
+
+
 class PetBridgeListener(QObject):
-    """Runs the blocking pipe read in one daemon thread.
-
-    ``bubble_event`` carries only the action name (copy/close/show).  File
-    contents, bubble text and paths are never logged or emitted.
-    """
-
     bubble_event = Signal(str)
+    bubble_displayed = Signal(int)
+    pet_clicked = Signal(int, int)
     status_changed = Signal(bool)
     connection_error = Signal(str)
 
@@ -30,15 +43,16 @@ class PetBridgeListener(QObject):
         retry_s: float = 2.0,
     ) -> None:
         super().__init__(parent)
-        self._factory = client_factory or PetBridgeClient
+        self._factory = client_factory or partial(
+            PetBridgeClient, expected_exe=installed_pet_exe(),
+        )
         self._retry_s = max(0.2, float(retry_s))
         self._stop = threading.Event()
-        self._io_lock = threading.Lock()
+        self._state_lock = threading.Lock()
         self._thread: threading.Thread | None = None
-        self._client: PetBridgeClient | None = None
-        self._last_blocks: list[dict] = []
-        self._last_theme = "light"
+        self._pending: Queue = Queue()
         self._connected = False
+        self._theme = "light"
 
     @property
     def connected(self) -> bool:
@@ -49,48 +63,63 @@ class PetBridgeListener(QObject):
             return
         self._stop.clear()
         self._thread = threading.Thread(
-            target=self._run, name="pet-bridge-listener", daemon=True)
+            target=self._run, name="pet-bridge-listener", daemon=True,
+        )
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
-        with self._io_lock:
-            client = self._client
-            self._client = None
-        if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
-        thread = self._thread
-        self._thread = None
-        if thread is not None:
-            thread.join(timeout=1.0)
-        self._set_connected(False)
+        if self._thread is not None:
+            self._thread.join(timeout=2.5)
 
-    def show_bubble(self, blocks: list[dict], theme: str = "light") -> bool:
-        self._last_blocks = list(blocks)
-        self._last_theme = theme
-        client = self._client
-        if client is None or not self._connected:
+    def _enqueue(self, name: str, payload: dict, timeout_ms: int) -> Future | None:
+        with self._state_lock:
+            if not self._connected or self._stop.is_set():
+                return None
+            response = Future()
+            self._pending.put((name, payload, timeout_ms, response))
+            return response
+
+    def call(self, name: str, payload: dict, timeout_ms: int = 800) -> dict:
+        response = self._enqueue(name, payload, timeout_ms)
+        if response is None:
+            raise ConnectionError("pet bridge disconnected")
+        try:
+            return response.result(timeout=(timeout_ms + 100) / 1000)
+        except CommandTimeout:
+            response.cancel()
+            raise
+
+    def show_bubble(self, blocks: list[dict], theme: str = "light",
+                    conversation_id: int | None = None) -> bool:
+        payload = {"blocks": list(blocks), "theme": theme}
+        response = self._enqueue("bubble.show", payload, 800)
+        if response is None:
             return False
-        with self._io_lock:
-            try:
-                client.show_bubble(self._last_blocks, theme)
-                return True
-            except Exception:
-                return False
+        if conversation_id is not None:
+            response.add_done_callback(
+                lambda result: self._bubble_acked(result, conversation_id)
+            )
+        return True
+
+    def _bubble_acked(self, response: Future, conversation_id: int) -> None:
+        if not response.cancelled() and response.exception() is None:
+            self.bubble_displayed.emit(conversation_id)
 
     def resend_theme(self, theme: str) -> bool:
-        self._last_theme = theme
-        if not self._last_blocks:
-            return False
-        return self.show_bubble(self._last_blocks, theme)
+        self._theme = theme
+        return self._enqueue("bubble.theme", {"theme": theme}, 800) is not None
 
     def _set_connected(self, value: bool) -> None:
-        if value == self._connected:
-            return
-        self._connected = value
+        with self._state_lock:
+            if value == self._connected:
+                return
+            self._connected = value
+            if not value:
+                while not self._pending.empty():
+                    _, _, _, response = self._pending.get_nowait()
+                    if response.set_running_or_notify_cancel():
+                        response.set_exception(ConnectionError("pet bridge disconnected"))
         self.status_changed.emit(value)
 
     def _run(self) -> None:
@@ -98,37 +127,57 @@ class PetBridgeListener(QObject):
             client = None
             try:
                 client = self._factory()
+                client.event_handler = self._handle_event
                 client.connect(timeout_ms=600)
-                client.handshake(timeout_ms=2000)
-                with self._io_lock:
-                    self._client = client
+                client.handshake(timeout_ms=1200)
+                client.call("event.subscribe", {"events": ["bubble.event", "pet.clicked"]},
+                            timeout_ms=600)
                 self._set_connected(True)
+                self.resend_theme(self._theme)
                 self._read_loop(client)
-            except Exception as exc:
-                self._set_connected(False)
+            except (OSError, ProtocolError, BridgeIdentityError) as exc:
                 self.connection_error.emit(type(exc).__name__)
             finally:
-                with self._io_lock:
-                    if self._client is client:
-                        self._client = None
+                self._set_connected(False)
                 if client is not None:
-                    try:
-                        client.close()
-                    except Exception:
-                        pass
-            if not self._stop.is_set():
-                self._stop.wait(self._retry_s)
+                    client.close()
+            self._stop.wait(self._retry_s)
 
     def _read_loop(self, client: PetBridgeClient) -> None:
+        heartbeat_at = time.monotonic() + 5.0
         while not self._stop.is_set():
-            with self._io_lock:
-                message = client.receive(timeout_ms=180)
-            if message.get("kind") != "evt":
-                continue
-            if message.get("name") != "bubble.event":
-                continue
-            payload = message.get("payload")
-            action = payload.get("action") if isinstance(payload, dict) else ""
+            try:
+                name, payload, timeout_ms, response = self._pending.get(timeout=0.05)
+            except Empty:
+                pass
+            else:
+                if response.set_running_or_notify_cancel():
+                    try:
+                        response.set_result(client.call(name, payload, timeout_ms=timeout_ms))
+                    except ProtocolError as exc:
+                        response.set_exception(exc)
+                    except OSError as exc:
+                        response.set_exception(exc)
+                        raise
+            if time.monotonic() >= heartbeat_at:
+                client.call("ping", {}, timeout_ms=600)
+                heartbeat_at = time.monotonic() + 5.0
+            message = client.receive_if_ready(timeout_ms=800)
+            if message is not None:
+                self._handle_event(message)
+
+    def _handle_event(self, message: dict) -> None:
+        if message.get("kind") != "evt":
+            return
+        payload = message.get("payload")
+        if not isinstance(payload, dict):
+            return
+        name = message.get("name")
+        if name == "bubble.event":
+            action = payload.get("action")
             if action in ("copy", "close", "show"):
                 self.bubble_event.emit(action)
-            # Unknown actions are ignored rather than surfaced as text.
+        elif name == "pet.clicked":
+            x, y = payload.get("x"), payload.get("y")
+            if all(type(value) is int and -(2**31) <= value < 2**31 for value in (x, y)):
+                self.pet_clicked.emit(x, y)

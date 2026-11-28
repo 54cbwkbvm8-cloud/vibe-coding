@@ -2,31 +2,27 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
 
 from .pet_bridge import PetBridgeClient
-
-
-def _default_pet_exe() -> str:
-    override = os.environ.get("NAIWA_PET_EXE")
-    if override:
-        return override
-    return str(Path(__file__).resolve().parents[4] / "pet-src" / "奶蛙桌宠.exe")
+from .pet_bridge.listener import PetBridgeListener, installed_pet_exe
 
 
 class PetSettingsService:
-    def __init__(self, pet_exe: str | None = None) -> None:
+    def __init__(self, pet_exe: str | None = None,
+                 bridge: PetBridgeListener | None = None) -> None:
         self._client: PetBridgeClient | None = None
-        self._pet_exe = pet_exe or _default_pet_exe()
+        self._pet_exe = pet_exe or installed_pet_exe()
+        self._bridge = bridge
 
     @property
     def connected(self) -> bool:
+        if self._bridge is not None:
+            return self._bridge.connected
         return self._client is not None and self._client.connected
 
     def connect(self, timeout_ms: int = 400) -> dict[str, Any] | None:
-        if self.connected:
+        if self._bridge is not None or self.connected:
             return self.query()
         self.close()
         client = PetBridgeClient(expected_exe=self._pet_exe)
@@ -48,7 +44,8 @@ class PetSettingsService:
         if not self.connected:
             return None
         try:
-            response = self._client.call("pet.query", {},
+            client = self._bridge or self._client
+            response = client.call("pet.query", {},
                                          timeout_ms=timeout_ms)
         except Exception:
             self.close()
@@ -60,7 +57,8 @@ class PetSettingsService:
         if not self.connected:
             return None
         try:
-            response = self._client.call("pet.set", {"values": values},
+            client = self._bridge or self._client
+            response = client.call("pet.set", {"values": values},
                                          timeout_ms=1200)
         except Exception:
             self.close()

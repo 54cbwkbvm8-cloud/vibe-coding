@@ -167,6 +167,7 @@ class PetBridgeClient:
         self.server_pid: int | None = None
         self._next_id = 1
         self._last_id = 0
+        self.event_handler = None
 
     @property
     def connected(self) -> bool:
@@ -234,6 +235,13 @@ class PetBridgeClient:
         body = self.handle.read_exact(length, timeout_ms)
         return decode_message(body)
 
+    def receive_if_ready(self, timeout_ms: int = 5000) -> dict | None:
+        if self.handle is None:
+            raise ConnectionError("bridge is not connected")
+        if not self.handle.peek():
+            return None
+        return self.receive(timeout_ms)
+
     def show_bubble(
         self,
         blocks: list[dict],
@@ -272,7 +280,7 @@ class PetBridgeClient:
                 if message.get("kind") == "err":
                     raise ProtocolError(message.get("code", "error"))
                 return message
-            if message.get("kind") == "evt":
-                continue
+            if message.get("kind") == "evt" and self.event_handler is not None:
+                self.event_handler(message)
 
 

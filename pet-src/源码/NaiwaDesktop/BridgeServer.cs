@@ -17,6 +17,7 @@ internal interface IPetHost
 	void SetAiState(string state);
 	void ShowBubble(List<object> blocks, string theme);
 	void AppendBubble(List<object> blocks);
+	void SetBubbleTheme(string theme);
 	void HideBubble();
 	void HideForCapture();
 	void RestoreAfterCapture();
@@ -399,6 +400,9 @@ internal sealed class BridgeServer : IDisposable
 			case "bubble.show":
 				HandleBubbleShow(stream, message);
 				break;
+			case "bubble.theme":
+				HandleBubbleTheme(stream, message);
+				break;
 			case "bubble.append":
 				HandleBubbleAppend(stream, message);
 				break;
@@ -601,6 +605,22 @@ internal sealed class BridgeServer : IDisposable
 			host.ShowBubble(blocks, theme);
 		}
 		Send(stream, BridgeMessage.Ack(message.Id, "bubble.show"));
+	}
+
+	private void HandleBubbleTheme(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		object value;
+		string theme = message.Payload.TryGetValue("theme", out value) ? value as string : null;
+		if (theme != "light" && theme != "dark")
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		if (host != null)
+		{
+			host.SetBubbleTheme(theme);
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "bubble.theme"));
 	}
 
 	private void HandleBubbleAppend(NamedPipeServerStream stream, BridgeMessage message)

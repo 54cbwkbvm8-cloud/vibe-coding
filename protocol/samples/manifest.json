@@ -4,6 +4,7 @@
     "ack",
     "bubble_append",
     "bubble_show",
+    "bubble_theme",
     "capture_hide",
     "capture_restore",
     "err",

@@ -81,7 +81,11 @@ internal sealed class BubbleWindow : Form
 		return DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
 	}
 	private Rectangle copyRect;
+	private Rectangle viewRect;
 	private Rectangle closeRect;
+	private float headerScale = 1f;
+	private int HeaderPixels(int value) => (int)Math.Round(value * headerScale);
+	private int ContentTop => Pad + HeaderPixels(24);
 	private readonly Timer fadeTimer = new Timer();
 	private int fadeAlpha = 255;
 	private int fadeTarget = 255;
@@ -114,7 +118,7 @@ internal sealed class BubbleWindow : Form
 		SetStyle(ControlStyles.UserPaint, true);
 		menu = new ContextMenuStrip();
 		menu.Items.Add("复制本条", null, delegate { Copy(); });
-		menu.Items.Add("在主窗口查看完整回答", null, delegate { ActionRequested?.Invoke("show"); });
+		menu.Items.Add("在主窗口查看完整回答", null, delegate { RequestFullAnswer(); });
 		menu.Items.Add(new ToolStripSeparator());
 		menu.Items.Add("关闭", null, delegate { CloseByUser(); });
 		followTimer.Interval = 50;
@@ -382,6 +386,8 @@ internal sealed class BubbleWindow : Form
 			if (fadeHideOnDone && fadeTarget == 0)
 			{
 				Hide();
+				followTimer.Stop();
+				hideTimer.Stop();
 				fadeAlpha = 255;
 			}
 		}
@@ -440,8 +446,9 @@ internal sealed class BubbleWindow : Form
 		using (Graphics graphics = Graphics.FromImage(probe))
 		{
 			graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+			headerScale = Math.Min(graphics.DpiX / 96f, width / 134f);
 			float x = Pad;
-			float y = Pad + 24;
+			float y = ContentTop;
 			float maxWidth = width - Pad * 2;
 			foreach (BubbleBlock block in blocks)
 			{
@@ -610,8 +617,9 @@ internal sealed class BubbleWindow : Form
 				graphics.DrawPath(pen, path);
 			}
 			DrawArrow(graphics, rect);
-			DrawButtons(graphics, rect);
-			graphics.SetClip(new Rectangle(Pad, Pad + 24, width - Pad * 2, height - Pad * 2 - 30));
+			DrawButtons(graphics);
+			graphics.SetClip(new Rectangle(Pad, ContentTop, width - Pad * 2,
+				Math.Max(0, height - ContentTop - Pad)));
 			foreach (BubbleLine line in lines)
 			{
 				int y = (int)(line.Y - scroll);
@@ -706,15 +714,23 @@ internal sealed class BubbleWindow : Form
 		}
 	}
 
-	private void DrawButtons(Graphics graphics, Rectangle rect)
+	private void DrawButtons(Graphics graphics)
 	{
-		closeRect = new Rectangle(width - 26, 8, 18, 18);
-		copyRect = new Rectangle(width - 62, 8, 30, 18);
-		using (var font = new Font(BubbleColors.BodyFontName, BubbleColors.HintFontSize))
+		closeRect = new Rectangle(width - HeaderPixels(28), HeaderPixels(6),
+			HeaderPixels(20), HeaderPixels(24));
+		copyRect = new Rectangle(closeRect.Left - HeaderPixels(38), closeRect.Top,
+			HeaderPixels(34), closeRect.Height);
+		viewRect = new Rectangle(copyRect.Left - HeaderPixels(60), closeRect.Top,
+			HeaderPixels(56), closeRect.Height);
+		using (var font = new Font(BubbleColors.BodyFontName,
+			BubbleColors.HintFontSize * 96f / 72f * headerScale, GraphicsUnit.Pixel))
 		using (var brush = new SolidBrush(InkColor()))
+		using (var alignment = new StringFormat { Alignment = StringAlignment.Center,
+			LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
 		{
-			graphics.DrawString("×", font, brush, closeRect.X + 3, closeRect.Y - 2);
-			graphics.DrawString("复制", font, brush, copyRect.X, copyRect.Y - 2);
+			graphics.DrawString("×", font, brush, closeRect, alignment);
+			graphics.DrawString("复制", font, brush, copyRect, alignment);
+			graphics.DrawString("查看完整", font, brush, viewRect, alignment);
 		}
 	}
 
@@ -740,8 +756,10 @@ internal sealed class BubbleWindow : Form
 		{
 			int x = (short)((long)m.LParam & 0xFFFF);
 			int y = (short)(((long)m.LParam >> 16) & 0xFFFF);
-			if (cache == null || x < 0 || y < 0 || x >= cache.Width || y >= cache.Height ||
-				cache.GetPixel(x, y).A < 8)
+			Point local = PointToClient(new Point(x, y));
+			if (cache == null || local.X < 0 || local.Y < 0 ||
+				local.X >= cache.Width || local.Y >= cache.Height ||
+				cache.GetPixel(local.X, local.Y).A < 8)
 			{
 				m.Result = (IntPtr)(-1);
 				return;
@@ -782,6 +800,10 @@ internal sealed class BubbleWindow : Form
 		{
 			Copy();
 		}
+		else if (viewRect.Contains(e.Location))
+		{
+			RequestFullAnswer();
+		}
 	}
 
 	protected override void OnMouseWheel(MouseEventArgs e)
@@ -790,6 +812,11 @@ internal sealed class BubbleWindow : Form
 		int maxScroll = Math.Max(0, contentHeight - (height - Pad * 2));
 		scroll = Math.Max(0, Math.Min(maxScroll, scroll - e.Delta));
 		RenderBubble();
+	}
+
+	private void RequestFullAnswer()
+	{
+		ActionRequested?.Invoke("show");
 	}
 
 	private void Copy()
@@ -810,6 +837,10 @@ internal sealed class BubbleWindow : Form
 
 	private void CloseByUser()
 	{
+		if (!Visible || fadeHideOnDone)
+		{
+			return;
+		}
 		HideAnimated();
 		ActionRequested?.Invoke("close");
 	}
@@ -822,9 +853,9 @@ internal sealed class BubbleWindow : Form
 			return;
 		}
 		streaming = false;
-		if (!hovering && now - lastAppend > 8000)
+		if (Visible && !hovering && !menu.Visible && now - lastAppend > 8000)
 		{
-			HideAnimated();
+			CloseByUser();
 		}
 	}
 
@@ -917,8 +948,9 @@ internal sealed class BubbleWindow : Form
 		if (disposing && !resourcesDisposed)
 		{
 			resourcesDisposed = true;
-			followTimer.Stop();
-			hideTimer.Stop();
+			followTimer.Dispose();
+			hideTimer.Dispose();
+			fadeTimer.Dispose();
 			if (cache != null)
 			{
 				cache.Dispose();

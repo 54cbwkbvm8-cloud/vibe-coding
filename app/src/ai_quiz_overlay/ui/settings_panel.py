@@ -1723,6 +1723,10 @@ class SettingsPanel(QWidget):
             self.pet_volume_slider.setEnabled(True)
             self.pet_volume_slider.setValue(max(1, self._pet_volume_back))
 
+    def bind_pet_bridge(self, bridge) -> None:
+        self._pet_service.close()
+        self._pet_service = PetSettingsService(bridge=bridge)
+
     def refresh_pet_page(self) -> None:
         data = self._pet_service.connect()
         if not data:
