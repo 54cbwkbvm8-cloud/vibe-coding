@@ -25,6 +25,7 @@ from .personalization_runtime import (
     set_brand_runtime,
 )
 from .ui.brand_assets import load_app_icon
+from .ui.design.popup_motion import install_popup_motion
 from .win32.single_instance import SingleInstanceGuard
 
 
@@ -47,6 +48,7 @@ def run() -> int:
     app.setOrganizationName("LocalStudyTools")
     app.setWindowIcon(load_app_icon(str(runtime.app_icon_path)))
     app.setStyle("Fusion")
+    install_popup_motion(app)
     app.setFont(QFont("Microsoft YaHei UI", 10))
     app.setQuitOnLastWindowClosed(False)
 

@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSlider,
     QStackedWidget,
     QTabBar,
     QToolButton,
@@ -71,6 +70,7 @@ from ..win32.hotkey import HotkeyConfigError, parse_hotkey
 from ..win32.startup import main_startup_enabled, set_main_startup
 from ..work_modes import WORK_MODES
 from .design.components import (
+    Slider,
     AnimatedButton,
     Banner,
     List as DesignList,
@@ -858,9 +858,7 @@ class SettingsPanel(QWidget):
         ball_size_layout = QHBoxLayout(ball_size_row)
         ball_size_layout.setContentsMargins(0, 0, 0, 0)
         ball_size_layout.setSpacing(8)
-        self.assistant_ball_size_slider = QSlider(
-            Qt.Orientation.Horizontal
-        )
+        self.assistant_ball_size_slider = Slider()
         self.assistant_ball_size_slider.setRange(
             MIN_ASSISTANT_BALL_SIZE,
             MAX_ASSISTANT_BALL_SIZE,
@@ -973,7 +971,7 @@ class SettingsPanel(QWidget):
         self.image_max_edge_spin.setSingleStep(100)
         self.image_max_edge_spin.setSuffix(" px")
 
-        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider = Slider()
         self.opacity_slider.setRange(round(GLASS_OPACITY_MIN * 100), 100)
         self.opacity_value_label = QLabel(
             f"{round(GLASS_OPACITY_MIN * 100)}%"
@@ -1408,7 +1406,7 @@ class SettingsPanel(QWidget):
             "决定背景图片如何适配窗口。",
         ))
 
-        self.background_blur_slider = QSlider(Qt.Orientation.Horizontal)
+        self.background_blur_slider = Slider()
         self.background_blur_slider.setRange(0, 20)
         self.background_blur_slider.setValue(DEFAULT_BACKGROUND_BLUR)
         self.background_blur_value = QLabel(
@@ -1421,7 +1419,7 @@ class SettingsPanel(QWidget):
         blur_layout.addWidget(self.background_blur_value)
         layout.addWidget(self._setting_row("模糊", blur_row, 420))
 
-        self.background_dim_slider = QSlider(Qt.Orientation.Horizontal)
+        self.background_dim_slider = Slider()
         self.background_dim_slider.setRange(
             MIN_BACKGROUND_DIM,
             MAX_BACKGROUND_DIM,
@@ -1634,7 +1632,7 @@ class SettingsPanel(QWidget):
             form.addWidget(row)
             first_row = False
 
-        self.pet_scale_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_scale_slider = Slider()
         self.pet_scale_slider.setRange(50, 150)
         self.pet_scale_slider.setValue(100)
         self.pet_scale_value = QLabel("100")
@@ -1652,7 +1650,7 @@ class SettingsPanel(QWidget):
         self.pet_sound_checkbox = SwitchRow("启用声音")
         add_row(self.pet_sound_checkbox)
 
-        self.pet_volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_volume_slider = Slider()
         self.pet_volume_slider.setRange(0, 100)
         self.pet_volume_slider.setValue(70)
         self.pet_volume_value = QLabel("70")
@@ -1684,7 +1682,7 @@ class SettingsPanel(QWidget):
         self.pet_double_checkbox = SwitchRow("双击触发表情动作")
         add_row(self.pet_double_checkbox)
 
-        self.pet_delay_slider = QSlider(Qt.Orientation.Horizontal)
+        self.pet_delay_slider = Slider()
         self.pet_delay_slider.setRange(250, 600)
         self.pet_delay_slider.setValue(350)
         self.pet_delay_value = QLabel("350 ms")

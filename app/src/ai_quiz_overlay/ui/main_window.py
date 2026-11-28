@@ -8,10 +8,8 @@ import ctypes
 from ctypes import wintypes
 
 from PySide6.QtCore import (
-    QEasingCurve,
     QEvent,
     QPoint,
-    QPropertyAnimation,
     QRect,
     QRectF,
     QSize,
@@ -39,6 +37,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -89,10 +88,9 @@ from .chat.top_bar import ChatTopBar
 from .design.qss import build_palette, build_qss
 from .design.snapshot import SnapshotOverlay
 from .design.window_scale import animate_window_scale
-from .design.focus import InputFocusFilter
+from .design.focus import install_input_focus_filter
 from .design.motion import (
     MotionService,
-    duration as motion_duration,
     install_system_setting_filter,
 )
 from .design.theme import TOKENS
@@ -178,6 +176,8 @@ class MainWindow(QWidget):
         self._acrylic_active = False
         self._acrylic_reason = ""
         self._compact_mode = False
+        self._compact_transition = None
+        self._sidebar_target_width = None
         self._expanded_size = QSize(980, 700)
         self._glass_cache: QPixmap | None = None
         self._glass_cache_key: tuple | None = None
@@ -217,10 +217,9 @@ class MainWindow(QWidget):
         self._theme_mode = "light"
         self._theme_setting = "system"
         self._motion_filter = install_system_setting_filter()
-        self._focus_filter = InputFocusFilter(self)
         app = QApplication.instance()
         if app is not None:
-            app.installEventFilter(self._focus_filter)
+            install_input_focus_filter(app)
         self.setStyleSheet(build_qss(self._theme_mode))
         hints = QGuiApplication.styleHints()
         try:
@@ -290,8 +289,13 @@ class MainWindow(QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
 
-        self.sidebar = SidebarContent(self.session_store)
-        body.addWidget(self.sidebar)
+        self._sidebar_viewport = QWidget(self._body)
+        sidebar_layout = QVBoxLayout(self._sidebar_viewport)
+        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        sidebar_layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self.sidebar = SidebarContent(self.session_store, self._sidebar_viewport)
+        sidebar_layout.addWidget(self.sidebar, 1, Qt.AlignmentFlag.AlignLeft)
+        body.addWidget(self._sidebar_viewport)
         self._settings_nav_host = QWidget()
         self._settings_nav_host.setObjectName("SettingsNavHost")
         self._settings_nav_host.setFixedWidth(240)
@@ -315,6 +319,9 @@ class MainWindow(QWidget):
         self._page_stack.addWidget(self._chat_page)
         self._page_stack.addWidget(self.settings_panel)
         main.addWidget(self._page_stack, 1)
+        self._compact_spacer = QWidget()
+        self._compact_spacer.hide()
+        main.addWidget(self._compact_spacer, 1)
         self._compact_bar = ChatInputBar(compact=True)
         self._compact_bar.hide()
         main.addWidget(self._compact_bar)
@@ -325,7 +332,7 @@ class MainWindow(QWidget):
         self._settings_backdrop.hide()
 
         self._chrome = ChromeOverlay(self)
-        self._chrome.set_sources(self.sidebar, self.title_bar, self.input_bar,
+        self._chrome.set_sources(self._sidebar_viewport, self.title_bar, self.input_bar,
                                  self._compact_bar)
         self._chrome.setGeometry(0, 0, self.width(), self.height())
         self._chrome.raise_()
@@ -440,27 +447,46 @@ class MainWindow(QWidget):
 
     def _apply_sidebar_mode(self) -> None:
         narrow = self.width() < SIDEBAR_BREAKPOINT
-        if self._compact_mode or self._settings_active:
-            self.sidebar.hide()
-            self._sidebar_backdrop.hide()
-            self.title_bar.set_menu_visible(False)
+        in_chat = not self._compact_mode and not self._settings_active
+        animate = in_chat and self.isVisible() and QApplication.platformName() != "offscreen"
+        self._update_sidebar_width(260 if in_chat and not narrow else 0, animate=animate)
+        self.title_bar.set_menu_visible(in_chat and narrow)
+        if not in_chat or not narrow:
             self._close_sidebar_overlay()
-            self._chrome.set_compact(self._compact_mode)
-            self._chrome.update()
+        self._chrome.set_compact(self._compact_mode)
+        self._chrome.update()
+
+    def _update_sidebar_width(self, target: int, *, animate: bool) -> None:
+        key = f"sidebar-width-{id(self)}"
+        service = MotionService.instance()
+        if target == self._sidebar_target_width:
+            if not animate:
+                service.stop(key)
+                self._set_sidebar_width(target)
             return
-        if narrow:
-            self.sidebar.hide()
-            self._sidebar_backdrop.hide()
-            self.title_bar.set_menu_visible(True)
-        else:
-            self.sidebar.show()
-            self._sidebar_backdrop.show()
+        self._sidebar_target_width = target
+        viewport = self._sidebar_viewport
+        current = viewport.width() if viewport.isVisible() else 0
+        if not animate:
+            service.stop(key)
+            self._set_sidebar_width(target)
+            return
+        service.animate_value(
+            key, current, target, self._set_sidebar_width,
+            duration_key="base", easing="standard",
+        )
+
+    def _set_sidebar_width(self, width: float) -> None:
+        pixels = round(width)
+        self._sidebar_viewport.setFixedWidth(pixels)
+        self._sidebar_viewport.setVisible(pixels > 0)
+        self.sidebar.setVisible(pixels > 0)
+        self._sidebar_backdrop.setGeometry(0, 0, pixels + 12, self.height())
+        self._sidebar_backdrop.setVisible(pixels > 0)
+        if pixels > 0:
             self._sidebar_backdrop.raise_()
             self._body.raise_()
             self._chrome.raise_()
-            self.title_bar.set_menu_visible(False)
-            self._close_sidebar_overlay()
-        self._chrome.set_compact(self._compact_mode)
         self._chrome.update()
 
     def toggle_sidebar(self) -> None:
@@ -469,59 +495,49 @@ class MainWindow(QWidget):
         if self.width() >= SIDEBAR_BREAKPOINT:
             return
         if self._overlay_open:
-            self._close_sidebar_overlay()
+            self._close_sidebar_overlay(animated=True)
         else:
             self._open_sidebar_overlay()
 
     def _open_sidebar_overlay(self) -> None:
         self._overlay_open = True
         self._position_sidebar_overlay()
+        if not self._overlay.isVisible():
+            self._overlay.move(-self._overlay.width(), 0)
         self._scrim.show()
         self._scrim.raise_()
         self._overlay.show()
         self._overlay.raise_()
         self._overlay_sidebar.refresh()
         self._overlay_sidebar.set_active(self.conversation.id)
-        ms = motion_duration("base")
-        if ms > 0:
-            start = QRect(-self._overlay.width(), 0,
-                          self._overlay.width(), self._overlay.height())
-            end = QRect(self._overlay.geometry())
-            self._overlay_animation = QPropertyAnimation(
-                self._overlay, b"geometry", self
-            )
-            self._overlay_animation.setDuration(ms)
-            self._overlay_animation.setEasingCurve(
-                QEasingCurve.Type.OutCubic
-            )
-            self._overlay_animation.setStartValue(start)
-            self._overlay_animation.setEndValue(end)
-            self._overlay_animation.start()
+        MotionService.instance().animate_value(
+            f"sidebar-overlay-{id(self)}", self._overlay.x(), 0,
+            self._move_sidebar_overlay, duration_key="base", easing="enter",
+        )
 
     def _close_sidebar_overlay(self, animated: bool = False) -> None:
         self._overlay_open = False
+        service = MotionService.instance()
+        key = f"sidebar-overlay-{id(self)}"
+        if animated and self._overlay.isVisible():
+            service.animate_value(
+                key, self._overlay.x(), -self._overlay.width(), self._move_sidebar_overlay,
+                duration_key="base", easing="exit", done=self._hide_sidebar_overlay,
+            )
+        else:
+            service.stop(key)
+            self._hide_sidebar_overlay()
+
+    def _move_sidebar_overlay(self, x: float) -> None:
+        self._overlay.move(round(x), 0)
+
+    def _hide_sidebar_overlay(self) -> None:
         self._scrim.hide()
-        ms = motion_duration("base") if animated else 0
-        if ms > 0 and self._overlay.isVisible():
-            end = QRect(-self._overlay.width(), 0,
-                        self._overlay.width(), self._overlay.height())
-            self._overlay_animation = QPropertyAnimation(
-                self._overlay, b"geometry", self
-            )
-            self._overlay_animation.setDuration(ms)
-            self._overlay_animation.setEasingCurve(
-                QEasingCurve.Type.InCubic
-            )
-            self._overlay_animation.setStartValue(self._overlay.geometry())
-            self._overlay_animation.setEndValue(end)
-            self._overlay_animation.finished.connect(self._overlay.hide)
-            self._overlay_animation.start()
-            return
         self._overlay.hide()
 
     def _position_sidebar_overlay(self) -> None:
         self._scrim.setGeometry(0, 0, self.width(), self.height())
-        self._overlay.setGeometry(0, 0, 272, self.height())
+        self._overlay.resize(272, self.height())
         self._overlay_sidebar.setGeometry(12, 12, 260, max(0, self.height() - 24))
 
     def eventFilter(self, source, event) -> bool:
@@ -532,7 +548,7 @@ class MainWindow(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._sidebar_backdrop.setGeometry(0, 0, 272, self.height())
+        self._sidebar_backdrop.resize(self._sidebar_backdrop.width(), self.height())
         if self._settings_active:
             self._update_settings_backdrop()
         self._chrome.setGeometry(0, 0, self.width(), self.height())
@@ -735,16 +751,71 @@ class MainWindow(QWidget):
 
     @Slot()
     def toggle_compact_mode(self) -> None:
-        self.set_compact_mode(not self._compact_mode)
+        service = MotionService.instance()
+        active = self._compact_transition
+        enabled = not (active[0] if active is not None else self._compact_mode)
+        if not self.isVisible() or self.isMaximized() or service.multiplier == 0:
+            self.set_compact_mode(enabled)
+            return
+        start = self.geometry()
+        self._clear_compact_transition()
+        # Keep the compact layout active during the resize. On Windows the chat
+        # layout otherwise clamps intermediate heights to its expanded minimum.
+        if not self._compact_mode:
+            self.set_compact_mode(True)
+        if enabled:
+            target = QRect(self.pos(), QSize(self.width(), THEME.compact_height))
+        else:
+            target = self._restored_expanded_geometry()
+        self._compact_transition = (enabled, target)
+        self.setMaximumHeight(max(start.height(), target.height()))
+
+        def interpolate(value: float) -> None:
+            self.setGeometry(QRect(*(
+                round(source + (destination - source) * value)
+                for source, destination in zip(start.getRect(), target.getRect())
+            )))
+
+        service.animate(
+            f"compact-mode-{id(self)}", 1.0, interpolate,
+            duration_key="base", easing="standard", start=0.0,
+            done=self._finish_compact_transition,
+        )
+
+    def _finish_compact_transition(self) -> None:
+        active = self._compact_transition
+        if active is None:
+            return
+        enabled, target = active
+        self.set_compact_mode(enabled)
+        self.setGeometry(target)
+
+    def _clear_compact_transition(self) -> None:
+        if self._compact_transition is None:
+            return
+        MotionService.instance().stop(f"compact-mode-{id(self)}")
+        self._compact_transition = None
+
+    def _restored_expanded_geometry(self) -> QRect:
+        size = self._expanded_minimum_size.expandedTo(self._expanded_size)
+        return restore_window_rect(
+            WindowGeometry(self.x(), self.y(), size.width(), size.height()),
+            [screen.availableGeometry() for screen in QGuiApplication.screens()],
+            QSize(420, 560),
+        )
 
     def set_compact_mode(self, enabled: bool) -> None:
+        self._clear_compact_transition()
         if enabled == self._compact_mode:
+            if enabled:
+                self.setMaximumHeight(THEME.compact_height)
             return
 
         if enabled:
             self._expanded_size = self.size()
             self._compact_bar.set_text(self._question_input.toPlainText())
             self._compact_bar.show()
+            self._compact_spacer.show()
             self._page_stack.hide()
             self.sidebar.hide()
             self._compact_mode = True
@@ -760,30 +831,11 @@ class MainWindow(QWidget):
             compact_text = self._compact_bar.text()
             self._compact_mode = False
             self._compact_bar.hide()
+            self._compact_spacer.hide()
             self._page_stack.show()
             self.setMaximumSize(16777215, 16777215)
             self.setMinimumSize(self._expanded_minimum_size)
-            screens = [
-                screen.availableGeometry()
-                for screen in QGuiApplication.screens()
-            ]
-            restored = restore_window_rect(
-                WindowGeometry(
-                    self.x(),
-                    self.y(),
-                    max(
-                        self._expanded_minimum_size.width(),
-                        self._expanded_size.width(),
-                    ),
-                    max(
-                        self._expanded_minimum_size.height(),
-                        self._expanded_size.height(),
-                    ),
-                ),
-                screens,
-                QSize(420, 560),
-            )
-            self.setGeometry(restored)
+            self.setGeometry(self._restored_expanded_geometry())
             if compact_text:
                 self._question_input.setPlainText(compact_text)
             self.title_bar.set_compact_mode(False)
@@ -1094,8 +1146,7 @@ class MainWindow(QWidget):
         self._settings_nav_host.show()
         self.title_bar.set_settings_page_active(True)
         self.title_bar.set_left_inset(0)
-        self.sidebar.hide()
-        self._sidebar_backdrop.hide()
+        self._apply_sidebar_mode()
         self.input_bar.hide()
         self._page_stack.setCurrentWidget(self.settings_panel)
         self._settings_page_changed(self.settings_panel.tabs.currentIndex())
@@ -1409,6 +1460,9 @@ class MainWindow(QWidget):
             QTimer.singleShot(0, self._apply_no_activate)
 
     def hideEvent(self, event: QHideEvent) -> None:
+        self._finish_compact_transition()
+        MotionService.instance().finish(f"sidebar-width-{id(self)}")
+        self._close_sidebar_overlay()
         self._topmost_timer.stop()
         super().hideEvent(event)
 

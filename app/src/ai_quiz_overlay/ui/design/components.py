@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleOptionSlider,
+    QStyleOptionProgressBar,
+    QStylePainter,
     QStyleOptionViewItem,
     QTabWidget,
     QToolButton,
@@ -809,38 +811,98 @@ class Dialog(QDialog):
             self.setGeometry(self._dialog_base)
 
 
-class Progress(QProgressBar):
+class _DisplayValueMotion:
+    def _init_display_value(self) -> None:
+        self._display_value = float(self.value())
+        self._target_value = self.value()
+        self.valueChanged.connect(self._animate_display_value)
+
+    def _animate_display_value(self, value: int) -> None:
+        self._target_value = value
+        key = f"display-value-{id(self)}"
+        service = MotionService.instance()
+        if not self.isVisible() or self._tracks_pointer():
+            service.stop(key)
+            self._set_display_value(float(value))
+            return
+        service.animate_value(
+            key, self._display_value, float(value), self._set_display_value,
+            duration_key="fast", easing="standard",
+        )
+
+    def _tracks_pointer(self) -> bool:
+        return False
+
+    def _set_display_value(self, value: float) -> None:
+        self._display_value = value
+        self.update()
+
+    def _value_for_paint(self, actual: int) -> int:
+        if self._target_value != self.value() or self._tracks_pointer():
+            return actual
+        return max(self.minimum(), min(self.maximum(), round(self._display_value)))
+
+    def hideEvent(self, event) -> None:
+        MotionService.instance().stop(f"display-value-{id(self)}")
+        self._set_display_value(float(self.value()))
+        super().hideEvent(event)
+
+
+class Progress(_DisplayValueMotion, QProgressBar):
     def __init__(self, value: int = 0, parent=None) -> None:
         super().__init__(parent)
         self.setRange(0, 100)
         self.setValue(value)
         self.setTextVisible(False)
         self.setFixedHeight(8)
+        self._init_display_value()
+
+    def paintEvent(self, event) -> None:
+        option = QStyleOptionProgressBar()
+        self.initStyleOption(option)
+        if option.minimum != option.maximum:
+            option.progress = self._value_for_paint(option.progress)
+        painter = QStylePainter(self)
+        painter.drawControl(QStyle.ControlElement.CE_ProgressBar, option)
+        painter.end()
 
 
-class Slider(QSlider):
+class Slider(_DisplayValueMotion, QSlider):
     def __init__(self, parent=None) -> None:
         super().__init__(Qt.Orientation.Horizontal, parent)
         self.setMinimumHeight(CONTROL["height"])
+        self._init_display_value()
+        self.sliderPressed.connect(self._sync_drag_position)
+
+    def _tracks_pointer(self) -> bool:
+        return self.isSliderDown()
+
+    def _sync_drag_position(self) -> None:
+        MotionService.instance().stop(f"display-value-{id(self)}")
+        self._set_display_value(float(self.sliderPosition()))
 
     def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        if not self.hasFocus():
-            return
         option = QStyleOptionSlider()
         self.initStyleOption(option)
-        handle = self.style().subControlRect(
-            QStyle.ComplexControl.CC_Slider, option,
-            QStyle.SubControl.SC_SliderHandle, self)
-        mode = widget_mode(self)
-        colors = TOKENS[mode]
-        rect = QRectF(handle).adjusted(-2, -2, 2, 2)
-        radius = radius_for_size(rect.width(), rect.height())
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(colors["focus"]), 2))
-        painter.drawRoundedRect(rect, radius, radius)
+        option.subControls = QStyle.SubControl.SC_SliderGroove | QStyle.SubControl.SC_SliderHandle
+        if self.tickPosition() != QSlider.TickPosition.NoTicks:
+            option.subControls |= QStyle.SubControl.SC_SliderTickmarks
+        option.sliderPosition = self._value_for_paint(option.sliderPosition)
+        option.sliderValue = option.sliderPosition
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_Slider, option)
+        if self.hasFocus():
+            handle = self.style().subControlRect(
+                QStyle.ComplexControl.CC_Slider, option,
+                QStyle.SubControl.SC_SliderHandle, self,
+            )
+            colors = TOKENS[widget_mode(self)]
+            rect = QRectF(handle).adjusted(-2, -2, 2, 2)
+            radius = radius_for_size(rect.width(), rect.height())
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(colors["focus"]), 2))
+            painter.drawRoundedRect(rect, radius, radius)
         painter.end()
 
 

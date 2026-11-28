@@ -201,3 +201,19 @@ class AnimatedComboBox(_ChromeMixin, QComboBox):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._chrome_init()
+    def showPopup(self) -> None:
+        super().showPopup()
+        popup = self.view().window()
+        if popup is self.window() or not popup.isVisible():
+            return
+        MotionService.instance().animate(
+            f"combo-popup-{id(self)}", 1.0, popup.setWindowOpacity,
+            duration_key="fast", easing="enter", start=0.0,
+        )
+
+    def hidePopup(self) -> None:
+        MotionService.instance().stop(f"combo-popup-{id(self)}")
+        popup = self.view().window()
+        if popup is not self.window():
+            popup.setWindowOpacity(1.0)
+        super().hidePopup()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
@@ -12,12 +12,13 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
 )
 
-from ..design.radius import BASE_RADIUS, radius_for_size
+from ..design.radius import radius_for_size
 from ..design.mode import palette_mode, widget_mode
 from ..design.theme import TOKENS
 from ..design.icons import paint_icon
 from ..design.components import RoundedScrollBar
 from ..design.motion import MotionService
+from ..design.snapshot import SnapshotOverlay
 
 ID_ROLE = int(Qt.ItemDataRole.UserRole) + 10
 SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 11
@@ -119,6 +120,8 @@ class ConversationList(QListWidget):
         self._loading = False
         self._hover_row = -1
         self._indicator = 0.0
+        self._rows_overlay = None
+        self._conversation_ids: set[int] = set()
         self.currentItemChanged.connect(self._current_changed)
         self.currentRowChanged.connect(self._slide_to)
         self.itemEntered.connect(self._item_entered)
@@ -159,6 +162,22 @@ class ConversationList(QListWidget):
         super().paintEvent(event)
 
     def set_conversations(self, rows: list[dict], active_id: int | None) -> None:
+        service = MotionService.instance()
+        key = f"conversation-rows-{id(self)}"
+        ids = {int(row["id"]) for row in rows}
+        snapshot = None
+        if ids != self._conversation_ids and self.isVisible() and service.multiplier:
+            service.stop(key)
+            self._remove_rows_overlay()
+            view = self.viewport()
+            visible = view.grab()
+            snapshot = QPixmap(visible.size())
+            snapshot.setDevicePixelRatio(visible.devicePixelRatio())
+            snapshot.fill(QColor(TOKENS[widget_mode(self)]["surface"]))
+            painter = QPainter(snapshot)
+            painter.drawPixmap(0, 0, visible)
+            painter.end()
+        self._conversation_ids = ids
         self._loading = True
         self.clear()
         active_row = -1
@@ -173,6 +192,27 @@ class ConversationList(QListWidget):
         if active_row >= 0:
             self.setCurrentRow(active_row)
         self._loading = False
+        if snapshot is not None and not snapshot.isNull():
+            self._rows_overlay = SnapshotOverlay(snapshot, self.viewport())
+            self._rows_overlay.resize(self.viewport().size())
+            self._rows_overlay.show()
+            self._rows_overlay.raise_()
+            service.animate(
+                key, 0.0, self._rows_overlay.set_opacity,
+                duration_key="fast", easing="exit", start=1.0,
+                done=self._remove_rows_overlay,
+            )
+
+    def _remove_rows_overlay(self) -> None:
+        if self._rows_overlay is not None:
+            self._rows_overlay.hide()
+            self._rows_overlay.deleteLater()
+            self._rows_overlay = None
+
+    def hideEvent(self, event) -> None:
+        MotionService.instance().stop(f"conversation-rows-{id(self)}")
+        self._remove_rows_overlay()
+        super().hideEvent(event)
 
     def _current_changed(self, current: QListWidgetItem | None, _previous) -> None:
         if self._loading or current is None:

@@ -60,6 +60,7 @@ from ai_quiz_overlay.ui.design.components import AnimatedButton, LineIconButton,
 from ai_quiz_overlay.ui.design.emphasis import PRESETS
 from ai_quiz_overlay.ui.design.flat import paint_flat_surface
 from ai_quiz_overlay.ui.design.motion import MotionService, install_system_setting_filter
+from ai_quiz_overlay.ui.design.popup_motion import install_popup_motion
 from ai_quiz_overlay.ui.design.theme import EMPHASIS, SPACE
 from ai_quiz_overlay.ui.design.theme_manager import MODES, ThemeManager
 from ai_quiz_overlay.win32.native_resize import NativeResizeFilter
@@ -572,6 +573,7 @@ def run_browser() -> int:
     args, _ = parser.parse_known_args()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    install_popup_motion(app)
     theme = ThemeManager(app, args.theme)
     theme.set_emphasis(args.control_emphasis)
     theme.apply()

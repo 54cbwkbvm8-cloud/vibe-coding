@@ -11,8 +11,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from PySide6.QtCore import QPoint  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QMenu  # noqa: E402
 
 try:  # noqa: E402
     from .qt_cleanup import cleanup_qtwidgets
@@ -25,8 +25,11 @@ from ai_quiz_overlay.ui.chat.message_view import (  # noqa: E402
     MessageBubble,
     ThinkingDots,
 )
+from ai_quiz_overlay.ui.chat.conversation_list import ConversationList  # noqa: E402
 from ai_quiz_overlay.ui.chat.controls import StatusDot  # noqa: E402
-from ai_quiz_overlay.ui.design.components import Dialog  # noqa: E402
+from ai_quiz_overlay.ui.design.components import Dialog, Progress, Slider  # noqa: E402
+from ai_quiz_overlay.ui.design.inputs import AnimatedComboBox  # noqa: E402
+from ai_quiz_overlay.ui.design.popup_motion import install_popup_motion  # noqa: E402
 from ai_quiz_overlay.ui.design.scrim import ModalScrim  # noqa: E402
 from ai_quiz_overlay.ui.design.window_scale import animate_window_scale  # noqa: E402
 from ai_quiz_overlay.ui.screenshot_preview import ScreenshotPreview  # noqa: E402
@@ -175,6 +178,149 @@ class MotionExtraTests(unittest.TestCase):
         parent.hide()
         scrim.deleteLater()
         parent.deleteLater()
+
+    def test_compact_toggle_has_intermediate_height_and_can_reverse(self) -> None:
+        window = MainWindow()
+        window.resize(950, 650)
+        window.show()
+        self.app.processEvents()
+        expanded = window.height()
+        window.toggle_compact_mode()
+        self.service.advance(45)
+        intermediate = window.height()
+        self.assertLess(intermediate, expanded)
+        self.assertGreater(intermediate, 180)
+        self.assertIsNotNone(window._compact_transition)
+        window.toggle_compact_mode()
+        self.assertEqual(window.height(), intermediate)
+        self.service.advance(250)
+        self.assertFalse(window.is_compact)
+        self.assertEqual(window.height(), expanded)
+        self.assertIsNone(window._compact_transition)
+        window.hide()
+        window.deleteLater()
+
+    def test_sidebar_width_and_backdrop_retarget_together(self) -> None:
+        window = MainWindow()
+        window.resize(970, 650)
+        window.show()
+        self.app.processEvents()
+        viewport = window._sidebar_viewport
+        self.assertEqual(viewport.width(), 260)
+        window._update_sidebar_width(0, animate=True)
+        self.service.advance(45)
+        width = viewport.width()
+        self.assertGreater(width, 0)
+        self.assertLess(width, 260)
+        self.assertEqual(window.sidebar.width(), 260)
+        self.assertEqual(window._sidebar_backdrop.width(), width + 12)
+        window._update_sidebar_width(260, animate=True)
+        self.assertEqual(viewport.width(), width)
+        self.service.advance(250)
+        self.assertEqual(viewport.width(), 260)
+        window.hide()
+        window.deleteLater()
+
+    def test_sidebar_overlay_retargets_without_jumping(self) -> None:
+        window = MainWindow()
+        window.resize(680, 620)
+        window.show()
+        self.app.processEvents()
+        window.toggle_sidebar()
+        self.service.advance(45)
+        x = window._overlay.x()
+        self.assertLess(x, 0)
+        self.assertGreater(x, -window._overlay.width())
+        window.toggle_sidebar()
+        self.assertEqual(window._overlay.x(), x)
+        self.service.advance(250)
+        self.assertFalse(window._overlay.isVisible())
+        window.hide()
+        window.deleteLater()
+
+    def test_conversation_list_animates_added_and_removed_rows(self) -> None:
+        widget = ConversationList()
+        widget.resize(240, 250)
+        widget.show()
+        row_a = {"id": 1, "title": "示例一", "source": "搜题"}
+        row_b = {"id": 2, "title": "示例二", "source": "搜题"}
+        widget.set_conversations([row_a], 1)
+        self.service.finish_all()
+        widget.set_conversations([row_b, row_a], 2)
+        self.assertIsNotNone(widget._rows_overlay)
+        self.service.advance(45)
+        self.assertIsNotNone(widget._rows_overlay)
+        widget.set_conversations([row_b], 2)
+        self.assertIsNotNone(widget._rows_overlay)
+        self.service.advance(250)
+        self.assertIsNone(widget._rows_overlay)
+        self.assertEqual(widget.count(), 1)
+        widget.set_conversations([], None)
+        self.assertIsNotNone(widget._rows_overlay)
+        self.service.advance(250)
+        self.assertIsNone(widget._rows_overlay)
+        self.assertEqual(widget.count(), 0)
+        widget.hide()
+        widget.deleteLater()
+
+    def test_slider_and_progress_tween_only_displayed_values(self) -> None:
+        for widget in (Slider(), Progress()):
+            with self.subTest(widget=type(widget).__name__):
+                widget.setRange(0, 100)
+                widget.setValue(0)
+                widget.show()
+                self.app.processEvents()
+                widget.setValue(80)
+                self.service.advance(50)
+                intermediate = widget._display_value
+                self.assertGreater(intermediate, 0.0)
+                self.assertLess(intermediate, 80.0)
+                self.assertEqual(widget.value(), 80)
+                widget.setValue(25)
+                self.assertEqual(widget._display_value, intermediate)
+                self.service.advance(250)
+                self.assertEqual(widget._display_value, 25.0)
+                widget.hide()
+                widget.deleteLater()
+
+    def test_combo_popup_fade_finishes_and_can_be_dismissed(self) -> None:
+        combo = AnimatedComboBox()
+        combo.addItems(["浅色", "深色"])
+        combo.show()
+        combo.showPopup()
+        popup = combo.view().window()
+        self.assertTrue(popup.isVisible())
+        self.assertLess(popup.windowOpacity(), 1.0)
+        self.service.advance(250)
+        self.assertEqual(popup.windowOpacity(), 1.0)
+        combo.hidePopup()
+        self.assertFalse(popup.isVisible())
+        combo.showPopup()
+        combo.hidePopup()
+        self.service.advance(250)
+        self.assertFalse(popup.isVisible())
+        combo.hide()
+        combo.deleteLater()
+
+    def test_menus_and_tooltips_fade_and_cancel_cleanly(self) -> None:
+        handler = install_popup_motion(self.app)
+        widgets = (QMenu(), QLabel("提示", None, Qt.WindowType.ToolTip))
+        widgets[0].addAction("示例")
+        try:
+            for widget in widgets:
+                widget.show()
+                self.assertLess(widget.windowOpacity(), 1.0)
+                self.service.advance(45)
+                self.assertGreater(widget.windowOpacity(), 0.0)
+                self.assertLess(widget.windowOpacity(), 1.0)
+                widget.hide()
+                self.assertEqual(widget.windowOpacity(), 1.0)
+                self.service.advance(250)
+                self.assertFalse(widget.isVisible())
+                widget.deleteLater()
+        finally:
+            self.app.removeEventFilter(handler)
+            handler.deleteLater()
 
     def test_status_dot_timer_only_while_busy(self) -> None:
         dot = StatusDot()

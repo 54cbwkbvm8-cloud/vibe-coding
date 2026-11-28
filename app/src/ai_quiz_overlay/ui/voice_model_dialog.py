@@ -10,7 +10,6 @@ from PySide6.QtGui import QCloseEvent, QPainter, QPaintEvent, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -25,6 +24,7 @@ from ..services.voice_models import (
     import_model_directory,
     install_model_from_source,
 )
+from .design.components import Progress
 from .design.flat import paint_flat_surface
 from .design.qss import build_qss
 from .design.mode import widget_mode
@@ -134,7 +134,7 @@ class VoiceModelDialog(QWidget):
         self.source_detail.setWordWrap(True)
         layout.addWidget(self.source_detail)
 
-        self.progress = QProgressBar()
+        self.progress = Progress()
         self.progress.setRange(0, 1000)
         self.progress.setValue(0)
         self.progress.setFormat("等待开始")

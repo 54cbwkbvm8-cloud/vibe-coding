@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -28,6 +27,7 @@ from ..services.personalization_assets import (
     masked_circle,
     render_square_crop,
 )
+from .design.components import Slider
 from .design.qss import build_qss
 from .design.mode import widget_mode
 from .design.radius import BASE_RADIUS
@@ -224,7 +224,7 @@ class ImageCropDialog(QDialog):
 
         zoom_row = QHBoxLayout()
         zoom_label = QLabel("缩放")
-        self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
+        self.zoom_slider = Slider()
         self.zoom_slider.setRange(100, 400)
         self.zoom_slider.setValue(100)
         self.zoom_value = QLabel("1.0×")

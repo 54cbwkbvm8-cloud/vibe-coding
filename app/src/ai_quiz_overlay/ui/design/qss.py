@@ -379,7 +379,8 @@ QToolTip {{
     color: {colors['text']};
     border: 1px solid {colors['border']};
     border-radius: {base}px;
-    padding: 8px 10px;
+    min-height: 24px;
+    padding: 2px 8px;
 }}
 QLabel#emptyGreeting {{
     color: {colors['text']};
