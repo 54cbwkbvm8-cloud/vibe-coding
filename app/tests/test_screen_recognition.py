@@ -190,7 +190,7 @@ class ScreenRecognitionConfigTests(unittest.TestCase):
             dialog.addButton.side_effect = [accept, object()]
             dialog.clickedButton.return_value = accept
             with patch(
-                "ai_quiz_overlay.controller.QMessageBox",
+                "ai_quiz_overlay.controller.MessageDialog",
                 return_value=dialog,
             ):
                 self.assertTrue(
@@ -232,7 +232,7 @@ class ScreenRecognitionConfigTests(unittest.TestCase):
             dialog.addButton.side_effect = [accept, object()]
             dialog.clickedButton.return_value = accept
             with patch(
-                "ai_quiz_overlay.controller.QMessageBox",
+                "ai_quiz_overlay.controller.MessageDialog",
                 return_value=dialog,
             ):
                 self.assertTrue(controller._confirm_voice_consent())

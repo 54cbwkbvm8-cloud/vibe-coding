@@ -9,8 +9,9 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
+from .ui.message_dialog import MessageDialog
 from .config import AppConfig, ConfigError, get_config_path, load_config
 from .controller import ApplicationController
 from .logging_config import (
@@ -52,13 +53,13 @@ def run() -> int:
     instance_guard = SingleInstanceGuard() if IS_WINDOWS else None
     if instance_guard is not None and not instance_guard.acquire():
         log_event("duplicate_instance_blocked")
-        dialog = QMessageBox()
-        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog = MessageDialog()
+        dialog.setIcon(MessageDialog.Icon.Information)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(runtime.software_name)
         dialog.setText("程序已经在运行。")
         dialog.setInformativeText("请使用现有悬浮窗或托盘图标。")
-        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.setStandardButtons(MessageDialog.StandardButton.Ok)
         dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         dialog.show()
         dialog.raise_()

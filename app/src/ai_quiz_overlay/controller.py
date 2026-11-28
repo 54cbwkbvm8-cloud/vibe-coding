@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QFileDialog,
-    QMessageBox,
 )
 
 from .config import (
@@ -84,6 +83,7 @@ from .services.personalization_assets import (
     delete_old_assets_after_commit,
     load_local_image,
 )
+from .ui.message_dialog import MessageDialog
 from .ui.about_dialog import show_about_dialog
 from .ui.brand_assets import load_app_icon
 from .ui.image_crop_dialog import ImageCropDialog
@@ -1957,8 +1957,8 @@ class ApplicationController(QObject):
     def _load_personalization_image(self, path: Path):
         loaded = load_local_image(path)
         if loaded.animated:
-            dialog = QMessageBox(self.window)
-            dialog.setIcon(QMessageBox.Icon.Information)
+            dialog = MessageDialog(self.window)
+            dialog.setIcon(MessageDialog.Icon.Information)
             dialog.setTextFormat(Qt.TextFormat.PlainText)
             dialog.setWindowTitle(
                 self._brand_runtime.dialog_title("动图提示")
@@ -1966,19 +1966,19 @@ class ApplicationController(QObject):
             dialog.setText(
                 "所选图片是动图，程序只使用第一帧继续处理。"
             )
-            dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+            dialog.setStandardButtons(MessageDialog.StandardButton.Ok)
             dialog.exec()
         return loaded.image
 
     def _show_personalization_error(self, message: str) -> None:
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             self._brand_runtime.dialog_title("个性化图片")
         )
         dialog.setText(message)
-        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.setStandardButtons(MessageDialog.StandardButton.Ok)
         dialog.exec()
 
     @Slot()
@@ -2090,8 +2090,8 @@ class ApplicationController(QObject):
             return
         if target != "all":
             return
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             self._brand_runtime.dialog_title("恢复全部个性化")
@@ -2102,11 +2102,11 @@ class ApplicationController(QObject):
         )
         continue_button = dialog.addButton(
             "全部恢复默认",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(continue_button)
         dialog.exec()
@@ -2133,8 +2133,8 @@ class ApplicationController(QObject):
             shortcut_path = desktop_shortcut_path(software_name)
             inspection = inspect_shortcut(shortcut_path)
             if inspection.exists and not inspection.owned:
-                dialog = QMessageBox(self.window)
-                dialog.setIcon(QMessageBox.Icon.Warning)
+                dialog = MessageDialog(self.window)
+                dialog.setIcon(MessageDialog.Icon.Warning)
                 dialog.setTextFormat(Qt.TextFormat.PlainText)
                 dialog.setWindowTitle(
                     self._brand_runtime.dialog_title("快捷方式同名冲突")
@@ -2145,11 +2145,11 @@ class ApplicationController(QObject):
                 )
                 overwrite_button = dialog.addButton(
                     "覆盖",
-                    QMessageBox.ButtonRole.AcceptRole,
+                    MessageDialog.ButtonRole.AcceptRole,
                 )
                 dialog.addButton(
                     "取消",
-                    QMessageBox.ButtonRole.RejectRole,
+                    MessageDialog.ButtonRole.RejectRole,
                 )
                 dialog.setDefaultButton(overwrite_button)
                 dialog.exec()
@@ -2447,8 +2447,8 @@ class ApplicationController(QObject):
     def _confirm_voice_consent(self) -> bool:
         if self._config.voice_consent_version >= 1:
             return True
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -2465,11 +2465,11 @@ class ApplicationController(QObject):
         )
         accept = dialog.addButton(
             "同意并启用",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(accept)
         dialog.exec()
@@ -2661,8 +2661,8 @@ class ApplicationController(QObject):
     def _confirm_screen_recognition_consent(self) -> bool:
         if self._config.screen_recognition_consent_version >= 1:
             return True
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -2680,11 +2680,11 @@ class ApplicationController(QObject):
         )
         accept = dialog.addButton(
             "同意并启用",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(accept)
         dialog.exec()
@@ -2707,8 +2707,8 @@ class ApplicationController(QObject):
     def _confirm_browser_screen_consent(self) -> bool:
         if self._config.browser_screen_capture_consent_version >= 1:
             return True
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -2728,11 +2728,11 @@ class ApplicationController(QObject):
         )
         accept = dialog.addButton(
             "同意并启用",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(accept)
         dialog.exec()
@@ -2755,8 +2755,8 @@ class ApplicationController(QObject):
     def _confirm_browser_voice_consent(self) -> bool:
         if self._config.browser_voice_consent_version >= 1:
             return True
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -2775,11 +2775,11 @@ class ApplicationController(QObject):
         )
         accept = dialog.addButton(
             "同意并启用",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(accept)
         dialog.exec()
@@ -3031,8 +3031,8 @@ class ApplicationController(QObject):
             self.window.show_notice(message)
 
     def _confirm_stop_for_context_switch(self) -> bool:
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -3048,19 +3048,19 @@ class ApplicationController(QObject):
         dialog.setInformativeText("是否继续切换？")
         continue_button = dialog.addButton(
             "继续切换",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消切换",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(continue_button)
         dialog.exec()
         return dialog.clickedButton() is continue_button
 
     def _confirm_browser_close_for_switch(self) -> bool:
-        dialog = QMessageBox(self.window)
-        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog = MessageDialog(self.window)
+        dialog.setIcon(MessageDialog.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(
             getattr(
@@ -3078,11 +3078,11 @@ class ApplicationController(QObject):
         dialog.setInformativeText("是否继续切换？")
         continue_button = dialog.addButton(
             "继续切换",
-            QMessageBox.ButtonRole.AcceptRole,
+            MessageDialog.ButtonRole.AcceptRole,
         )
         dialog.addButton(
             "取消切换",
-            QMessageBox.ButtonRole.RejectRole,
+            MessageDialog.ButtonRole.RejectRole,
         )
         dialog.setDefaultButton(continue_button)
         dialog.exec()

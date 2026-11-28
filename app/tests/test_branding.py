@@ -244,7 +244,7 @@ class BrandingTests(unittest.TestCase):
         dialog.button.return_value = None
         try:
             with patch(
-                "ai_quiz_overlay.ui.about_dialog.QMessageBox",
+                "ai_quiz_overlay.ui.about_dialog.MessageDialog",
                 return_value=dialog,
             ):
                 show_about_dialog()

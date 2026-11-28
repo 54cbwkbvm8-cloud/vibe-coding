@@ -109,7 +109,9 @@ def _log_frames(error_type: str, traceback_object) -> None:
 
 def install_exception_hook() -> None:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication
+
+    from .ui.message_dialog import MessageDialog
 
     def handle_exception(
         exception_type,
@@ -121,8 +123,8 @@ def install_exception_hook() -> None:
         if app is not None:
             from .personalization_runtime import current_brand_runtime
 
-            dialog = QMessageBox()
-            dialog.setIcon(QMessageBox.Icon.Critical)
+            dialog = MessageDialog()
+            dialog.setIcon(MessageDialog.Icon.Critical)
             dialog.setTextFormat(Qt.TextFormat.PlainText)
             dialog.setWindowTitle(
                 current_brand_runtime().dialog_title("程序错误")
@@ -130,7 +132,7 @@ def install_exception_hook() -> None:
             dialog.setText(
                 "程序发生未预期错误，已写入日志。请重新启动程序。"
             )
-            dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+            dialog.setStandardButtons(MessageDialog.StandardButton.Ok)
             dialog.exec()
 
     sys.excepthook = handle_exception

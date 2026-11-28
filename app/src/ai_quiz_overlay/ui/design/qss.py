@@ -722,12 +722,12 @@ QLabel#dialogTitle {{
     font-size: 16px;
     font-weight: 600;
 }}
-QLabel#dialogBody {{
+QLabel#dialogBody, QLabel#messageDetails {{
     color: {colors['text']};
     font-size: 13px;
     font-weight: 400;
 }}
-QLabel#dialogBody[muted="true"] {{
+QLabel#dialogBody[muted="true"], QLabel#messageDetails {{
     color: {colors['textMuted']};
 }}
 QLabel#screenPreviewImage {{
