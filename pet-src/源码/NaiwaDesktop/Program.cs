@@ -15,6 +15,11 @@ internal static class Program
 		Native.SetProcessDPIAware();
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
+		if (Array.Exists(args, arg => arg == "--test-hooks" || arg == "--bridge-self-test" ||
+			arg == "--self-test" || arg == "--demo" || arg == "--menu-probe" || arg == "--drop-test"))
+		{
+			Settings.UseTestProfile();
+		}
 		if (args.Length >= 2 && args[0] == "--token-probe")
 		{
 			string line = null;

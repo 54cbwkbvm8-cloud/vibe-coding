@@ -53,7 +53,18 @@ internal sealed class Settings
 
 	private bool dirty;
 
-	internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NaiwaDesktopPet");
+	private static string testFolder;
+
+	internal static string Folder => testFolder ??
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NaiwaDesktopPet");
+
+	internal static void UseTestProfile()
+	{
+		string fixture = Environment.GetEnvironmentVariable("NAIWA_PET_TEST_PROFILE");
+		testFolder = string.IsNullOrWhiteSpace(fixture)
+			? Path.Combine(Path.GetTempPath(), "NaiwaDesktopPet.Tests", Guid.NewGuid().ToString("N"))
+			: Path.GetFullPath(fixture);
+	}
 
 	internal static Settings Load()
 	{
