@@ -1,8 +1,11 @@
 # 融合项目进度
 
-更新：2026-11-28。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
+更新：2026-11-29。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
 ## Codex 接管 · P4 已验收，进入 P5
+
+- P5 人设已接入配置、设置和两条应用内 API 请求流程，代码 `fb2edd6`。默认「池边同桌 · 轻度」，三种风格可切换，可编辑和恢复默认，旧配置缺项读取默认。搜题与屏幕识别只对成功回答检查思路、步骤、答案顺序，缺项只记录固定事件与来源。Windows 人设与个性化定向 23 项通过，Windows 全量 **540 通过、0 失败、0 跳过**（222.743 秒）。四组原生设置图已自审，见 [第 6 批](baseline/p5/persona-2026-11-29/README.md)。
+- P5 快速对话将复用既有助手输入、停止和内存会话机制。桌宠点击按工作模式路由，API 工作模式使用独立 `quick` 会话，官网只唤起原浏览器壳。使用同一条已核验管道送达流式片段和状态，保留 Python 兜底。生产接线、动画、完整端到端尚在进行。
 
 - 融合仓库是 `~/Documents/naiwarongheban/merged`。导入目录中的 `ai desktop ` 和 `naiwa` 是上游。分支 `feat/naiwa-fusion`，接管起点 `2893623`。已核实历史提交 `2b6909a`、`1038612`、`ca08eaa`、`94b07af`、`74b521b` 均存在。既有未跟踪文件 `tools/vm/probe_corner.py` 和 `tools/vm/run_iface_tests.ps1` 保留。
 - Windows 11 Pro ARM64 build 26200，用户桌面 Session 1，系统 DPI 192（200%）。原有 Python 3.11.9 AMD64、PySide6 6.12.0、.NET SDK 8.0.428 与 10.0.404、PortableGit 2.56.1 均可用。基线拷贝用 `git archive`，并在 VM 独立目录 `work/codex-naiwa/baseline-2893623` 测试，AppData 指向测试目录。共享目录直接运行 PowerShell 文件受执行策略限制，本次使用会话中逐项执行构建与测试命令，系统设置保持原样。
