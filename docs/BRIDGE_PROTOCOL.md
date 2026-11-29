@@ -93,6 +93,7 @@
 | `event.subscribe` | `{"events":["pet.clicked",...]}` | 只推送订阅的事件；`pet.error` 始终推送 |
 | `bubble.show` | `{"blocks":[...],"theme":"light|dark"}` | 显示气泡；每次最多 200 块、文本 64 KiB |
 | `bubble.append` | `{"blocks":[...]}` | 流式追加 |
+| `bubble.stream` | `{"phase":"begin","theme":"light","animate":true}`、`{"phase":"delta","text":"…"}`、`{"phase":"end","outcome":"completed|cancelled|failed"}` | 独占当前快速回答的流式显示。开始时仅显示状态，后续纯文本增量不写日志，单次最多 8,192 个 UTF-16 单元。 |
 | `bubble.theme` | `{"theme":"light"}` 或 `{"theme":"dark"}` | 更新已存在气泡的外观，保留正文、滚动位置和显隐状态 |
 | `bubble.hide` | — | 隐藏气泡 |
 | `capture.hide` | — | 隐藏桌宠、气泡、舞群，`DwmFlush` 后回 ack；每 2 秒最多一次 |
@@ -104,13 +105,15 @@
 | --- | --- | --- |
 | `hello` / `ping` / `pet.query` / `settings.reload` / `event.subscribe` | 允许 | 允许 |
 | `state.set` | 允许 | 允许（只影响外观） |
-| `bubble.show` / `bubble.append` / `bubble.theme` / `bubble.hide` | 允许 | 允许（只影响气泡显示） |
+| `bubble.show` / `bubble.append` / `bubble.stream` / `bubble.theme` / `bubble.hide` | 允许 | 允许（只影响气泡显示） |
 | `capture.hide` / `capture.restore` | 允许 | **允许**，每 2 秒最多一次（隐私保护：否则截图会拍到桌宠） |
 | `pet.set` 的 `scale/sound/volume/alpha/top` | 允许 | 允许（非持久系统状态） |
 | `pet.set` 的 `autorun` | 允许 | **拒绝** `command_forbidden`（会改开机自启） |
 | `quit` | 允许 | **拒绝** `command_forbidden`（任意同用户进程不应能关掉桌宠） |
 
 `capture.hide` 的看门狗：10 秒没有 `capture.restore`、客户端断线或崩溃时，桌宠自行恢复并记录 `capture_watchdog` / `capture_restored_on_disconnect`。
+
+`hello` 回执中的 `bubble_stream: true` 表明桌宠支持增量气泡。生成期间点击停止会发送无正文的 `bubble.event {"action":"stop"}`。旧桌宠使用 Qt 流式兜底，完成后仍可接收原有 `bubble.show`。
 
 事件：`pet.clicked`、`pet.double_clicked`、`pet.drag_started`、`pet.drag_ended`、`pet.moved`（≤20Hz）、`pet.visibility`（reason: `fullscreen` / `edge` / `edge-exit`）、`pet.fullscreen`、`pet.crowd`、`pet.hunger`、`pet.sleeping`、`pet.menu`、`pet.error`。事件只带坐标、尺寸、布尔值和菜单 id，不带任何文本内容。
 
