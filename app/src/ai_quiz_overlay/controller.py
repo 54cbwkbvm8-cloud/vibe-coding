@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Slot
+from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QCursor, QGuiApplication, QImage
 from PySide6.QtWidgets import (
     QApplication,
@@ -69,7 +69,9 @@ from .services.official_web_component import (
 )
 from .services.official_web_process import OfficialWebProcessManager
 from .services.pet_bridge.listener import PetBridgeListener
+from .services.pet_bridge.reply_stream import PetReplyStream
 from .services.persona import PERSONA_MAX_PROMPT
+from .ui.design.motion import MotionService
 from .services.provider_registry import create_chat_provider
 from .hotkey_definitions import active_context_hotkey_keys
 from .services.voice_audio import list_microphone_devices
@@ -162,6 +164,8 @@ class ApplicationController(QObject):
         self._main_voice_active = False
         self._browser_chromium_version = ""
         self._pet_reply_conversation = None
+        self._pet_streamed_reply = None
+        self._pet_anchor: QRect | None = None
 
         try:
             self._config = load_config(self._config_path)
@@ -231,6 +235,7 @@ class ApplicationController(QObject):
         self.session_store = ConversationStore()
         self.window = MainWindow(self.session_store)
         self.pet_bridge = PetBridgeListener(self)
+        self.pet_reply_stream = PetReplyStream(self.pet_bridge, self)
         self.window.settings_panel.bind_pet_bridge(self.pet_bridge)
         QTimer.singleShot(0, self._start_pet_bridge)
         self.window.apply_brand(self._brand_runtime)
@@ -257,6 +262,11 @@ class ApplicationController(QObject):
         self.assistant.settings_requested.connect(self.open_settings)
         self.assistant.exit_requested.connect(self.request_exit)
         self.assistant.reply_completed.connect(self._show_pet_reply)
+        self.assistant.reply_completed.connect(self.window.refresh_assistant_conversation)
+        self.assistant.quick_reply_started.connect(self._begin_pet_stream)
+        self.assistant.quick_reply_chunk.connect(self.pet_reply_stream.append)
+        self.assistant.quick_reply_finished.connect(self._end_pet_stream)
+        self.assistant.ai_state_changed.connect(self.pet_bridge.set_ai_state)
         self.assistant.show_full_answer_requested.connect(
             self.show_assistant_conversation
         )
@@ -294,6 +304,8 @@ class ApplicationController(QObject):
         self.window.shutdown_complete.connect(self.finish_exit)
         self.pet_bridge.bubble_event.connect(
             self._on_bubble_event, Qt.ConnectionType.QueuedConnection)
+        self.pet_bridge.pet_clicked.connect(
+            self._on_pet_clicked, Qt.ConnectionType.QueuedConnection)
         self.pet_bridge.status_changed.connect(self._on_bridge_status)
         self.pet_bridge.bubble_displayed.connect(
             self._on_pet_bubble_displayed, Qt.ConnectionType.QueuedConnection)
@@ -457,7 +469,7 @@ class ApplicationController(QObject):
         if self._is_browser_mode():
             self.toggle_browser_window()
         elif self.mode_coordinator.current.definition.key == "global_assistant":
-            self.assistant.toggle_input()
+            self._toggle_assistant_input()
         elif self.window.isVisible():
             self.window.hide_overlay()
         else:
@@ -466,7 +478,7 @@ class ApplicationController(QObject):
     @Slot(str)
     def _handle_hotkey(self, action: str) -> None:
         if action == "assistant":
-            self.assistant.toggle_input()
+            self._toggle_assistant_input()
         elif action == "ball_visibility":
             self.assistant.toggle_ball_visibility()
         elif action == "chat":
@@ -475,6 +487,38 @@ class ApplicationController(QObject):
             self.start_screenshot_capture()
         elif action == "screen_recognition":
             self.start_screen_recognition()
+
+    def _toggle_assistant_input(self) -> None:
+        if self._is_browser_mode():
+            return
+        if not self.pet_bridge.connected and self._config.work_mode == "global_assistant":
+            self.assistant.toggle_input()
+            return
+        if self.assistant.input_bar.isVisible():
+            self.assistant.input_bar.dismiss()
+            return
+        cursor = QCursor.pos()
+        anchor = self._pet_anchor or QRect(cursor.x() - 24, cursor.y() - 24, 48, 48)
+        self.assistant.show_quick_input(anchor)
+
+    @Slot(int, int)
+    def _on_pet_clicked(self, x: int, y: int) -> None:
+        if self._is_browser_mode():
+            self.show_browser_window()
+            return
+        physical = QPoint(x, y)
+        for screen in QGuiApplication.screens():
+            logical = screen.geometry()
+            scale = screen.devicePixelRatio()
+            native = QRect(logical.topLeft(), QSize(round(logical.width() * scale),
+                                                   round(logical.height() * scale)))
+            if native.contains(physical):
+                point = logical.topLeft() + (physical - native.topLeft()) / scale
+                break
+        else:
+            point = QCursor.pos()
+        self._pet_anchor = QRect(point.x() - 24, point.y() - 24, 48, 48)
+        self.assistant.show_quick_input(self._pet_anchor)
 
     @Slot()
     def show_window(self) -> None:
@@ -1172,11 +1216,7 @@ class ApplicationController(QObject):
         self._exit_in_progress = True
         if self._voice_is_active():
             self._cancel_all_voice()
-        if (
-            self.mode_coordinator.current.definition.key
-            == "global_assistant"
-            and self.assistant.is_busy
-        ):
+        if self.assistant.is_busy:
             self.assistant.stop_request_then(self.window.prepare_exit)
             return
         self.window.prepare_exit()
@@ -1191,6 +1231,9 @@ class ApplicationController(QObject):
 
     @Slot(int, str)
     def _show_pet_reply(self, conversation_id: int, answer: str) -> None:
+        if self._pet_streamed_reply == conversation_id:
+            self._pet_streamed_reply = None
+            return
         if not self.pet_bridge.connected:
             return
         text = answer[:32500]
@@ -1207,9 +1250,23 @@ class ApplicationController(QObject):
         )
 
     @Slot(int)
+    def _begin_pet_stream(self, conversation_id: int) -> None:
+        self._pet_reply_conversation = None
+        self._pet_streamed_reply = None
+        self.pet_reply_stream.begin(
+            conversation_id, self.window._theme_mode,
+            animate=MotionService.instance().multiplier > 0,
+        )
+
+    @Slot(int, str)
+    def _end_pet_stream(self, conversation_id: int, outcome: str) -> None:
+        if self.pet_reply_stream.finish(conversation_id, outcome):
+            self._pet_streamed_reply = conversation_id if outcome == "completed" else None
+
+    @Slot(int)
     def _on_pet_bubble_displayed(self, conversation_id: int) -> None:
         self._pet_reply_conversation = conversation_id
-        if not self.assistant.is_busy:
+        if not self.assistant.is_busy or self.pet_reply_stream.conversation_id == conversation_id:
             self.assistant.bubble.hide()
 
     @Slot(str)
@@ -1223,16 +1280,26 @@ class ApplicationController(QObject):
                 self.show_assistant_conversation(conversation_id)
         elif action == "copy":
             self.window.show_status("已复制")
+        elif action == "stop" and self.pet_reply_stream.conversation_id is not None:
+            self.assistant.stop_generation()
         elif action == "close":
+            if self.pet_reply_stream.conversation_id is not None:
+                self.pet_reply_stream.reset()
+                self.assistant.stop_generation()
             self._pet_reply_conversation = None
             self.window.hide_notice()
 
     @Slot(bool)
     def _on_bridge_status(self, connected: bool) -> None:
+        self.assistant.set_pet_available(connected)
         if not connected:
-            if self._pet_reply_conversation is not None and self.assistant.mode_active:
-                self.assistant.bubble.show_near(self.assistant.ball.geometry())
+            self.pet_reply_stream.reset()
+            if self._pet_reply_conversation is not None and (
+                self.assistant.mode_active or self.assistant.quick_active
+            ):
+                self.assistant.bubble.show_near(self.assistant.response_anchor())
             self._pet_reply_conversation = None
+            self._pet_anchor = None
             self.window.show_status("桌宠气泡未连接，使用应用内气泡")
         else:
             self.window.show_status("桌宠气泡已连接")
@@ -1248,6 +1315,7 @@ class ApplicationController(QObject):
             return
         self._cleaned_up = True
         log_event("app_cleanup_started")
+        self.pet_reply_stream.reset()
         self.pet_bridge.stop()
         self._discard_personalization_draft()
         self._save_window_geometry()
@@ -1747,6 +1815,7 @@ class ApplicationController(QObject):
                     values.browser_voice_consent_version
                 ),
                 persona=values.persona,
+                quick_follow_work_mode=values.quick_follow_work_mode,
                 personalization=personalization,
             )
             if not updated_config.model:
@@ -2318,7 +2387,13 @@ class ApplicationController(QObject):
 
     @Slot()
     def start_assistant_voice(self) -> None:
-        if self.mode_coordinator.current.definition.key != "global_assistant":
+        if self._is_browser_mode() or (
+            self.mode_coordinator.current.definition.key != "global_assistant"
+            and not self.assistant.quick_active
+        ):
+            return
+        if self.assistant.is_listening:
+            self.assistant.stop_voice_listening()
             return
         if not self._confirm_voice_consent():
             return

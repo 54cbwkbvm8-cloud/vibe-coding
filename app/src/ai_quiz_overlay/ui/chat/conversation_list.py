@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRectF, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QListWidget,
@@ -117,20 +117,17 @@ class ConversationList(QListWidget):
         self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.setUniformItemSizes(True)
         self.setSpacing(6)
-        self._loading = False
         self._hover_row = -1
         self._indicator = 0.0
         self._rows_overlay = None
         self._conversation_ids: set[int] = set()
+        self._row_content: tuple[tuple[int, str, str], ...] = ()
         self.currentItemChanged.connect(self._current_changed)
         self.currentRowChanged.connect(self._slide_to)
         self.itemEntered.connect(self._item_entered)
 
     def _slide_to(self, row: int) -> None:
         if row < 0:
-            return
-        if self._loading:
-            self._indicator = float(row)
             return
         MotionService.instance().animate_value(
             f"conversation-indicator-{id(self)}",
@@ -162,9 +159,23 @@ class ConversationList(QListWidget):
         super().paintEvent(event)
 
     def set_conversations(self, rows: list[dict], active_id: int | None) -> None:
+        content = tuple(
+            (int(row["id"]), str(row["title"]), str(row["source"])) for row in rows
+        )
+        active_row = next(
+            (index for index, row in enumerate(content) if row[0] == active_id), -1,
+        )
+        if content == self._row_content:
+            if active_row != self.currentRow():
+                with QSignalBlocker(self):
+                    self.setCurrentRow(active_row)
+                MotionService.instance().stop(f"conversation-indicator-{id(self)}")
+                self._set_indicator(float(max(0, active_row)))
+            return
+
         service = MotionService.instance()
         key = f"conversation-rows-{id(self)}"
-        ids = {int(row["id"]) for row in rows}
+        ids = {row[0] for row in content}
         snapshot = None
         if ids != self._conversation_ids and self.isVisible() and service.multiplier:
             service.stop(key)
@@ -178,20 +189,19 @@ class ConversationList(QListWidget):
             painter.drawPixmap(0, 0, visible)
             painter.end()
         self._conversation_ids = ids
-        self._loading = True
-        self.clear()
-        active_row = -1
-        for row in rows:
-            item = QListWidgetItem(str(row["title"]))
-            item.setData(ID_ROLE, int(row["id"]))
-            item.setData(SOURCE_ROLE, str(row["source"]))
-            item.setSizeHint(QSize(0, 40))
-            self.addItem(item)
-            if int(row["id"]) == active_id:
-                active_row = self.count() - 1
-        if active_row >= 0:
+        self._row_content = content
+        service.stop(f"conversation-indicator-{id(self)}")
+        with QSignalBlocker(self):
+            self.clear()
+            for conversation_id, title, source in content:
+                item = QListWidgetItem(title)
+                item.setData(ID_ROLE, conversation_id)
+                item.setData(SOURCE_ROLE, source)
+                item.setSizeHint(QSize(0, 40))
+                self.addItem(item)
             self.setCurrentRow(active_row)
-        self._loading = False
+        self._hover_row = -1
+        self._set_indicator(float(max(0, active_row)))
         if snapshot is not None and not snapshot.isNull():
             self._rows_overlay = SnapshotOverlay(snapshot, self.viewport())
             self._rows_overlay.resize(self.viewport().size())
@@ -215,7 +225,7 @@ class ConversationList(QListWidget):
         super().hideEvent(event)
 
     def _current_changed(self, current: QListWidgetItem | None, _previous) -> None:
-        if self._loading or current is None:
+        if current is None:
             return
         self.conversation_selected.emit(int(current.data(ID_ROLE)))
 

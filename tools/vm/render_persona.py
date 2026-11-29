@@ -21,6 +21,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--theme', choices=('light', 'dark'), required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--height', type=int, default=660)
     args = parser.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -30,7 +31,7 @@ def main() -> int:
     MotionService.instance().set_mode('off')
     window = MainWindow()
     window.set_theme_mode(args.theme)
-    window.resize(960, 660)
+    window.resize(960, args.height)
     window.show_settings_page()
     window.settings_panel.show_persona_page()
     window.settings_panel.set_persona_values(PersonaConfig(

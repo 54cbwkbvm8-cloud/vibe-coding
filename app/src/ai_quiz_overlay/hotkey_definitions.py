@@ -94,4 +94,7 @@ def active_context_hotkey_keys(
     """Return the union required by one active access/work context."""
     if access_method == "official_browser":
         return active_hotkey_keys("official_browser")
-    return active_hotkey_keys(work_mode)
+    keys = active_hotkey_keys(work_mode)
+    if access_method == "api" and work_mode == "quiz":
+        return (*keys, "assistant")
+    return keys

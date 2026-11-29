@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import Thread
 
 from PySide6.QtCore import (
     QObject,
     QPoint,
     QRect,
-    QThread,
     QTimer,
+    Qt,
     Signal,
     Slot,
 )
@@ -17,7 +18,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QImage
 
 from .config import AppConfig, AssistantBallPosition
 from .services.chat_provider import ChatRequest, ProviderUnavailableError
-from .services.chat_session import ASSISTANT_SYSTEM_PROMPT, ChatSession
+from .services.chat_session import ASSISTANT_SYSTEM_PROMPT, SYSTEM_PROMPT, ChatSession
 from .services.persona import apply_persona, record_answer_structure
 from .services.conversation_store import ConversationStore
 from .services.image_payload import ImagePayloadError, image_to_data_url
@@ -63,6 +64,11 @@ class AssistantController(QObject):
     voice_input_requested = Signal()
     show_full_answer_requested = Signal(int)
     reply_completed = Signal(int, str)
+    quick_reply_started = Signal(int)
+    quick_reply_chunk = Signal(int, str)
+    quick_reply_finished = Signal(int, str)
+    ai_state_changed = Signal(str)
+    _request_finished = Signal()
 
     def __init__(self, parent: QObject | None = None,
                  session_store: ConversationStore | None = None) -> None:
@@ -73,14 +79,18 @@ class AssistantController(QObject):
         self.voice = VoiceController(self)
         self._session_store = session_store
         self._conversation = None
+        self._conversations = {}
         self._session = ChatSession(ASSISTANT_SYSTEM_PROMPT)
+        self._quick_anchor: QRect | None = None
         self._config = AppConfig()
         self._api_key = ""
-        self._thread: QThread | None = None
+        self._thread: Thread | None = None
         self._worker: ProviderChatWorker | None = None
         self._stream_kind = ""
         self._stream_message = ""
         self._active_source = "assistant"
+        self._ai_state = "idle"
+        self._pet_available = False
         self._after_stop_callback = None
         self._mode_active = False
         self._manual_ball_visible: bool | None = None
@@ -113,10 +123,11 @@ class AssistantController(QObject):
         self.voice.listening_failed.connect(self._voice_failed)
         self.voice.level_changed.connect(self._voice_level_changed)
         self.voice.idle.connect(self._voice_idle)
+        self._request_finished.connect(self._thread_finished, Qt.ConnectionType.QueuedConnection)
 
     @property
     def is_busy(self) -> bool:
-        return self._thread is not None and self._thread.isRunning()
+        return self._thread is not None
 
     @property
     def is_listening(self) -> bool:
@@ -131,9 +142,15 @@ class AssistantController(QObject):
         return self._manual_ball_visible
 
     def should_show_ball(self) -> bool:
+        if self._pet_available or self._quick_anchor is not None:
+            return False
         if self._manual_ball_visible is not None:
             return self._manual_ball_visible
         return self._config.assistant_ball_persistent
+
+    def set_pet_available(self, available: bool) -> None:
+        self._pet_available = available
+        self._apply_ball_visibility(animated=False)
 
     def apply_brand(self, runtime: BrandRuntime) -> None:
         self.ball.apply_brand(runtime)
@@ -169,6 +186,7 @@ class AssistantController(QObject):
         if cancel_request and self.is_busy and self._worker is not None:
             self._worker.request_stop()
         self._mode_active = False
+        self._quick_anchor = None
         self._manual_ball_visible = None
         self.input_bar.hide()
         self.bubble.clear_conversation()
@@ -218,7 +236,7 @@ class AssistantController(QObject):
             bubble_visible=self.bubble.isVisible(),
             ball_visible=self.ball.isVisible(),
             ball_should_show=self.should_show_ball(),
-            anchor=QRect(self.ball.geometry()),
+            anchor=self.response_anchor(),
         )
 
     def hide_all_for_screen_capture(self) -> None:
@@ -259,6 +277,10 @@ class AssistantController(QObject):
 
     @Slot()
     def show_input(self) -> None:
+        if self._quick_anchor is not None and (self.is_busy or self.is_listening):
+            return
+        if not self.is_busy and not self.is_listening:
+            self._quick_anchor = None
         if not self.ball.isVisible():
             self._position_default_if_needed()
         anchor = self.ball.geometry()
@@ -275,11 +297,26 @@ class AssistantController(QObject):
         ):
             self.auto_listen_requested.emit()
 
+    def show_quick_input(self, anchor: QRect) -> None:
+        if self.is_busy or self.is_listening:
+            return
+        self._quick_anchor = QRect(anchor)
+        self.ball.hide()
+        self.bubble.hide()
+        self.input_bar.show_focused(anchor)
+
+    def response_anchor(self) -> QRect:
+        return QRect(self.ball.geometry() if self._quick_anchor is None else self._quick_anchor)
+
     def toggle_input(self) -> None:
         if self.input_bar.isVisible():
             self.input_bar.dismiss()
         else:
             self.show_input()
+
+    @property
+    def quick_active(self) -> bool:
+        return self._quick_anchor is not None
 
     @Slot(str)
     def send(self, question: str) -> None:
@@ -290,6 +327,8 @@ class AssistantController(QObject):
         image: QImage,
         prompt: str,
     ) -> bool:
+        if not self.is_busy and not self.is_listening:
+            self._quick_anchor = None
         return self._send_request(
             prompt,
             image=image,
@@ -311,7 +350,8 @@ class AssistantController(QObject):
         if not self._api_key:
             self._show_error("尚未配置 API Key，请先在设置中填写并保存。")
             return False
-        self._ensure_conversation()
+        quick = self._quick_anchor is not None
+        self._ensure_conversation("quick" if quick else "assistant")
         try:
             provider = create_chat_provider(self._config.access_method)
             image_data_url = None
@@ -331,6 +371,8 @@ class AssistantController(QObject):
                 question,
                 image_data_url=image_data_url,
             )
+            if quick and self._config.quick_follow_work_mode and self._config.work_mode == "quiz":
+                messages[0] = {"role": "system", "content": SYSTEM_PROMPT}
         except (
             ImagePayloadError,
             ProviderUnavailableError,
@@ -347,16 +389,17 @@ class AssistantController(QObject):
         self.input_bar.input.clear()
         self.input_bar.hide()
         self.input_bar.set_busy(True)
-        if self.should_show_ball():
+        if not quick and self.should_show_ball():
             self.show_ball()
         self.bubble.begin_stream(status_text)
-        self.bubble.show_near(self.ball.geometry())
-        self.ball.set_state("thinking")
+        self.bubble.show_near(self.response_anchor())
+        self._set_ai_state("thinking")
         self._stream_kind = ""
         self._stream_message = ""
-        self._active_source = "recognition" if image is not None else "assistant"
+        self._active_source = "recognition" if image is not None else ("quick" if quick else "assistant")
+        if quick and self._conversation is not None:
+            self.quick_reply_started.emit(self._conversation.id)
 
-        self._thread = QThread(self)
         self._worker = ProviderChatWorker(
             provider,
             ChatRequest(
@@ -365,22 +408,23 @@ class AssistantController(QObject):
                 messages=apply_persona(messages, self._config.persona, self._active_source),
             ),
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
-        self._worker.chunk_ready.connect(self._chunk_received)
-        self._worker.completed.connect(self._remember_completed)
-        self._worker.cancelled.connect(self._remember_cancelled)
-        self._worker.failed.connect(self._remember_failed)
-        self._worker.completed.connect(self._worker.deleteLater)
-        self._worker.cancelled.connect(self._worker.deleteLater)
-        self._worker.failed.connect(self._worker.deleteLater)
-        self._worker.completed.connect(self._thread.quit)
-        self._worker.cancelled.connect(self._thread.quit)
-        self._worker.failed.connect(self._thread.quit)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.finished.connect(self._thread_finished)
+        queue = Qt.ConnectionType.QueuedConnection
+        self._worker.chunk_ready.connect(self._chunk_received, queue)
+        self._worker.completed.connect(self._remember_completed, queue)
+        self._worker.cancelled.connect(self._remember_cancelled, queue)
+        self._worker.failed.connect(self._remember_failed, queue)
+        self._thread = Thread(
+            target=self._run_request, args=(self._worker,),
+            name="assistant-reply", daemon=True,
+        )
         self._thread.start()
         return True
+
+    def _run_request(self, worker: ProviderChatWorker) -> None:
+        try:
+            worker.run()
+        finally:
+            self._request_finished.emit()
 
     @Slot()
     def stop_generation(self) -> None:
@@ -396,31 +440,34 @@ class AssistantController(QObject):
         self.stop_generation()
 
     def _show_full_answer(self) -> None:
-        self._ensure_conversation()
         if self._conversation is not None:
             self.show_full_answer_requested.emit(self._conversation.id)
 
-    def _ensure_conversation(self) -> None:
+    def _ensure_conversation(self, source: str = "assistant") -> None:
         if self._session_store is None:
             return
-        if self._conversation is None:
-            self._conversation = self._session_store.create(
-                "assistant", activate=False
-            )
-            self._session = self._conversation.session
+        conversation = self._conversations.get(source)
+        if conversation is None or self._session_store.get(conversation.id) is None:
+            conversation = self._session_store.create(source, activate=False)
+            self._conversations[source] = conversation
+        self._conversation = conversation
+        self._session = conversation.session
 
     @Slot()
     def start_new_conversation(self) -> None:
         if self.is_busy or self.is_listening:
             return
-        self._session.clear()
         if self._session_store is not None:
-            self._conversation = self._session_store.create(
-                "assistant", activate=False
-            )
-            self._session = self._conversation.session
+            source = "quick" if self._quick_anchor is not None else "assistant"
+            self._conversations.pop(source, None)
+            self._ensure_conversation(source)
+        else:
+            self._session.clear()
         self.bubble.clear_conversation()
-        self.show_input()
+        if self._quick_anchor is None:
+            self.show_input()
+        else:
+            self.show_quick_input(self._quick_anchor)
 
     def move_ball(self, point: QPoint) -> None:
         self.ball.move(point)
@@ -447,8 +494,22 @@ class AssistantController(QObject):
 
     @Slot(str)
     def _chunk_received(self, chunk: str) -> None:
-        self.ball.set_state("responding")
+        self._set_ai_state("responding")
         self.bubble.append_markdown(chunk)
+        if self._active_source == "quick" and self._conversation is not None:
+            self.quick_reply_chunk.emit(self._conversation.id, chunk)
+
+    def _set_ai_state(self, state: str) -> None:
+        if self._ai_state != state:
+            self._ai_state = state
+            self.ball.set_state("idle" if state == "error" else state)
+            self.ai_state_changed.emit(state)
+            if state == "error":
+                QTimer.singleShot(1200, self._finish_error_state)
+
+    def _finish_error_state(self) -> None:
+        if self._ai_state == "error":
+            self._set_ai_state("idle")
 
     @Slot(str)
     def _remember_completed(self, answer: str) -> None:
@@ -467,34 +528,41 @@ class AssistantController(QObject):
 
     @Slot()
     def _thread_finished(self) -> None:
+        if self._thread is not None:
+            self._thread.join()
         self._thread = None
+        if self._worker is not None:
+            self._worker.deleteLater()
         self._worker = None
         self.input_bar.set_busy(False)
-        self.ball.set_state("idle")
+        self._set_ai_state("error" if self._stream_kind == "failed" else "idle")
         if self._stream_kind == "completed":
             record_answer_structure(self._active_source, self._stream_message)
             self._session.complete_turn(self._stream_message)
             if self._session_store is not None and self._conversation is not None:
                 self._session_store.touch(self._conversation)
             self.bubble.show_result()
-            if self._conversation is not None:
-                self.reply_completed.emit(self._conversation.id, self._stream_message)
         elif self._stream_kind == "cancelled":
             self._session.cancel_turn()
             self.bubble.show_result("已停止生成")
         else:
             self._session.cancel_turn()
             self.bubble.show_result(self._stream_message, error=True)
+        if self._active_source == "quick" and self._conversation is not None:
+            self.quick_reply_finished.emit(self._conversation.id, self._stream_kind)
+        if self._stream_kind == "completed" and self._conversation is not None:
+            self.reply_completed.emit(self._conversation.id, self._stream_message)
         callback = self._after_stop_callback
         self._after_stop_callback = None
         if callback is not None:
             QTimer.singleShot(0, callback)
 
     def _show_error(self, message: str) -> None:
+        self._set_ai_state("error")
         if not self.ball.isVisible():
             self._position_default_if_needed()
-        anchor = QRect(self.ball.geometry())
-        if self.should_show_ball():
+        anchor = self.response_anchor()
+        if self._quick_anchor is None and self.should_show_ball():
             self.show_ball()
         if self.input_bar.isVisible():
             self.ball.hide()
@@ -554,7 +622,7 @@ class AssistantController(QObject):
 
     @Slot()
     def _voice_started(self) -> None:
-        self.ball.set_state("listening")
+        self._set_ai_state("listening")
         if self.input_bar.isVisible():
             self.input_bar.set_listening(True)
             self.input_bar.send_button.setEnabled(False)
@@ -601,7 +669,7 @@ class AssistantController(QObject):
         self.input_bar.send_button.setEnabled(True)
         self.ball.set_voice_level(0)
         if self.ball.state == "listening":
-            self.ball.set_state("idle")
+            self._set_ai_state("idle")
 
     def _emit_current_input(self) -> None:
         text = self.input_bar.input.text().strip()

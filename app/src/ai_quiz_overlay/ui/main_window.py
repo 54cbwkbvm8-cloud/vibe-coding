@@ -1938,6 +1938,11 @@ class MainWindow(QWidget):
         self.sidebar.set_active(conversation.id)
         self._overlay_sidebar.set_active(conversation.id)
 
+    @Slot(int)
+    def refresh_assistant_conversation(self, conversation_id: int) -> None:
+        if self.conversation.id == conversation_id and not self.is_busy:
+            self.message_list.load(self.conversation)
+
     def _mode_label(self) -> str:
         return {
             "quiz": "搜题模式",

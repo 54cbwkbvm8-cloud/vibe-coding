@@ -18,6 +18,7 @@ internal interface IPetHost
 	void ShowBubble(List<object> blocks, string theme);
 	void AppendBubble(List<object> blocks);
 	void SetBubbleTheme(string theme);
+	void UpdateBubbleStream(string phase, string value, bool animate);
 	void HideBubble();
 	void HideForCapture();
 	void RestoreAfterCapture();
@@ -347,6 +348,7 @@ internal sealed class BridgeServer : IDisposable
 				ack.Payload["pet"] = "naiwa-desktop-pet";
 				ack.Payload["bridge"] = "1";
 				ack.Payload["trusted"] = trusted;
+				ack.Payload["bubble_stream"] = true;
 				Send(stream, ack);
 				BridgeLog.Event("bridge_hello", trusted ? "trusted" : "reduced");
 				continue;
@@ -405,6 +407,9 @@ internal sealed class BridgeServer : IDisposable
 				break;
 			case "bubble.append":
 				HandleBubbleAppend(stream, message);
+				break;
+			case "bubble.stream":
+				HandleBubbleStream(stream, message);
 				break;
 			case "bubble.hide":
 				if (host != null)
@@ -639,6 +644,29 @@ internal sealed class BridgeServer : IDisposable
 			host.AppendBubble(blocks);
 		}
 		Send(stream, BridgeMessage.Ack(message.Id, "bubble.append"));
+	}
+
+	private void HandleBubbleStream(NamedPipeServerStream stream, BridgeMessage message)
+	{
+		string phase = message.Payload.TryGetValue("phase", out object phaseValue)
+			? phaseValue as string : null;
+		string field = phase == "begin" ? "theme" : phase == "delta" ? "text" : "outcome";
+		string value = message.Payload.TryGetValue(field, out object raw) ? raw as string : null;
+		bool valid = phase == "begin" && (value == "light" || value == "dark") ||
+			phase == "delta" && value != null && value.Length <= 8192 ||
+			phase == "end" && (value == "completed" || value == "cancelled" || value == "failed");
+		if (!valid)
+		{
+			SendError(stream, message.Id, BridgeError.BadPayload);
+			return;
+		}
+		if (host != null)
+		{
+			bool animate = message.Payload.TryGetValue("animate", out object rawAnimate)
+				&& rawAnimate is bool && (bool)rawAnimate;
+			host.UpdateBubbleStream(phase, value, animate);
+		}
+		Send(stream, BridgeMessage.Ack(message.Id, "bubble.stream"));
 	}
 
 	private void HandleBubbleQuery(NamedPipeServerStream stream, BridgeMessage message)

@@ -52,11 +52,16 @@ class PetBridgeListener(QObject):
         self._thread: threading.Thread | None = None
         self._pending: Queue = Queue()
         self._connected = False
+        self._streaming_supported = False
         self._theme = "light"
 
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def streaming_supported(self) -> bool:
+        return self._connected and self._streaming_supported
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -106,6 +111,20 @@ class PetBridgeListener(QObject):
         if not response.cancelled() and response.exception() is None:
             self.bubble_displayed.emit(conversation_id)
 
+    def update_stream(self, phase: str, payload: dict,
+                      conversation_id: int | None = None) -> bool:
+        if not self.streaming_supported:
+            return False
+        response = self._enqueue("bubble.stream", {**payload, "phase": phase}, 800)
+        if response is None:
+            return False
+        if conversation_id is not None:
+            response.add_done_callback(partial(self._bubble_acked, conversation_id=conversation_id))
+        return True
+
+    def set_ai_state(self, state: str) -> None:
+        self._enqueue("state.set", {"state": state}, 600)
+
     def resend_theme(self, theme: str) -> bool:
         self._theme = theme
         return self._enqueue("bubble.theme", {"theme": theme}, 800) is not None
@@ -116,6 +135,7 @@ class PetBridgeListener(QObject):
                 return
             self._connected = value
             if not value:
+                self._streaming_supported = False
                 while not self._pending.empty():
                     _, _, _, response = self._pending.get_nowait()
                     if response.set_running_or_notify_cancel():
@@ -129,7 +149,8 @@ class PetBridgeListener(QObject):
                 client = self._factory()
                 client.event_handler = self._handle_event
                 client.connect(timeout_ms=600)
-                client.handshake(timeout_ms=1200)
+                hello = client.handshake(timeout_ms=1200)
+                self._streaming_supported = hello.get("payload", {}).get("bubble_stream") is True
                 client.call("event.subscribe", {"events": ["bubble.event", "pet.clicked"]},
                             timeout_ms=600)
                 self._set_connected(True)
@@ -175,7 +196,7 @@ class PetBridgeListener(QObject):
         name = message.get("name")
         if name == "bubble.event":
             action = payload.get("action")
-            if action in ("copy", "close", "show"):
+            if action in ("copy", "close", "show", "stop"):
                 self.bubble_event.emit(action)
         elif name == "pet.clicked":
             x, y = payload.get("x"), payload.get("y")

@@ -165,6 +165,7 @@ class AppConfig:
     browser_screen_capture_consent_version: int = 0
     browser_voice_consent_version: int = 0
     persona: PersonaConfig = field(default_factory=PersonaConfig)
+    quick_follow_work_mode: bool = False
     personalization: PersonalizationConfig = field(
         default_factory=PersonalizationConfig
     )
@@ -388,6 +389,7 @@ def _config_data(config: AppConfig) -> dict[str, object]:
             "style": config.persona.style,
             "prompt": config.persona.prompt,
         },
+        "quick_follow_work_mode": config.quick_follow_work_mode,
         "personalization": {
             "interface_name": config.personalization.interface_name,
             "software_name": config.personalization.software_name,
@@ -541,6 +543,9 @@ def load_config(path: Path | None = None) -> AppConfig:
         "system",
         {"system", "on", "off"},
     )
+    quick_follow_work_mode = raw.get("quick_follow_work_mode", False)
+    if not isinstance(quick_follow_work_mode, bool):
+        raise ConfigError("配置项 quick_follow_work_mode 必须是布尔值。")
     control_emphasis = _parse_choice(
         raw,
         "control_emphasis",
@@ -1003,6 +1008,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         ),
         browser_voice_consent_version=browser_voice_consent_version,
         persona=_parse_persona(raw.get("persona")),
+        quick_follow_work_mode=quick_follow_work_mode,
         personalization=personalization,
     )
     if needs_migration:

@@ -158,6 +158,7 @@ internal sealed class PetWindow : Form, IPetHost
 	private bool bridgeMode;
 
 	private BubbleWindow bubble;
+	private string bridgeBubbleTheme = "light";
 
 	private bool captureHidden;
 
@@ -1479,6 +1480,14 @@ internal sealed class PetWindow : Form, IPetHost
 		{
 			item.Enabled = connected;
 		}
+		if (!connected)
+		{
+			SetAiState("idle", Now);
+			if (bubble != null)
+			{
+				bubble.HideAnimated();
+			}
+		}
 	}
 
 	private void UiPost(Action action)
@@ -1547,7 +1556,18 @@ internal sealed class PetWindow : Form, IPetHost
 
 	public void SetAiState(string state)
 	{
-		UiPost(delegate { SetAiState(state, Now); });
+		UiPost(delegate
+		{
+			SetAiState(state, Now);
+			if (bridgeMode && state == "listening")
+			{
+				EnsureBubble().ShowListeningCue(bridgeBubbleTheme, Bounds);
+			}
+			else if (bubble != null)
+			{
+				bubble.DismissListeningCue();
+			}
+		});
 	}
 
 	private BubbleWindow EnsureBubble()
@@ -1579,6 +1599,7 @@ internal sealed class PetWindow : Form, IPetHost
 	{
 		UiPost(delegate
 		{
+			bridgeBubbleTheme = theme;
 			if (bubble != null)
 			{
 				bubble.SetTheme(theme);
@@ -1595,6 +1616,29 @@ internal sealed class PetWindow : Form, IPetHost
 				return;
 			}
 			bubble.Append(blocks);
+		});
+	}
+
+	public void UpdateBubbleStream(string phase, string value, bool animate)
+	{
+		UiPost(delegate
+		{
+			if (!bridgeMode)
+			{
+				return;
+			}
+			if (phase == "begin")
+			{
+				EnsureBubble().BeginStream(value, Bounds, animate);
+			}
+			else if (bubble != null && phase == "delta")
+			{
+				bubble.AppendStream(value);
+			}
+			else if (bubble != null && phase == "end")
+			{
+				bubble.EndStream(value);
+			}
 		});
 	}
 

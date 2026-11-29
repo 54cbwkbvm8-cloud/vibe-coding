@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -52,6 +53,8 @@ internal sealed class BubbleWindow : Form
 	private readonly LayeredSurface surface = new LayeredSurface();
 	private readonly Timer followTimer = new Timer();
 	private readonly Timer hideTimer = new Timer();
+	private readonly Timer heightTimer = new Timer();
+	private readonly Stopwatch heightClock = new Stopwatch();
 	private readonly List<BubbleBlock> blocks = new List<BubbleBlock>();
 	private readonly List<BubbleLine> lines = new List<BubbleLine>();
 	private readonly ContextMenuStrip menu;
@@ -65,6 +68,14 @@ internal sealed class BubbleWindow : Form
 	private bool resourcesDisposed;
 	private bool dirty = true;
 	private bool streaming;
+	private bool liveStream;
+	private bool animateStreamHeight;
+	private bool stopRequested;
+	private string cue = "";
+	private BubbleBlock streamParagraph;
+	private StringBuilder streamText;
+	private int heightFrom;
+	private int heightTarget;
 	private bool hovering;
 	private long lastAppend;
 	private int scroll;
@@ -127,16 +138,26 @@ internal sealed class BubbleWindow : Form
 		hideTimer.Tick += delegate { AutoHideTick(); };
 		fadeTimer.Interval = 15;
 		fadeTimer.Tick += delegate { FadeTick(); };
+		heightTimer.Interval = 16;
+		heightTimer.Tick += delegate { HeightTick(); };
 	}
 
 	internal void SetTheme(string value)
 	{
 		theme = (value == "dark") ? "dark" : "light";
 		dirty = true;
+		if (Visible)
+		{
+			Follow();
+		}
 	}
 
 	internal string PlainText()
 	{
+		if (streamText != null)
+		{
+			return streamText.ToString().TrimEnd();
+		}
 		var builder = new StringBuilder();
 		foreach (BubbleBlock block in blocks)
 		{
@@ -151,8 +172,40 @@ internal sealed class BubbleWindow : Form
 
 	internal void ShowBlocks(List<object> raw, string newTheme, Rectangle pet)
 	{
+		OpenBubble(raw, newTheme, pet, false, false, "");
+	}
+
+	internal void BeginStream(string newTheme, Rectangle pet, bool animate)
+	{
+		OpenBubble(null, newTheme, pet, true, animate, "");
+	}
+
+	internal void ShowListeningCue(string newTheme, Rectangle pet)
+	{
+		OpenBubble(null, newTheme, pet, false, false, "正在聆听…");
+	}
+
+	internal void DismissListeningCue()
+	{
+		if (cue.Length != 0)
+		{
+			cue = "";
+			HideAnimated();
+		}
+	}
+
+	private void OpenBubble(List<object> raw, string newTheme, Rectangle pet,
+		bool live, bool animate, string label)
+	{
 		blocks.Clear();
 		scroll = 0;
+		cue = label;
+		liveStream = live;
+		animateStreamHeight = animate;
+		stopRequested = false;
+		streamParagraph = null;
+		streamText = live ? new StringBuilder() : null;
+		hovering = false;
 		if (!string.IsNullOrEmpty(newTheme))
 		{
 			theme = (newTheme == "dark") ? "dark" : "light";
@@ -162,9 +215,75 @@ internal sealed class BubbleWindow : Form
 		streaming = true;
 		lastAppend = NowMs();
 		dirty = true;
+		Follow();
 		ShowBubbleWindow();
 		followTimer.Start();
 		hideTimer.Start();
+	}
+
+	internal void AppendStream(string text)
+	{
+		if (!liveStream)
+		{
+			return;
+		}
+		string clean = Sanitize(text);
+		clean = clean.Substring(0, Math.Min(clean.Length, MaxText - streamText.Length));
+		streamText.Append(clean);
+		string[] paragraphs = clean.Split('\n');
+		int remaining = MaxText - TotalText();
+		for (int index = 0; index < paragraphs.Length && remaining > 0; index++)
+		{
+			string part = paragraphs[index];
+			if (part.Length != 0 && streamParagraph == null)
+			{
+				if (blocks.Count >= MaxBlocks)
+				{
+					break;
+				}
+				streamParagraph = new BubbleBlock();
+				blocks.Add(streamParagraph);
+			}
+			int length = Math.Min(part.Length, remaining);
+			for (int offset = 0; offset < length;)
+			{
+				List<BubbleRun> runs = streamParagraph.Runs;
+				BubbleRun tail = runs.Count > 0 ? runs[runs.Count - 1] : null;
+				if (tail == null || tail.Text.Length == MaxBlock)
+				{
+					tail = new BubbleRun();
+					runs.Add(tail);
+				}
+				int take = Math.Min(length - offset, MaxBlock - tail.Text.Length);
+				tail.Text += part.Substring(offset, take);
+				offset += take;
+			}
+			remaining -= length;
+			if (index < paragraphs.Length - 1)
+			{
+				streamParagraph = null;
+			}
+		}
+		dirty = true;
+		Follow();
+	}
+
+	internal void EndStream(string outcome)
+	{
+		if (!liveStream)
+		{
+			return;
+		}
+		if (outcome != "completed" || !HasContent)
+		{
+			string status = outcome == "cancelled" ? "已停止生成" :
+				outcome == "failed" ? "请求失败，请重试" : "没有收到回答";
+			AppendStream("\n" + status);
+		}
+		liveStream = false;
+		streamParagraph = null;
+		lastAppend = NowMs();
+		dirty = true;
 		Follow();
 	}
 
@@ -361,6 +480,9 @@ internal sealed class BubbleWindow : Form
 		}
 		fadeTarget = 0;
 		fadeHideOnDone = true;
+		liveStream = false;
+		streamParagraph = null;
+		heightTimer.Stop();
 		fadeTimer.Start();
 	}
 
@@ -407,10 +529,46 @@ internal sealed class BubbleWindow : Form
 		}
 		Screen screen = Screen.FromRectangle(petBounds);
 		Rectangle work = screen.WorkingArea;
-		width = Math.Min(MaxWidth, Math.Max(MinWidth, work.Width / 2));
+		int nextWidth = Math.Min(MaxWidth, Math.Max(MinWidth, work.Width / 2));
+		if (width != nextWidth)
+		{
+			width = nextWidth;
+			dirty = true;
+		}
 		LayoutContent();
 		int maxHeight = (int)(work.Height * 0.6);
-		height = Math.Min(Math.Max(contentHeight + Pad * 2, 64), maxHeight);
+		int nextHeight = Math.Min(Math.Max(contentHeight + Pad * 2, 64), maxHeight);
+		if (Visible && animateStreamHeight && !fadeHideOnDone && nextHeight != height)
+		{
+			if (!heightTimer.Enabled || heightTarget != nextHeight)
+			{
+				heightFrom = height;
+				heightTarget = nextHeight;
+				heightClock.Restart();
+				heightTimer.Start();
+			}
+		}
+		else
+		{
+			heightTimer.Stop();
+			height = nextHeight;
+		}
+		ApplyBounds(work);
+	}
+
+	private void HeightTick()
+	{
+		double t = Math.Min(1.0, heightClock.Elapsed.TotalMilliseconds / 160.0);
+		height = heightFrom + (int)Math.Round((heightTarget - heightFrom) * (1 - Math.Pow(1 - t, 3)));
+		ApplyBounds(Screen.FromRectangle(petBounds).WorkingArea);
+		if (t >= 1 || height == heightTarget)
+		{
+			heightTimer.Stop();
+		}
+	}
+
+	private void ApplyBounds(Rectangle work)
+	{
 		int x = petBounds.Left + petBounds.Width / 2 - width / 2;
 		int y = petBounds.Top - height - Arrow - 6;
 		placement = "above";
@@ -428,7 +586,14 @@ internal sealed class BubbleWindow : Form
 		x = Math.Max(work.Left, Math.Min(x, work.Right - width));
 		y = Math.Max(work.Top, Math.Min(y, work.Bottom - height));
 		Bounds = new Rectangle(x, y, width, height);
-		if (dirty)
+		int maxScroll = Math.Max(0, contentHeight - (height - Pad));
+		int nextScroll = liveStream && !hovering ? maxScroll : Math.Min(scroll, maxScroll);
+		if (nextScroll != scroll)
+		{
+			scroll = nextScroll;
+			dirty = true;
+		}
+		if (dirty || cache == null || cache.Width != width || cache.Height != height)
 		{
 			RenderBubble();
 			dirty = false;
@@ -437,7 +602,7 @@ internal sealed class BubbleWindow : Form
 
 	private void LayoutContent()
 	{
-		if (!dirty && lines.Count > 0)
+		if (!dirty)
 		{
 			return;
 		}
@@ -513,6 +678,10 @@ internal sealed class BubbleWindow : Form
 				}
 				lines.Add(line);
 				y += lineHeight + 2;
+			}
+			if (!HasContent && (liveStream || cue.Length != 0))
+			{
+				y += BodyFont(false).GetHeight(graphics) + 6;
 			}
 			contentHeight = (int)Math.Ceiling(y);
 		}
@@ -620,6 +789,14 @@ internal sealed class BubbleWindow : Form
 			DrawButtons(graphics);
 			graphics.SetClip(new Rectangle(Pad, ContentTop, width - Pad * 2,
 				Math.Max(0, height - ContentTop - Pad)));
+			if (!HasContent && (liveStream || cue.Length != 0))
+			{
+				using (var brush = new SolidBrush(InkColor()))
+				{
+					graphics.DrawString(liveStream ? "正在思考…" : cue, BodyFont(false),
+						brush, Pad, ContentTop);
+				}
+			}
 			foreach (BubbleLine line in lines)
 			{
 				int y = (int)(line.Y - scroll);
@@ -729,21 +906,34 @@ internal sealed class BubbleWindow : Form
 			LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
 		{
 			graphics.DrawString("×", font, brush, closeRect, alignment);
-			graphics.DrawString("复制", font, brush, copyRect, alignment);
-			graphics.DrawString("查看完整", font, brush, viewRect, alignment);
+			if (cue.Length != 0)
+			{
+				copyRect = Rectangle.Empty;
+				viewRect = Rectangle.Empty;
+			}
+			else if (liveStream)
+			{
+				viewRect = Rectangle.Empty;
+				graphics.DrawString("停止", font, brush, copyRect, alignment);
+			}
+			else
+			{
+				graphics.DrawString("复制", font, brush, copyRect, alignment);
+				graphics.DrawString("查看完整", font, brush, viewRect, alignment);
+			}
 		}
 	}
 
 	private void DrawScrollbar(Graphics graphics, Rectangle rect)
 	{
-		if (contentHeight <= height - Pad * 2)
+		int track = height - ContentTop - Pad;
+		int maxScroll = contentHeight - (height - Pad);
+		if (track < 20 || maxScroll <= 0)
 		{
 			return;
 		}
-		int track = height - Pad * 2;
-		int thumb = Math.Max(20, track * track / contentHeight);
-		int maxScroll = Math.Max(1, contentHeight - track);
-		int pos = Pad + (track - thumb) * scroll / maxScroll;
+		int thumb = Math.Max(20, track * track / (track + maxScroll));
+		int pos = ContentTop + (track - thumb) * scroll / maxScroll;
 		using (var brush = new SolidBrush(theme == "dark" ? Color.FromArgb(70, 70, 70) : Color.FromArgb(190, 190, 190)))
 		{
 			graphics.FillRectangle(brush, width - 6, pos, 3, thumb);
@@ -785,7 +975,10 @@ internal sealed class BubbleWindow : Form
 		base.OnMouseDown(e);
 		if (e.Button == MouseButtons.Right)
 		{
-			menu.Show(Cursor.Position);
+			if (!liveStream && cue.Length == 0)
+			{
+				menu.Show(Cursor.Position);
+			}
 			return;
 		}
 		if (e.Button != MouseButtons.Left)
@@ -798,7 +991,15 @@ internal sealed class BubbleWindow : Form
 		}
 		else if (copyRect.Contains(e.Location))
 		{
-			Copy();
+			if (!liveStream)
+			{
+				Copy();
+			}
+			else if (!stopRequested)
+			{
+				stopRequested = true;
+				ActionRequested?.Invoke("stop");
+			}
 		}
 		else if (viewRect.Contains(e.Location))
 		{
@@ -809,7 +1010,7 @@ internal sealed class BubbleWindow : Form
 	protected override void OnMouseWheel(MouseEventArgs e)
 	{
 		base.OnMouseWheel(e);
-		int maxScroll = Math.Max(0, contentHeight - (height - Pad * 2));
+		int maxScroll = Math.Max(0, contentHeight - (height - Pad));
 		scroll = Math.Max(0, Math.Min(maxScroll, scroll - e.Delta));
 		RenderBubble();
 	}
@@ -847,6 +1048,10 @@ internal sealed class BubbleWindow : Form
 
 	private void AutoHideTick()
 	{
+		if (liveStream || cue.Length != 0)
+		{
+			return;
+		}
 		long now = NowMs();
 		if (streaming && now - lastAppend < 700)
 		{
@@ -889,6 +1094,7 @@ internal sealed class BubbleWindow : Form
 		{
 			if (cache == null || dirty)
 			{
+				LayoutContent();
 				RenderBubble();
 			}
 			if (cache == null)
@@ -951,6 +1157,7 @@ internal sealed class BubbleWindow : Form
 			followTimer.Dispose();
 			hideTimer.Dispose();
 			fadeTimer.Dispose();
+			heightTimer.Dispose();
 			if (cache != null)
 			{
 				cache.Dispose();

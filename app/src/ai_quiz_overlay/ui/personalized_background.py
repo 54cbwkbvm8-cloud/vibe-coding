@@ -16,7 +16,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsBlurEffect,
     QGraphicsPixmapItem,
@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..personalization_runtime import BrandRuntime
+from .design.theme import TOKENS
+from .design.window import window_path
 from .glass_renderer import draw_glass_window
 
 
@@ -195,6 +197,7 @@ class GlassSurfaceRenderer(QObject):
         opacity: float,
         active: bool,
         acrylic_active: bool = False,
+        flat_theme: str | None = None,
     ) -> QPixmap:
         if self._shutting_down or self._runtime is None:
             return QPixmap()
@@ -209,12 +212,18 @@ class GlassSurfaceRenderer(QObject):
             self._runtime.background_mode,
             self._runtime.background_blur,
             self._runtime.background_dim,
+            flat_theme,
         )
         if key == self._key:
             return self._pixmap
         if key != self._pending:
             self._generation += 1
         self._pending = key
+        if flat_theme is not None and self._key is not None and (
+            flat_theme != self._key[-1] and not key[6]
+        ):
+            self._render_sync(key)
+            return self._pixmap
         if not self._pixmap.isNull():
             self._timer.start()
             quick = self._pixmap.scaled(
@@ -353,6 +362,7 @@ class GlassSurfaceRenderer(QObject):
             mode,
             blur,
             dim,
+            flat_theme,
         ) = key
         background_started = time.perf_counter()
         background = (
@@ -378,14 +388,28 @@ class GlassSurfaceRenderer(QObject):
         pixmap.setDevicePixelRatio(ratio)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
-        draw_glass_window(
-            painter,
-            QRect(0, 0, width, height),
-            opacity=opacity,
-            acrylic_active=acrylic_active,
-            active=active,
-            background_pixmap=background,
-        )
+        bounds = QRect(0, 0, width, height)
+        if flat_theme is None:
+            draw_glass_window(
+                painter, bounds, opacity=opacity, acrylic_active=acrylic_active,
+                active=active, background_pixmap=background,
+            )
+        else:
+            colors = TOKENS[flat_theme]
+            path = window_path(QRectF(bounds).adjusted(0.5, 0.5, -0.5, -0.5))
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            color = QColor(colors["surface"])
+            color.setAlphaF(opacity)
+            painter.fillPath(path, color)
+            if background is not None:
+                painter.save()
+                painter.setClipPath(path)
+                painter.setOpacity(opacity)
+                painter.drawPixmap(0, 0, background)
+                painter.restore()
+            painter.setPen(QPen(QColor(colors["controlBorder"]), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(path)
         painter.end()
         self._pixmap = pixmap
         self._key = key

@@ -303,6 +303,7 @@ class SettingsValues:
     browser_screen_capture_consent_version: int = 0
     browser_voice_consent_version: int = 0
     persona: PersonaConfig = field(default_factory=PersonaConfig)
+    quick_follow_work_mode: bool = False
     personalization: PersonalizationConfig = field(
         default_factory=PersonalizationConfig
     )
@@ -1815,6 +1816,11 @@ class SettingsPanel(QWidget):
         reset.clicked.connect(lambda: self.set_persona_values(PersonaConfig()))
         layout.addWidget(self._setting_row("", reset, 110))
         self.set_persona_values(PersonaConfig())
+        layout.addWidget(self._group_title("快速对话"))
+        self.quick_prompt_mode = AnimatedComboBox()
+        self.quick_prompt_mode.addItem("通用助手", "assistant")
+        self.quick_prompt_mode.addItem("跟随当前模式", "follow")
+        layout.addWidget(self._setting_row("回答方式", self.quick_prompt_mode))
         layout.addStretch()
         return scroll
 
@@ -1915,6 +1921,9 @@ class SettingsPanel(QWidget):
 
     def _set_values(self, config: AppConfig, api_key: str | None) -> None:
         self.set_persona_values(config.persona)
+        self._set_combo_data(
+            self.quick_prompt_mode, "follow" if config.quick_follow_work_mode else "assistant",
+        )
         self.api_key_edit.setText(api_key or "")
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.deselect()
@@ -2181,6 +2190,7 @@ class SettingsPanel(QWidget):
                 self.persona_style.currentData(),
                 self.persona_prompt.toPlainText().strip(),
             ),
+            quick_follow_work_mode=self.quick_prompt_mode.currentData() == "follow",
             personalization=self.personalization_values(),
         )
 

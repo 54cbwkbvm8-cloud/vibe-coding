@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from PySide6.QtCore import (
-    QEasingCurve,
     QEvent,
     QPoint,
     QPointF,
-    QPropertyAnimation,
     QRect,
     QRectF,
     Qt,
@@ -37,9 +35,9 @@ from PySide6.QtWidgets import (
 
 from ..platform_support import IS_WINDOWS
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
-from .design.qss import build_qss
 from .design.theme import TOKENS
 from .design.mode import widget_mode
+from .design.motion import MotionService
 from ..win32.acrylic import apply_acrylic_material
 from ..win32.topmost import TopmostError, apply_topmost
 from ..win32.window_style import (
@@ -47,7 +45,6 @@ from ..win32.window_style import (
     activate_foreground,
     set_no_activate,
 )
-from .glass_renderer import draw_glass_window
 from .personalized_background import GlassSurfaceRenderer
 
 
@@ -208,7 +205,6 @@ class AssistantInputBar(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(build_qss(widget_mode(self)))
         self.setFixedHeight(72)
 
         layout = QHBoxLayout(self)
@@ -250,9 +246,7 @@ class AssistantInputBar(QWidget):
         layout.addWidget(self.microphone_button)
         layout.addWidget(self.send_button)
         layout.addWidget(self.close_button)
-        self._animation = QPropertyAnimation(self, b"geometry", self)
-        self._animation.setDuration(170)
-        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._entrance_key = f"assistant-input-{id(self)}"
 
     @property
     def busy(self) -> bool:
@@ -329,13 +323,19 @@ class AssistantInputBar(QWidget):
                 apply_topmost(int(self.winId()))
             except (WindowStyleError, TopmostError, OSError):
                 pass
-        self.setGeometry(anchor)
+        start = self.geometry() if self.isVisible() else anchor
+        self.setGeometry(start)
         self.show()
         self.raise_()
-        self._animation.stop()
-        self._animation.setStartValue(anchor)
-        self._animation.setEndValue(target)
-        self._animation.start()
+
+        def position(value: float) -> None:
+            self.setGeometry(QRect(*(
+                round(a + (b - a) * value) for a, b in zip(start.getRect(), target.getRect())
+            )))
+
+        motion = MotionService.instance()
+        motion.stop(self._entrance_key)
+        motion.animate(self._entrance_key, 1.0, position, easing="enter", start=0.0)
         self.activateWindow()
         if IS_WINDOWS:
             try:
@@ -350,6 +350,10 @@ class AssistantInputBar(QWidget):
         self.set_listening(False)
         self.dismissed.emit()
 
+    def hideEvent(self, event) -> None:
+        MotionService.instance().stop(self._entrance_key)
+        super().hideEvent(event)
+
     def restore_focus(self) -> None:
         if self.isVisible():
             self._focus_input()
@@ -362,6 +366,7 @@ class AssistantInputBar(QWidget):
             self.devicePixelRatioF(),
             opacity=self._opacity,
             active=self.isActiveWindow(),
+            flat_theme=widget_mode(self),
         )
         if self._glass_cache is not None:
             painter.drawPixmap(0, 0, self._glass_cache)
@@ -372,6 +377,8 @@ class AssistantInputBar(QWidget):
         self.update()
 
     def _focus_input(self) -> None:
+        if not self.isVisible():
+            return
         self.raise_()
         self.activateWindow()
         if IS_WINDOWS:
@@ -421,7 +428,6 @@ class AssistantBubble(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.setStyleSheet(build_qss(widget_mode(self)))
         self.installEventFilter(self)
         self.resize(520, 380)
 
@@ -617,6 +623,7 @@ class AssistantBubble(QWidget):
             self.devicePixelRatioF(),
             opacity=self._opacity,
             active=self.isActiveWindow(),
+            flat_theme=widget_mode(self),
         )
         if self._glass_cache is not None:
             painter.drawPixmap(0, 0, self._glass_cache)

@@ -246,6 +246,9 @@ class MotionExtraTests(unittest.TestCase):
         row_b = {"id": 2, "title": "示例二", "source": "搜题"}
         widget.set_conversations([row_a], 1)
         self.service.finish_all()
+        original = widget.item(0)
+        widget.set_conversations([dict(row_a)], 1)
+        self.assertIs(widget.item(0), original)
         widget.set_conversations([row_b, row_a], 2)
         self.assertIsNotNone(widget._rows_overlay)
         self.service.advance(45)

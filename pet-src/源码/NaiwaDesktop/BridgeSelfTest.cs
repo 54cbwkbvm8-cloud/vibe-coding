@@ -333,6 +333,8 @@ internal static class BridgeSelfTest
 				Send(client, "{\"v\":1,\"id\":1,\"kind\":\"cmd\",\"name\":\"hello\",\"payload\":{\"protocol\":1,\"client\":\"selftest\"}}");
 				BridgeMessage ack = Read(client);
 				Check(ack.Kind == "ack" && ack.Id == 1, "hello acknowledged");
+				Check(ack.Payload.ContainsKey("bubble_stream") && Equals(ack.Payload["bubble_stream"], true),
+					"hello advertises streaming bubble");
 				Send(client, "{\"v\":1,\"id\":2,\"kind\":\"cmd\",\"name\":\"ping\",\"payload\":{}}");
 				BridgeMessage pong = Read(client);
 				Check(pong.Kind == "ack" && pong.Id == 2, "ping acknowledged");
@@ -342,6 +344,16 @@ internal static class BridgeSelfTest
 				Send(client, "{\"v\":1,\"id\":4,\"kind\":\"cmd\",\"name\":\"bubble.theme\",\"payload\":{\"theme\":\"invalid\"}}");
 				BridgeMessage themeError = Read(client);
 				Check(themeError.Kind == "err" && themeError.Code == BridgeError.BadPayload, "invalid bubble.theme rejected");
+				Send(client, "{\"v\":1,\"id\":5,\"kind\":\"cmd\",\"name\":\"bubble.stream\",\"payload\":{\"phase\":\"begin\",\"theme\":\"light\",\"animate\":true}}");
+				Check(Read(client).Kind == "ack", "bubble stream begin acknowledged");
+				Send(client, "{\"v\":1,\"id\":6,\"kind\":\"cmd\",\"name\":\"bubble.stream\",\"payload\":{\"phase\":\"delta\",\"text\":\"synthetic\"}}");
+				Check(Read(client).Kind == "ack", "bubble stream delta acknowledged");
+				Send(client, "{\"v\":1,\"id\":7,\"kind\":\"cmd\",\"name\":\"bubble.stream\",\"payload\":{\"phase\":\"end\",\"outcome\":\"cancelled\"}}");
+				Check(Read(client).Kind == "ack", "bubble stream end acknowledged");
+				Send(client, "{\"v\":1,\"id\":8,\"kind\":\"cmd\",\"name\":\"bubble.stream\",\"payload\":{\"phase\":\"delta\",\"text\":\"" + new string('a', 8193) + "\"}}");
+				Check(Read(client).Code == BridgeError.BadPayload, "oversized streaming delta rejected");
+				Send(client, "{\"v\":1,\"id\":9,\"kind\":\"cmd\",\"name\":\"bubble.stream\",\"payload\":{\"phase\":\"end\",\"outcome\":\"unknown\"}}");
+				Check(Read(client).Code == BridgeError.BadPayload, "unknown stream outcome rejected");
 			}
 
 			using (NamedPipeClientStream client = Connect(name))

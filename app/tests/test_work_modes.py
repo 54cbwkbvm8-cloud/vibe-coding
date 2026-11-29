@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from ai_quiz_overlay.services.provider_registry import ACCESS_METHODS  # noqa: E402
+from ai_quiz_overlay.hotkey_definitions import active_context_hotkey_keys  # noqa: E402
 from ai_quiz_overlay.work_modes import (  # noqa: E402
     WORK_MODES,
     create_work_mode,
@@ -34,6 +35,10 @@ class WorkModeTests(unittest.TestCase):
             mode.active_hotkey_keys(),
             ("assistant", "ball_visibility", "screen_recognition"),
         )
+
+    def test_pet_quick_hotkey_is_registered_in_quiz_api_context(self) -> None:
+        self.assertIn("assistant", active_context_hotkey_keys("api", "quiz"))
+        self.assertNotIn("assistant", active_context_hotkey_keys("official_browser", "quiz"))
 
     def test_access_and_work_mode_dimensions_are_independent(self) -> None:
         access_keys = {item.key for item in ACCESS_METHODS}

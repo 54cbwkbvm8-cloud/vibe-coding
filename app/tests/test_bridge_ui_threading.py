@@ -26,6 +26,7 @@ IPET_HOST_METHODS = {
     "BubbleExport",
     "SetBubbleDimmed",
     "SetBubbleTheme",
+    "UpdateBubbleStream",
 }
 
 
