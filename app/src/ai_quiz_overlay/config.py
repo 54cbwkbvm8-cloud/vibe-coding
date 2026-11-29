@@ -20,6 +20,9 @@ from .services.network_policy import (
     OFFICIAL_API_HOST,
     OFFICIAL_API_ORIGIN,
 )
+from .services.persona import (
+    PERSONA_MAX_PROMPT, PERSONA_PRESETS, PERSONA_STRENGTHS, PersonaConfig,
+)
 from .theme import clamp_glass_opacity
 
 
@@ -161,6 +164,7 @@ class AppConfig:
     )
     browser_screen_capture_consent_version: int = 0
     browser_voice_consent_version: int = 0
+    persona: PersonaConfig = field(default_factory=PersonaConfig)
     personalization: PersonalizationConfig = field(
         default_factory=PersonalizationConfig
     )
@@ -379,6 +383,11 @@ def _config_data(config: AppConfig) -> dict[str, object]:
         "browser_voice_consent_version": (
             config.browser_voice_consent_version
         ),
+        "persona": {
+            "strength": config.persona.strength,
+            "style": config.persona.style,
+            "prompt": config.persona.prompt,
+        },
         "personalization": {
             "interface_name": config.personalization.interface_name,
             "software_name": config.personalization.software_name,
@@ -468,6 +477,20 @@ def _parse_choice(
             f"配置项 {name} 必须是以下值之一：{', '.join(sorted(allowed))}。"
         )
     return value
+
+
+def _parse_persona(raw: object) -> PersonaConfig:
+    defaults = PersonaConfig()
+    if raw is None:
+        return defaults
+    if not isinstance(raw, dict):
+        raise ConfigError("配置项 persona 必须是对象。")
+    strength = _parse_choice(raw, "strength", defaults.strength, set(PERSONA_STRENGTHS))
+    style = _parse_choice(raw, "style", defaults.style, set(PERSONA_PRESETS))
+    prompt = raw.get("prompt", defaults.prompt)
+    if not isinstance(prompt, str) or len(prompt) > PERSONA_MAX_PROMPT or "\0" in prompt:
+        raise ConfigError(f"人设提示词必须是不超过 {PERSONA_MAX_PROMPT} 字的文本。")
+    return PersonaConfig(strength, style, prompt)
 
 
 def load_config(path: Path | None = None) -> AppConfig:
@@ -979,6 +1002,7 @@ def load_config(path: Path | None = None) -> AppConfig:
             browser_screen_capture_consent_version
         ),
         browser_voice_consent_version=browser_voice_consent_version,
+        persona=_parse_persona(raw.get("persona")),
         personalization=personalization,
     )
     if needs_migration:

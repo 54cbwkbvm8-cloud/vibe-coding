@@ -57,6 +57,9 @@ from ..config import (
 )
 from ..hotkey_definitions import HOTKEY_BY_KEY, HOTKEY_DEFINITIONS
 from ..personalization_runtime import resolve_committed_asset
+from ..services.persona import (
+    PERSONA_MAX_PROMPT, PERSONA_PRESETS, PERSONA_STRENGTHS, PersonaConfig,
+)
 from ..services.pet_settings import PetSettingsService
 from ..services.provider_registry import ACCESS_METHODS
 from ..services.official_web import (
@@ -128,7 +131,7 @@ PAGE_DESCRIPTIONS = (
     "配置屏幕识别与本地语音输入。",
     "设置软件名称、头像、背景、图标和桌面快捷方式。",
     "连接桌宠，并同步大小、声音与交互行为。",
-    "人设语气与提示词将在 P5 提供。",
+    "用于 API 回答。保存后从下一次提问生效。",
 )
 
 
@@ -299,6 +302,7 @@ class SettingsValues:
     browser_clipboard_clear_seconds: int = 60
     browser_screen_capture_consent_version: int = 0
     browser_voice_consent_version: int = 0
+    persona: PersonaConfig = field(default_factory=PersonaConfig)
     personalization: PersonalizationConfig = field(
         default_factory=PersonalizationConfig
     )
@@ -1786,13 +1790,39 @@ class SettingsPanel(QWidget):
 
     def _build_persona_page(self) -> QScrollArea:
         scroll, layout = self._new_page(PAGE_PERSONA)
-        layout.addWidget(self._group_title("人设"))
-        body = QLabel("即将支持。人设语气与提示词将在 P5 提供。")
-        body.setObjectName("settingsHint")
-        body.setWordWrap(True)
-        layout.addWidget(body)
+        layout.addWidget(self._group_title("回答语气"))
+        self.persona_strength = Segmented(list(PERSONA_STRENGTHS.values()))
+        layout.addWidget(self._setting_row("人设强度", self.persona_strength, 420))
+
+        self.persona_style = AnimatedComboBox()
+        for key, (label, _prompt) in PERSONA_PRESETS.items():
+            self.persona_style.addItem(label, key)
+        layout.addWidget(self._setting_row("回答风格", self.persona_style))
+
+        self.persona_prompt = QPlainTextEdit()
+        self.persona_prompt.setObjectName("personaPromptEdit")
+        self.persona_prompt.setAccessibleName("自定义语气")
+        self.persona_prompt.setFixedHeight(116)
+        self.persona_prompt.setTabChangesFocus(True)
+        self.persona_prompt.setPlaceholderText(
+            f"选填，最多 {PERSONA_MAX_PROMPT} 字。例如：少用感叹号，说明如何复核。"
+        )
+        layout.addWidget(self._setting_row("自定义语气", self.persona_prompt, 480))
+
+        reset = AnimatedButton("恢复默认")
+        reset.setObjectName("personaResetButton")
+        reset.set_role("secondary")
+        reset.clicked.connect(lambda: self.set_persona_values(PersonaConfig()))
+        layout.addWidget(self._setting_row("", reset, 110))
+        self.set_persona_values(PersonaConfig())
         layout.addStretch()
         return scroll
+
+    def set_persona_values(self, persona: PersonaConfig) -> None:
+        strengths = tuple(PERSONA_STRENGTHS)
+        self.persona_strength._group.button(strengths.index(persona.strength)).setChecked(True)
+        self._set_combo_data(self.persona_style, persona.style)
+        self.persona_prompt.setPlainText(persona.prompt)
 
     def show_persona_page(self) -> None:
         self.tabs.setCurrentIndex(PAGE_PERSONA)
@@ -1884,6 +1914,7 @@ class SettingsPanel(QWidget):
             self._loading_settings = False
 
     def _set_values(self, config: AppConfig, api_key: str | None) -> None:
+        self.set_persona_values(config.persona)
         self.api_key_edit.setText(api_key or "")
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.deselect()
@@ -2144,6 +2175,11 @@ class SettingsPanel(QWidget):
             ),
             browser_voice_consent_version=(
                 self._browser_voice_consent_version
+            ),
+            persona=PersonaConfig(
+                tuple(PERSONA_STRENGTHS)[self.persona_strength.current()],
+                self.persona_style.currentData(),
+                self.persona_prompt.toPlainText().strip(),
             ),
             personalization=self.personalization_values(),
         )

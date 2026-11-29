@@ -18,6 +18,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QImage
 from .config import AppConfig, AssistantBallPosition
 from .services.chat_provider import ChatRequest, ProviderUnavailableError
 from .services.chat_session import ASSISTANT_SYSTEM_PROMPT, ChatSession
+from .services.persona import apply_persona, record_answer_structure
 from .services.conversation_store import ConversationStore
 from .services.image_payload import ImagePayloadError, image_to_data_url
 from .services.provider_registry import create_chat_provider
@@ -79,6 +80,7 @@ class AssistantController(QObject):
         self._worker: ProviderChatWorker | None = None
         self._stream_kind = ""
         self._stream_message = ""
+        self._active_source = "assistant"
         self._after_stop_callback = None
         self._mode_active = False
         self._manual_ball_visible: bool | None = None
@@ -352,6 +354,7 @@ class AssistantController(QObject):
         self.ball.set_state("thinking")
         self._stream_kind = ""
         self._stream_message = ""
+        self._active_source = "recognition" if image is not None else "assistant"
 
         self._thread = QThread(self)
         self._worker = ProviderChatWorker(
@@ -359,7 +362,7 @@ class AssistantController(QObject):
             ChatRequest(
                 config=self._config,
                 credential=self._api_key,
-                messages=messages,
+                messages=apply_persona(messages, self._config.persona, self._active_source),
             ),
         )
         self._worker.moveToThread(self._thread)
@@ -469,6 +472,7 @@ class AssistantController(QObject):
         self.input_bar.set_busy(False)
         self.ball.set_state("idle")
         if self._stream_kind == "completed":
+            record_answer_structure(self._active_source, self._stream_message)
             self._session.complete_turn(self._stream_message)
             if self._session_store is not None and self._conversation is not None:
                 self._session_store.touch(self._conversation)

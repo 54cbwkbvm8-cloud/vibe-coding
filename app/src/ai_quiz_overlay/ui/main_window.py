@@ -55,6 +55,7 @@ from ..services.chat_provider import (
     ProviderUnavailableError,
 )
 from ..services.image_payload import ImagePayloadError, image_to_data_url
+from ..services.persona import apply_persona, record_answer_structure
 from ..services.provider_registry import create_chat_provider
 from ..services.provider_worker import ProviderChatWorker
 from ..services.window_geometry import restore_window_rect
@@ -1680,7 +1681,9 @@ class MainWindow(QWidget):
             ChatRequest(
                 config=self._api_config,
                 credential=self._api_key,
-                messages=messages,
+                messages=apply_persona(
+                    messages, self._api_config.persona, self.conversation.source,
+                ),
             ),
         )
         self._worker.moveToThread(self._thread)
@@ -1766,6 +1769,8 @@ class MainWindow(QWidget):
             return
 
         if self._stream_kind == "completed":
+            source = "recognition" if screen_recognition else self.conversation.source
+            record_answer_structure(source, self._stream_message)
             self._chat_session.complete_turn(self._stream_message)
             self.session_store.touch(self.conversation)
             self.answer_view.end_response(True)

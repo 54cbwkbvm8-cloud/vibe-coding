@@ -69,6 +69,7 @@ from .services.official_web_component import (
 )
 from .services.official_web_process import OfficialWebProcessManager
 from .services.pet_bridge.listener import PetBridgeListener
+from .services.persona import PERSONA_MAX_PROMPT
 from .services.provider_registry import create_chat_provider
 from .hotkey_definitions import active_context_hotkey_keys
 from .services.voice_audio import list_microphone_devices
@@ -1561,6 +1562,12 @@ class ApplicationController(QObject):
                 is_error=True,
             )
             return
+        if len(values.persona.prompt) > PERSONA_MAX_PROMPT or "\0" in values.persona.prompt:
+            self.window.set_settings_status(
+                f"人设提示词必须是不超过 {PERSONA_MAX_PROMPT} 字的文本。",
+                is_error=True,
+            )
+            return
 
         context_changed = (
             values.access_method != self._config.access_method
@@ -1739,6 +1746,7 @@ class ApplicationController(QObject):
                 browser_voice_consent_version=(
                     values.browser_voice_consent_version
                 ),
+                persona=values.persona,
                 personalization=personalization,
             )
             if not updated_config.model:
