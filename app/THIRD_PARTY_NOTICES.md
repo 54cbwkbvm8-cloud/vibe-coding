@@ -30,6 +30,7 @@
 | certifi | 2026.10.23 | MPL-2.0 | https://github.com/certifi/python-certifi |
 | idna | 3.20 | BSD-3-Clause | https://github.com/kjd/idna |
 | typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
+| 奶蛙桌宠源码及上游运行素材 | 2.5.1 基线 | 上游 MIT 声明见 `pet-src/LICENSE` | 原桌宠便携包及融合项目 |
 
 ## 构建工具
 
@@ -41,6 +42,8 @@
 | pefile | 2024.8.26 | MIT |
 | pyinstaller-hooks-contrib | 2026.9 | Apache-2.0 |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause |
+| setuptools | 65.5.0 | MIT |
+| Microsoft.NETFramework.ReferenceAssemblies / net40 | 1.0.3 | NuGet 随包许可，构建期参考程序集 |
 | Pillow（仅素材准备） | 12.3.0 | MIT-CMU |
 
 ## 可选官网组件
