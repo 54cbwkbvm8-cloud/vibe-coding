@@ -96,6 +96,8 @@
 | `bubble.stream` | `{"phase":"begin","theme":"light","animate":true}`、`{"phase":"delta","text":"…"}`、`{"phase":"end","outcome":"completed|cancelled|failed"}` | 独占当前快速回答的流式显示。开始时仅显示状态，后续纯文本增量不写日志，单次最多 8,192 个 UTF-16 单元。 |
 | `bubble.theme` | `{"theme":"light"}` 或 `{"theme":"dark"}` | 更新已存在气泡的外观，保留正文、滚动位置和显隐状态 |
 | `bubble.hide` | — | 隐藏气泡 |
+| `pet.toggle_visibility` | — | 切换本次运行的手动显隐，与全屏和截图临时隐藏叠加 |
+| `pet.open_menu` | — | 打开桌宠原有窗口菜单，适用于桌宠已手动隐藏时 |
 | `capture.hide` | — | 隐藏桌宠、气泡、舞群，`DwmFlush` 后回 ack；每 2 秒最多一次 |
 | `capture.restore` | — | 恢复隐藏前的可见性，不重播动画 |
 
@@ -109,13 +111,21 @@
 | `capture.hide` / `capture.restore` | 允许 | **允许**，每 2 秒最多一次（隐私保护：否则截图会拍到桌宠） |
 | `pet.set` 的 `scale/sound/volume/alpha/top` | 允许 | 允许（非持久系统状态） |
 | `pet.set` 的 `autorun` | 允许 | **拒绝** `command_forbidden`（会改开机自启） |
+| `pet.toggle_visibility` / `pet.open_menu` | 允许 | **拒绝** `command_forbidden` |
 | `quit` | 允许 | **拒绝** `command_forbidden`（任意同用户进程不应能关掉桌宠） |
 
 `capture.hide` 的看门狗：10 秒没有 `capture.restore`、客户端断线或崩溃时，桌宠自行恢复并记录 `capture_watchdog` / `capture_restored_on_disconnect`。
 
 `hello` 回执中的 `bubble_stream: true` 表明桌宠支持增量气泡。生成期间点击停止会发送无正文的 `bubble.event {"action":"stop"}`。旧桌宠使用 Qt 流式兜底，完成后仍可接收原有 `bubble.show`。
 
-事件：`pet.clicked`、`pet.double_clicked`、`pet.drag_started`、`pet.drag_ended`、`pet.moved`（≤20Hz）、`pet.visibility`（reason: `fullscreen` / `edge` / `edge-exit`）、`pet.fullscreen`、`pet.crowd`、`pet.hunger`、`pet.sleeping`、`pet.menu`、`pet.error`。事件只带坐标、尺寸、布尔值和菜单 id，不带任何文本内容。
+事件：`pet.clicked`、`pet.double_clicked`、`pet.drag_started`、`pet.drag_ended`、`pet.moved`（≤20Hz）、`pet.visibility`（reason: `fullscreen` / `edge` / `edge-exit` / `manual`）、`pet.fullscreen`、`pet.crowd`、`pet.hunger`、`pet.sleeping`、`pet.menu`、`pet.error`。事件只带坐标、尺寸、布尔值和菜单 id。
+
+### 生产进程生命周期
+
+- 主程序仅启动发行目录中的原生桌宠。处理连接时先核验本次子进程 PID 和当前用户 SID，再向该连接发送通过子进程标准输入共享的令牌。独立启动的桌宠保留按路径和 SID 核验的降级连接。
+- 本次桌宠连接后持有系统通知区图标。右键发送 `pet.menu` 的 `tray` id，主程序仅在完全信任时打开共享主题菜单。发生断线时本次桌宠隐藏图标，主程序以自己的图标接管；桌宠窗口原有右键菜单与独立运行的托盘保留。
+- 正常退出先发送完全信任的 `quit`，桌宠回执后在 WinForms 线程关闭。超时仅结束本次子进程。桌宠监视本次父进程退出，主程序异常丢失时自行退出；桌宠异常退出后主程序最多再启动一次。
+- 截图先等待 `capture.hide` 成功回执才取帧，随后提交 `capture.restore`。若检测到桌宠但桥接不可用或回执失败，本次截图终止。桌宠的断线恢复和 10 秒看门狗仍生效。
 
 ### 测试钩子
 

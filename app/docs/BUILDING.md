@@ -4,8 +4,9 @@
 
 - Windows 10/11 x64
 - Python 3.11 x64
+- .NET SDK 10，可还原 .NET Framework 4.0 参考程序集
 - 主程序依赖见 `requirements.lock`
-- 构建依赖见 `requirements-build.txt`
+- 主包构建依赖及 Windows AMD64 轮子哈希见 `requirements-build-hashes.txt`
 - 可选官网组件依赖见 `requirements-official-web.txt`
 
 确认解释器和 Python 架构：
@@ -22,9 +23,7 @@ py -3.11 -c "import platform, struct, sysconfig; print(platform.machine()); prin
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install --only-binary=:all: -r requirements.lock
-python -m pip install -r requirements-build.txt
+python -m pip install --require-hashes --only-binary=:all: -r requirements-build-hashes.txt
 ```
 
 不要把 `.venv` 放在 Parallels 共享目录。
@@ -44,11 +43,15 @@ python -m unittest discover -s tests -v
 powershell -ExecutionPolicy Bypass -File .\build\build.ps1
 ```
 
+构建会从 `../pet-src` 还原并编译 AMD64 桌宠。如果四个大型素材单独存放，传入 `-PetAssetsPath` 指定包含桌宠运行素材及许可证的目录。文件名与哈希见 `build/pet-assets.json`。使用本地 NuGet 源时可传 `-NuGetSource`。发布测试使用已有 Windows 工具和离线轮子。
+
 主要产物：
 
 ```text
 dist\奶蛙的荣光\奶蛙的荣光.exe
+dist\奶蛙的荣光\naiwa-attachment-worker.exe
 dist\奶蛙的荣光\_internal\
+dist\奶蛙的荣光\pet-src\奶蛙桌宠.exe
 ```
 
 检查架构和发布目录：
@@ -67,8 +70,7 @@ powershell -ExecutionPolicy Bypass -File .\build\check_bundle.ps1 `
 powershell -ExecutionPolicy Bypass -File .\build\package.ps1
 ```
 
-包脚本会生成 ZIP 和 `.sha256` 文件，并拒绝把配置、Key 密文、模型、日志、
-个人化资产、诊断模块和 WebEngine 组件混入主包。
+包脚本会生成 ZIP 和 `.sha256` 文件。目录检查拒绝配置、凭证密文、模型、日志、个人化资产、诊断模块、WebEngine 组件和重解析点。三项桌宠原版音频只按精确路径和固定哈希接受。附件解析随主程序使用独立可执行文件，继续应用限时、内存限制、取消和稳定错误码。
 
 ## 构建可选官网组件
 

@@ -29,8 +29,9 @@ python -m pip install --require-hashes --no-index --find-links vendor/wheels -r 
 
 ## 3. 构建期依赖
 
-- PyInstaller 等构建依赖版本见 `app/requirements-build.txt`，尚未生成哈希锁；P7 打包阶段补齐。
-- .NET 的 `Microsoft.NETFramework.ReferenceAssemblies` 由 NuGet 还原。当前未启用 `packages.lock.json`，P7 会补上并改为 locked mode。
+- 主包 PyInstaller、hooks 和其构建期依赖使用 `app/requirements-build-hashes.txt`，继承运行时版本及哈希。Windows 发布构建使用本地轮子和 `--require-hashes`。
+- .NET 的 `Microsoft.NETFramework.ReferenceAssemblies` 及传递 `net40` 包由 `pet-src/源码/packages.lock.json` 固定版本和内容哈希。构建默认启用 locked mode，目标为 AMD64。
+- 原桌宠便携包的四个大素材保持 Git 忽略。发布只复制 `app/build/pet-assets.json` 列出的素材、使用说明及许可证，构建和封装均校验 SHA-256。
 
 ## 4. 运行时数据
 
@@ -50,5 +51,5 @@ python -m pip install --require-hashes --no-index --find-links vendor/wheels -r 
 - **PyPI 官方元数据被攻破**：哈希取自 PyPI，如果 PyPI 本身被篡改，校验无法发现。
 - **镜像的 TLS 被中间人替换**：镜像只提供字节，但中间人可以返回与官方哈希不符的文件——会被拒绝；若同时篡改 PyPI 元数据，则超出本模型。
 - **你已有的 Python 3.11.9 安装**：本次只验证了官方安装包，没有重装或校验现有安装的文件完整性。
-- **NuGet 还原**：当前没有哈希锁，P7 之前不能声称 NuGet 依赖已固定。
+- **上游参考程序集**：锁文件校验已选 NuGet 包的完整性，不覆盖 Windows 已安装的 Microsoft .NET Framework 文件。
 - **构建产物**：PyInstaller 与 .NET 编译结果没有可复现构建保证；两次构建的二进制不保证逐字节一致。
