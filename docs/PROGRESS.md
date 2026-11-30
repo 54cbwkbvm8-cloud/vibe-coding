@@ -2,6 +2,13 @@
 
 更新：2026-11-30。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
+## M0 现代化迁移 · 基线与可行性报告完成
+
+- 在 `feat/modern-stack-migration` 工作，回退标签 `baseline/modern-stack-m0` 指向 `5e0aea0`；`app/`、`pet-src/`、`protocol/`、旧包和原开发分支保持为独立基线。旧 Python 553 项证据已核对复用；M0 重跑桌宠 98、桥接 93，均通过。
+- 隔离前端已构建，原型检查点 `c6796bb`。Chrome 交互检查 4 组通过，Windows Edge 2× 浅/深实际渲染已自审；Win32 独立探针验证 DPI 192、无激活置顶、坐标变化和跨进程快捷键 1409。Windows Python 模拟流夹具 3 项通过。
+- Tauri 原生壳为 WIP。已实际尝试 AMD64 构建并定位到本机 Cargo 缺失；Windows 侧缺 Rust、MSVC 和 SDK。未生成新 PE。`.NET 10` 副本还原成功，试编译在 `System.Web.Script.Serialization` 处出现五项同类错误，未改生产桌宠。
+- 三次旧包启动中位 6.25 秒、桌宠握手 12.406 秒，同 VM 的 CPU、工作集、句柄和 GPU 缺口记在 [M0 验收](baseline/migration/m0/REPORT.md)。桌面预览与浏览器构建均为合成/静态产物。恢复入口为 [迁移方案](MIGRATION_PLAN.md) 与 [架构](ARCHITECTURE.md)，决定 159–162；等待用户明确开始 M1 并授权补齐所需工具。
+
 ## Codex 接管 · P6 已整合，P7 Windows x64 已交付
 
 - **当前分支** `feat/naiwa-fusion`。P6 实现 `49f2afb`，P7 实现 `11c618a`，随包使用与许可说明 `98a836e`。两份用户已有的未跟踪 VM 脚本仍保留。

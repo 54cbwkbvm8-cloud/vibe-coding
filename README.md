@@ -46,10 +46,12 @@ P0 基线 → P1 桥接骨架 → P2a 手势/事件/状态/令牌 → P2b 气泡
 | P2a | 桥接、手势和状态已有实现及自动验收 |
 | P2b | 气泡、截图协同已有实现，分层窗口的屏幕像素待补验 |
 | P3 | 设计系统已有实现和基线证据 |
-| P4 | 界面与动画迁移进行中 |
-| P5–P7 | 待完成验收 |
+| P4 | 界面、托盘、弹窗和动效已验收 |
+| P5–P7 | 人设、快速对话、双进程及 Windows x64 旧包已验收 |
 
 最新交接、阶段状态及测试证据见 [项目进度](docs/PROGRESS.md)。
+
+现代化迁移在 `feat/modern-stack-migration` 开展。旧版回退点为本地标签 `baseline/modern-stack-m0`。见 [M0 验收](docs/baseline/migration/m0/REPORT.md) 和 [迁移计划](docs/MIGRATION_PLAN.md)。
 
 P2a 的令牌经标准输入传入：桌宠以 `--bridge --bridge-token-stdin` 启动，Python 写入一行 64 位十六进制令牌。WinExe 的标准输入重定向已在虚拟机验证（`--token-probe` 输出 `OK 13`）。
 

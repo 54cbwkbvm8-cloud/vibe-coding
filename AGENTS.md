@@ -6,6 +6,12 @@
 2. 阅读 [项目进度](docs/PROGRESS.md) 顶部的最新交接、[设计决定](docs/DECISIONS.md) 的后续修订和当前阶段证据。README 与旧证据中的阶段状态是历史记录，有冲突时对照代码、最新决定与新测试。
 3. 复跑当前基线。有失败先定位和修复。顺序为 P4 剩余界面及动画 → P5 人设和桌宠快速对话 → P6 端到端整合 → P7 Windows x64 打包验收。P5 前核对 C# 气泡生产接线、主题、三种操作及断线兜底。
 
+## 现代化迁移分支
+
+- `feat/modern-stack-migration` 从 `baseline/modern-stack-m0` 起步。上节的 Python/Qt、net40 和 PyInstaller 条件用于维护可回滚旧版。新壳使用 Tauri 2、Rust、React/TypeScript、Vite、Tailwind、shadcn/ui 与 Motion；既有 Python 业务优先复用，WinForms 桌宠按独立阶段迁往 .NET 10 LTS。
+- 只执行用户当前指定的 M 阶段。验收后更新 [进度](docs/PROGRESS.md)、[决定](docs/DECISIONS.md)、[迁移计划](docs/MIGRATION_PLAN.md) 与独立证据，停在阶段边界。旧版、新版和 WebView 测试使用不同 profile。
+- 原生 Windows 验收、浏览器界面测试、独立 Win32 探针、Rust 互操作和 AMD64 PE 构建分别记录。新系统依赖或权限集中申请后安装。未取得 Cargo.lock 和实际 Windows 二进制时，将 Tauri 原生原型标为 WIP。
+
 ## 架构与外观
 
 - 保留 Python 3.11 / PySide6 主进程和 C# WinForms / .NET Framework 4.0 桌宠。命名管道的协议、身份校验、生命周期与信任降级见 [桥接协议](docs/BRIDGE_PROTOCOL.md)、[威胁模型](docs/THREAT_MODEL.md)。协议变更同步两端代码、共享样例和测试。

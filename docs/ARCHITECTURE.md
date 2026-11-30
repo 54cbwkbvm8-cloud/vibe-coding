@@ -1,0 +1,48 @@
+# 奶蛙的荣光现代化架构
+
+## 目标与当前落点
+
+M0 保留 `app/`、`pet-src/`、`protocol/` 和 1.0.0 发布链路。`prototypes/modern-m0/` 只承载合成界面、最小 Tauri 壳和独立测试。下图为后续目标。可运行范围与补验条件见 [M0 验收](baseline/migration/m0/REPORT.md)。
+
+```mermaid
+flowchart LR
+  UI[React 前端<br/>TypeScript、Tailwind、shadcn/ui、Motion] -->|受控命令和有界事件| Shell[Tauri 2 与 Rust 桌面核心]
+  Shell -->|Win32| Win[快捷键、窗口、托盘、截图、DPAPI]
+  Shell -->|独立管道及请求取消| AI[Python 无界面 AI 服务]
+  Shell <-->|现有命名管道 v1| Pet[C# .NET 10 WinForms 桌宠]
+  AI -->|模型适配器| API[DeepSeek API / 批准的供应商]
+  AI -->|按需加载| Voice[sherpa-onnx / SenseVoice / ONNX Runtime]
+  AI -->|子进程隔离| Attach[附件解析器]
+  Shell -->|本地批准后启动| Site[可选官网浏览器独立进程]
+  Shell --> Config[版本化 JSON / 凭证引用]
+```
+
+## 组件职责
+
+| 组件 | 职责和数据边界 |
+| --- | --- |
+| React | 聊天、主题、窗口控件、设置、附件预览和操作反馈。以合并后的展示片段渲染流事件，Markdown 默认禁用原始 HTML。展示脱敏凭证状态和模型能力。 |
+| Rust/Tauri | 窗口、托盘、Win32 消息、截图坐标与排除窗口、单实例、全局快捷键事务、子进程管理、访问控制。按窗口标签定义 capability，限制来源和 CSP。 |
+| Python | 保留模型请求、响应迭代、多轮上下文、语音、解析、预算和本地模型校验。通过服务适配器替代 QThread、QImage 等表示。在迁移期间 Qt 发布版仍独立可运行。 |
+| WinForms 桌宠 | 继续独立运行，保留桌宠素材、交互、声效、饥饿状态和独立菜单。融合模式沿用批准的单托盘和气泡交互，桥接失败回退。 |
+| 可选官网浏览器 | 延续独立可见组件、手动登录、本地导入、版本与哈希校验。控制通道限生命周期和既有主题交互，页面内容、Cookie 与凭证不进入主系统。 |
+
+## 生命周期和 IPC
+
+- Rust 管理本次启动的 Python 和桌宠，记录进程句柄、路径和 PID。Python 可按需启动，模型首次明确使用时加载。常驻环境仅保留新壳与必要进程。启动、健康检查、重连、退出分别使用明确的截止时间和有界队列。
+- 先验证命名管道端点 PID、当前用户 SID 与安装路径，之后才交付握手数据。获准的自有进程采用继承通道发送短时一次性凭证。管道限制本用户及本机，防止低信任连接扩大权限。Rust 对照 [桥接协议](BRIDGE_PROTOCOL.md) 的帧长、schema、限流、深度、拒绝码和共享样例实现。桌宠 v1 独立演进，Python 使用不同服务名和单独协议版本。
+- Python 以 `request_id` 关联开始、分片、结束、错误和取消。单调序号去重、拒绝过期事件，取消只终止该请求。同版本握手失败时禁用相应功能并保留用户可见的降级提示。授权退出只结束自有子进程，异常退出时依次取消请求、请求正常关闭，再按截止时间清理自己的句柄和进程。禁止透明重发已可能送达的付费请求。
+- 原型使用有限的合成帧夹具检验开发契约。正式的命名管道部署、端点验证与 Rust 到 Python/C# 实际调用仍按 M1/M2 验证。
+
+## 数据与权限
+
+- 继续用 Windows DPAPI。React 可通过专用设置动作提交新凭证，读取仅返回配置状态。Rust 解密的凭证只经验证后的进程边界交付给需要它的 Python，不进入通用诊断、渲染事件、命令行或环境变量。
+- 文件由用户主动选择或拖入，后端只授予该次请求的不透明文件标识。附件继续只读、有限时和资源、ZIP/路径/敏感名检查与安全摘要。截图和音频主动触发、有状态和撤销，在内存过边界，按同意和权限组合发送。严格保留桌宠回收站的独立用户操作。用户内容、正文和敏感绝对路径均不落业务诊断。
+- 迁移读已知版本的 JSON，映射经校验的字段，备份和原子写入新目录。基线仍可用原配置。运行 M0 到 M 阶段验收均使用不同配置根。现有 DPAPI 数据原地可读范围必须实测，不自动导出凭证。会话维持默认内存语义。仅在明确需要可持久查询的数据时引入 SQLite，另行确认保留和清除规则。
+- 所有 renderer 入口采取最小权限。文件访问、支付网络请求、Shell 和凭证均经固定且窄的命令边界。外部模型和官网客户端由后端或可选进程管理，前端 CSP 不允许任意远程内容。依赖锁定、来源、许可证、审计及产物清单进入同一发布记录。
+
+## Windows 与发布约束
+
+原生 Rust 负责 `RegisterHotKey`、窗口扩展样式和 Win32 非客户区交互。静态的 Tauri 窗口配置仅是起点。前台输入与不抢焦点展示分别设计，按明确用户动作转移焦点。截图保持 `capture.hide` 回执与 DWM 同步先于取帧，失败放弃截图。坐标统一经过屏幕原点和 DPI 映射，分别覆盖 100%、125%、150%、200% 及混合 DPI。
+
+正式包使用 Tauri Bundler，要求目标三元组 `x86_64-pc-windows-msvc`，并核查主进程、附件子进程、Python 与 C# 的 PE 机器码。Sidecar 资源按 Tauri 目标后缀打包。安装器和子组件版本在独立干净 Windows 实例验证，Parallels ARM64 内的 x64 模拟数据单独标注。[Tauri Sidecar](https://v2.tauri.app/develop/sidecar/)、[Windows 安装器](https://v2.tauri.app/distribute/windows-installer/)、[Tauri 权限](https://v2.tauri.app/security/capabilities/)、[Win32 扩展窗口样式](https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles)
