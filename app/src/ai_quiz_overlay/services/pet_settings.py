@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .pet_bridge import PetBridgeClient
+from .pet_bridge.client import PetBridgeClient
 from .pet_bridge.listener import PetBridgeListener, installed_pet_exe
 
 

@@ -45,6 +45,7 @@ def main() -> int:
         internal_disclaimer = bundle / "_internal" / disclaimer.name
         if internal_disclaimer.parent.is_dir():
             shutil.copy2(disclaimer, internal_disclaimer)
+    shutil.copy2(project_root / "RELEASE_GUIDE.md", bundle / "使用说明.md")
 
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     if zip_path.exists():
@@ -67,7 +68,8 @@ def main() -> int:
             file_count += 1
             total_bytes += path.stat().st_size
 
-    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    with zip_path.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
     hash_path = zip_path.with_name(zip_path.name + ".sha256")
     with hash_path.open("w", encoding="utf-8", newline="\n") as hash_file:
         hash_file.write(f"{digest}  {zip_path.name}\n")

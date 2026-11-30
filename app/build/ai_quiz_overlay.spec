@@ -36,6 +36,10 @@ a = Analysis(
     binaries=voice_binaries,
     datas=[
         (str(brand_assets), "assets/brand"),
+        (
+            str(project_root / "src" / "ai_quiz_overlay" / "data" / "deepseek_pricing.json"),
+            "ai_quiz_overlay/data",
+        ),
         (str(project_root / "THIRD_PARTY_NOTICES.md"), "."),
         (str(project_root / "DISCLAIMER.md"), "."),
         *voice_datas,
@@ -58,6 +62,20 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+worker = Analysis(
+    [str(project_root / "src" / "ai_quiz_overlay" / "services" / "attachment_worker_child.py")],
+    pathex=[str(project_root / "src")],
+)
+worker_exe = EXE(
+    PYZ(worker.pure),
+    worker.scripts,
+    [],
+    exclude_binaries=True,
+    name="naiwa-attachment-worker",
+    console=True,
+    upx=False,
+)
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -78,8 +96,11 @@ exe = EXE(
 
 coll = COLLECT(
     exe,
+    worker_exe,
     a.binaries,
     a.datas,
+    worker.binaries,
+    worker.datas,
     strip=False,
     upx=False,
     upx_exclude=[],

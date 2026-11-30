@@ -1,6 +1,6 @@
 """隔离子进程入口：解析一个文件并输出单行 JSON。
 
-只允许通过 ``python -I attachment_worker_child.py <path>`` 运行。
+由源码的 ``python -I`` 或随包独立解析程序调用。
 正常输出恰好一行 JSON：
 
 * 成功：``{"ok": true, "attachment": {...}}``
@@ -52,7 +52,8 @@ def _import_source_root() -> None:
             return
 
 
-_import_source_root()
+if not getattr(sys, "frozen", False):
+    _import_source_root()
 
 from ai_quiz_overlay.services.file_attachments import (  # noqa: E402
     AttachmentError,
@@ -92,7 +93,7 @@ def _attachment_payload(attachment: object) -> dict[str, object]:
 def main(argv: list[str]) -> int:
     arguments = list(argv[1:])
     path = arguments[0] if arguments else ""
-    hooks = arguments[1:]
+    hooks = [] if getattr(sys, "frozen", False) else arguments[1:]
 
     if "--crash" in hooks:
         os._exit(3)

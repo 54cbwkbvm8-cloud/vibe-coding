@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$ExePath
+    [string]$ExePath,
+    [switch]$Console
 )
 
 $resolved = (Resolve-Path $ExePath).Path
@@ -17,9 +18,11 @@ Write-Output ("PEMachine=" + $machineHex)
 Write-Output ("OptionalHeaderMagic=" + ("0x{0:X4}" -f $optionalMagic))
 Write-Output ("Subsystem=" + $subsystem)
 
-if ($machineHex -eq "8664" -and $subsystem -eq 2) {
+$expectedSubsystem = if ($Console) { 3 } else { 2 }
+if ($machineHex -eq "8664" -and $subsystem -eq $expectedSubsystem) {
     Write-Output "Architecture=X64"
-    Write-Output "WindowMode=WindowsGUI"
+    if ($Console) { Write-Output "WindowMode=WindowsConsole" }
+    else { Write-Output "WindowMode=WindowsGUI" }
     exit 0
 }
 

@@ -47,6 +47,19 @@ def _write(directory: str, name: str, data: bytes) -> Path:
 
 
 class AttachmentWorkerTests(unittest.TestCase):
+    def test_frozen_mode_uses_bundled_parser_and_excludes_test_hooks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "合成样本.txt"
+            application = Path(directory) / "奶蛙的荣光.exe"
+            worker = application.with_name("naiwa-attachment-worker.exe")
+            with patch.object(sys, "frozen", True, create=True), \
+                    patch.object(sys, "executable", str(application)), \
+                    patch.object(subprocess, "Popen", side_effect=FileNotFoundError) as launch:
+                result = aw.parse_in_subprocess(path, extra_args=["--crash"])
+        self.assertEqual(result.code, "crashed")
+        self.assertEqual(launch.call_args.args[0], [str(worker), str(path)])
+        self.assertFalse(launch.call_args.kwargs["shell"])
+
     def test_normal_parse_returns_attachment_and_keeps_hash(self) -> None:
         content = "attachment worker sample\n第二行内容\n"
         with tempfile.TemporaryDirectory() as directory:

@@ -4,8 +4,8 @@
 还原成 :class:`Attachment`。任何情况下都不会把文件路径、文件名、文件内容
 或解析器异常文本写入结果、父进程 stdout 或日志。
 
-子进程入口是同目录下的 ``attachment_worker_child.py``，使用
-``python -I`` 运行，只输出一行 JSON。
+源码使用 ``python -I`` 启动同目录的解析脚本。发布包使用随包解析程序。
+两个入口均只输出一行 JSON。
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ _FALLBACK_ERROR_CODE = "parse_failed"
 _CHILD_PATH = Path(__file__).resolve().with_name(
     "attachment_worker_child.py"
 )
+_BUNDLED_WORKER_NAME = "naiwa-attachment-worker.exe"
 
 _CREATE_NO_WINDOW = (
     getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -85,8 +86,12 @@ def parse_in_subprocess(
     ``--allocate-mb``、``--crash``），正常调用应保持为空。
     """
 
-    command = [sys.executable, "-I", str(_CHILD_PATH), str(path)]
-    command.extend(str(argument) for argument in extra_args)
+    if getattr(sys, "frozen", False):
+        bundled_worker = Path(sys.executable).with_name(_BUNDLED_WORKER_NAME)
+        command = [str(bundled_worker), str(path)]
+    else:
+        command = [sys.executable, "-I", str(_CHILD_PATH), str(path)]
+        command.extend(str(argument) for argument in extra_args)
 
     try:
         process = subprocess.Popen(

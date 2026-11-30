@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 import re
 import unittest
@@ -112,8 +114,42 @@ class ReleaseMetadataTests(unittest.TestCase):
             "official_web_diagnostic_build.py",
             "QtWebEngineProcess.exe",
             "Qt6WebEngineCore.dll",
+            "deepseek_pricing.json",
+            "naiwa-attachment-worker.exe",
+            "ReparsePoint",
         ):
             self.assertIn(guard, checker)
+
+    def test_pet_asset_lock_covers_existing_runtime_files(self) -> None:
+        assets = json.loads((ROOT / "build/pet-assets.json").read_text(encoding="utf-8"))
+        pet_root = ROOT.parent / "pet-src"
+        self.assertEqual(
+            {name for name in assets if Path(name).suffix in {".wav", ".mp3"}},
+            {"cry.wav", "dance.mp3", "原版笑声.wav"},
+        )
+        self.assertTrue({"LICENSE", "使用说明.txt", "素材.nwp", "idle_gif.nwp", "drag.nwp"} <= assets.keys())
+        for name, digest in assets.items():
+            self.assertEqual(Path(name).name, name)
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            path = pet_root / name
+            if path.is_file():
+                with path.open("rb") as handle:
+                    self.assertEqual(hashlib.file_digest(handle, "sha256").hexdigest(), digest)
+
+    def test_build_dependencies_and_pet_target_are_locked(self) -> None:
+        lock = (ROOT / "requirements-build-hashes.txt").read_text(encoding="utf-8")
+        self.assertIn("-r ../requirements-hashes.txt", lock)
+        for requirement in (ROOT / "requirements-build.txt").read_text(encoding="utf-8").splitlines():
+            if "==" in requirement:
+                self.assertRegex(lock, rf"(?m)^{re.escape(requirement)} --hash=sha256:[0-9a-f]{{64}}$")
+        pet_source = ROOT.parent / "pet-src" / "源码"
+        build = (pet_source / "奶蛙桌宠.csproj").read_text(encoding="utf-8")
+        nuget = json.loads((pet_source / "packages.lock.json").read_text(encoding="utf-8"))
+        self.assertIn("<PlatformTarget>x64</PlatformTarget>", build)
+        self.assertIn("<RestoreLockedMode>true</RestoreLockedMode>", build)
+        packages = nuget["dependencies"][".NETFramework,Version=v4.0"]
+        self.assertEqual(len(packages), 2)
+        self.assertTrue(all(item["resolved"] == "1.0.3" and item["contentHash"] for item in packages.values()))
 
     def test_main_spec_excludes_optional_webengine_and_diagnostics(self) -> None:
         spec = (ROOT / "build/ai_quiz_overlay.spec").read_text(
