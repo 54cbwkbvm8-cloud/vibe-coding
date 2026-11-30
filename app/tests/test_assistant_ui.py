@@ -433,6 +433,21 @@ class AssistantUITests(unittest.TestCase):
         self.assertEqual(emitted, [True])
         tray.deleteLater()
 
+    def test_owned_pet_swaps_the_tray_visibility_action(self) -> None:
+        tray = TrayController()
+        received = []
+        tray.pet_visibility_requested.connect(lambda: received.append(True))
+        self.assertFalse(tray.pet_visibility_action.isVisible())
+        tray.set_pet_control(True)
+        self.assertFalse(tray.ball_visibility_action.isVisible())
+        self.assertTrue(tray.pet_visibility_action.isVisible())
+        tray.pet_visibility_action.trigger()
+        self.assertEqual(received, [True])
+        tray.set_pet_control(False)
+        self.assertTrue(tray.ball_visibility_action.isVisible())
+        self.assertFalse(tray.pet_visibility_action.isVisible())
+        tray.deleteLater()
+
     def test_capture_restore_preserves_visible_ball(self) -> None:
         controller = AssistantController()
         controller.configure(

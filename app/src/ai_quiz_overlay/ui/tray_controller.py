@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QAction, QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from ..personalization_runtime import BrandRuntime, current_brand_runtime
@@ -23,6 +23,8 @@ class TrayController(QObject):
     toggle_requested = Signal()
     show_requested = Signal()
     ball_visibility_requested = Signal()
+    pet_visibility_requested = Signal()
+    pet_menu_requested = Signal()
     about_requested = Signal()
     exit_requested = Signal()
 
@@ -47,6 +49,10 @@ class TrayController(QObject):
         self.ball_visibility_action = self._menu.addAction(
             "显示/隐藏悬浮球"
         )
+        self.pet_visibility_action = QAction("显示/隐藏桌宠", self._menu)
+        self.pet_visibility_action.setVisible(False)
+        self.pet_menu_action = QAction("桌宠菜单", self._menu)
+        self.pet_menu_action.setVisible(False)
         self.about_action = self._menu.addAction(
             _menu_plain(f"关于 {runtime.software_name}")
         )
@@ -59,6 +65,10 @@ class TrayController(QObject):
         self.ball_visibility_action.triggered.connect(
             lambda: self.ball_visibility_requested.emit()
         )
+        self.pet_visibility_action.triggered.connect(
+            lambda: self.pet_visibility_requested.emit()
+        )
+        self.pet_menu_action.triggered.connect(lambda: self.pet_menu_requested.emit())
         self.about_action.triggered.connect(
             lambda: self.about_requested.emit()
         )
@@ -71,6 +81,8 @@ class TrayController(QObject):
         for action, icon in (
             (self.show_action, "eye"),
             (self.ball_visibility_action, "paw"),
+            (self.pet_visibility_action, "paw"),
+            (self.pet_menu_action, "settings"),
             (self.about_action, "info"),
             (self.exit_action, "close"),
         ):
@@ -114,6 +126,20 @@ class TrayController(QObject):
             if enabled
             else "仅全局助手模式下可显示或隐藏悬浮球。"
         )
+
+    def set_pet_control(self, connected: bool) -> None:
+        if connected == self.pet_visibility_action.isVisible():
+            return
+        for action in (self.pet_visibility_action, self.pet_menu_action):
+            if connected:
+                self._menu.insertAction(self.about_action, action)
+            else:
+                self._menu.removeAction(action)
+            action.setVisible(connected)
+        self.ball_visibility_action.setVisible(not connected)
+
+    def open_menu(self) -> None:
+        self._menu.popup(QCursor.pos())
 
     def _on_activated(
         self,

@@ -111,7 +111,7 @@ class ListenerTests(unittest.TestCase):
         try:
             self.assertTrue(self._wait(lambda: listener.connected))
             self.assertEqual(client.calls[0], (
-                "event.subscribe", {"events": ["bubble.event", "pet.clicked"]},
+                "event.subscribe", {"events": ["bubble.event", "pet.clicked", "pet.menu"]},
             ))
         finally:
             listener.stop()

@@ -11,6 +11,8 @@
     "err",
     "evt",
     "hello",
+    "pet_open_menu",
+    "pet_toggle_visibility",
     "ping"
   ],
   "invalid": [

@@ -161,6 +161,8 @@ internal sealed class PetWindow : Form, IPetHost
 	private string bridgeBubbleTheme = "light";
 
 	private bool captureHidden;
+	private bool manuallyHidden;
+	private readonly bool ownedByAssistant;
 
 	private bool bubbleWasVisible;
 
@@ -223,8 +225,9 @@ internal sealed class PetWindow : Form, IPetHost
 
 	private int PetHeight => Height - 58;
 
-	internal PetWindow(Assets a, bool test)
+	internal PetWindow(Assets a, bool test, bool ownedByAssistant = false)
 	{
+		this.ownedByAssistant = ownedByAssistant;
 		assets = a;
 		testing = test;
 		settings = (testing ? new Settings() : Settings.Load());
@@ -301,10 +304,20 @@ internal sealed class PetWindow : Form, IPetHost
 			tray = new NotifyIcon
 			{
 				Icon = petIcon,
-				Text = "奶蛙 · 戳肚子 / 双击笑 / 拖动",
-				ContextMenuStrip = menu,
-				Visible = true
+				Text = ownedByAssistant ? "奶蛙的荣光" : "奶蛙 · 戳肚子 / 双击笑 / 拖动",
+				ContextMenuStrip = ownedByAssistant ? null : menu,
+				Visible = !ownedByAssistant
 			};
+			if (ownedByAssistant)
+			{
+				tray.MouseUp += delegate(object sender, MouseEventArgs e)
+				{
+					if (e.Button == MouseButtons.Right)
+					{
+						Emit("pet.menu", M("item", "tray"));
+					}
+				};
+			}
 			tray.DoubleClick += (object param0, EventArgs param1) =>
 			{
 				ReturnHome();
@@ -433,6 +446,7 @@ internal sealed class PetWindow : Form, IPetHost
 		AddBridgeItem(contextMenuStrip2, "复制上一条回答", "copy_answer");
 		AddBridgeItem(contextMenuStrip2, "在主窗口查看完整回答", "show_answer");
 		AddBridgeItem(contextMenuStrip2, "关于", "about");
+		AddBridgeItem(contextMenuStrip2, "退出助手", "exit");
 		contextMenuStrip2.Items.Add(new ToolStripSeparator());
 		ToolStripMenuItem toolStripMenuItem = new ToolStripMenuItem("设置");
 		ToolStripMenuItem toolStripMenuItem2 = new ToolStripMenuItem("查看动作");
@@ -1198,7 +1212,7 @@ internal sealed class PetWindow : Form, IPetHost
 				wasMenuLButton = flag;
 			}
 		}
-		if (HiddenForFullscreen)
+		if (HiddenForFullscreen || manuallyHidden)
 		{
 			return;
 		}
@@ -1443,6 +1457,11 @@ internal sealed class PetWindow : Form, IPetHost
 		bridgeMode = value;
 	}
 
+	internal void RequestBridgeQuit()
+	{
+		UiPost(Close);
+	}
+
 	internal int HungerValue => settings.Hunger;
 
 	internal void SetRecycleForTest(bool value)
@@ -1479,6 +1498,10 @@ internal sealed class PetWindow : Form, IPetHost
 		foreach (ToolStripMenuItem item in bridgeMenuItems)
 		{
 			item.Enabled = connected;
+		}
+		if (ownedByAssistant && tray != null)
+		{
+			tray.Visible = connected;
 		}
 		if (!connected)
 		{
@@ -1716,12 +1739,15 @@ internal sealed class PetWindow : Form, IPetHost
 			return;
 		}
 		captureHidden = false;
-		Show();
+		if (!manuallyHidden && !HiddenForFullscreen)
+		{
+			Show();
+			RenderNow(force: true);
+		}
 		if (bubble != null)
 		{
-			bubble.RestoreAfterCapture();
+			bubble.RestoreAfterCapture(!manuallyHidden && !HiddenForFullscreen);
 		}
-		RenderNow(force: true);
 	}
 
 	public Dictionary<string, object> QueryPet()
@@ -2554,6 +2580,37 @@ internal sealed class PetWindow : Form, IPetHost
 			return;
 		}
 		HiddenForFullscreen = hidden;
+		if (!manuallyHidden && !captureHidden)
+		{
+			ApplyWindowVisibility(hidden);
+		}
+		if (bridgeMode)
+		{
+			Emit("pet.fullscreen", M("hidden", hidden));
+			Emit("pet.visibility", M("visible", Visible, "reason", "fullscreen"));
+		}
+	}
+
+	public void ToggleVisibility()
+	{
+		UiRun(delegate
+		{
+			manuallyHidden = !manuallyHidden;
+			if (!captureHidden)
+			{
+				ApplyWindowVisibility(manuallyHidden || HiddenForFullscreen);
+			}
+			Emit("pet.visibility", M("visible", Visible, "reason", "manual"));
+		});
+	}
+
+	public void OpenPetMenu()
+	{
+		UiPost(delegate { menu.Show(Cursor.Position); });
+	}
+
+	private void ApplyWindowVisibility(bool hidden)
+	{
 		if (hidden)
 		{
 			gesture.Cancel();
@@ -2586,11 +2643,6 @@ internal sealed class PetWindow : Form, IPetHost
 			{
 				bubble.ShowBubbleWindow();
 			}
-		}
-		if (bridgeMode)
-		{
-			Emit("pet.fullscreen", M("hidden", hidden));
-			Emit("pet.visibility", M("visible", !hidden, "reason", "fullscreen"));
 		}
 	}
 

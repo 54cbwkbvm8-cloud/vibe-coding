@@ -100,6 +100,8 @@ class FakeWindow:
         self.visible = False
         self.hidden += 1
 
+    hide = hide_overlay
+
 
 class FakeAssistant:
     def __init__(self) -> None:

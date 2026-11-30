@@ -1079,9 +1079,9 @@ internal sealed class BubbleWindow : Form
 		Hide();
 	}
 
-	internal void RestoreAfterCapture()
+	internal void RestoreAfterCapture(bool show)
 	{
-		if (CaptureHidden && HasContent)
+		if (show && CaptureHidden && HasContent)
 		{
 			ShowBubbleWindow();
 		}

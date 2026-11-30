@@ -68,7 +68,9 @@ from .services.official_web_component import (
     remove_session_directory,
 )
 from .services.official_web_process import OfficialWebProcessManager
-from .services.pet_bridge.listener import PetBridgeListener
+from .services.pet_bridge.capture import PetCapture
+from .services.pet_bridge.listener import PetBridgeListener, installed_pet_exe
+from .services.pet_bridge.process import OwnedPetProcess, desktop_pet_exists
 from .services.pet_bridge.reply_stream import PetReplyStream
 from .services.persona import PERSONA_MAX_PROMPT
 from .ui.design.motion import MotionService
@@ -142,6 +144,7 @@ class ApplicationController(QObject):
         self._credential_problem: str | None = None
         self._screenshot_overlay: ScreenshotOverlay | None = None
         self._capture_screen = None
+        self._capture_assistant_snapshot: AssistantVisibilitySnapshot | None = None
         self._screen_capture_screen = None
         self._screen_recognition_image: QImage | None = None
         self._screen_recognition_snapshot: ScreenRecognitionSnapshot | None = (
@@ -234,7 +237,13 @@ class ApplicationController(QObject):
 
         self.session_store = ConversationStore()
         self.window = MainWindow(self.session_store)
-        self.pet_bridge = PetBridgeListener(self)
+        self._owned_pet = OwnedPetProcess(Path(installed_pet_exe(allow_override=False)))
+        self._pet_start_attempts = 0
+        self._pet_watch = QTimer(self)
+        self._pet_watch.setInterval(1200)
+        self._pet_watch.timeout.connect(self._ensure_pet_running)
+        self.pet_bridge = PetBridgeListener(self, owned_identity=self._owned_pet.identity)
+        self.pet_capture = PetCapture(self.pet_bridge, self)
         self.pet_reply_stream = PetReplyStream(self.pet_bridge, self)
         self.window.settings_panel.bind_pet_bridge(self.pet_bridge)
         QTimer.singleShot(0, self._start_pet_bridge)
@@ -299,6 +308,8 @@ class ApplicationController(QObject):
         self.tray.ball_visibility_requested.connect(
             self.assistant.toggle_ball_visibility
         )
+        self.tray.pet_visibility_requested.connect(self._toggle_pet_visibility)
+        self.tray.pet_menu_requested.connect(self._open_native_pet_menu)
         self.tray.about_requested.connect(self.show_about)
         self.tray.exit_requested.connect(self.request_exit)
         self.window.shutdown_complete.connect(self.finish_exit)
@@ -306,6 +317,7 @@ class ApplicationController(QObject):
             self._on_bubble_event, Qt.ConnectionType.QueuedConnection)
         self.pet_bridge.pet_clicked.connect(
             self._on_pet_clicked, Qt.ConnectionType.QueuedConnection)
+        self.pet_bridge.pet_menu.connect(self._on_pet_menu, Qt.ConnectionType.QueuedConnection)
         self.pet_bridge.status_changed.connect(self._on_bridge_status)
         self.pet_bridge.bubble_displayed.connect(
             self._on_pet_bubble_displayed, Qt.ConnectionType.QueuedConnection)
@@ -447,6 +459,8 @@ class ApplicationController(QObject):
     def start(self) -> None:
         """显示窗口和托盘，并在窗口句柄可用后注册快捷键。"""
         self.tray.show()
+        if IS_WINDOWS and self._owned_pet.executable.is_file():
+            self._pet_watch.start()
         if self._is_browser_mode():
             self.window.hide_overlay()
             log_event("official_browser_startup_configured")
@@ -519,6 +533,26 @@ class ApplicationController(QObject):
             point = QCursor.pos()
         self._pet_anchor = QRect(point.x() - 24, point.y() - 24, 48, 48)
         self.assistant.show_quick_input(self._pet_anchor)
+
+    @Slot(str)
+    def _on_pet_menu(self, item: str) -> None:
+        if item == "tray":
+            if self.pet_bridge.trusted:
+                self.tray.open_menu()
+            return
+        actions = {
+            "chat": self.show_window,
+            "settings": self.open_settings,
+            "screenshot": self.start_screenshot_capture,
+            "screen_recognition": self.start_screen_recognition,
+            "copy_answer": self.assistant.bubble.copy_answer,
+            "show_answer": lambda: self._on_bubble_event("show"),
+            "about": self.show_about,
+            "exit": self.request_exit,
+        }
+        action = actions.get(item)
+        if action is not None:
+            action()
 
     @Slot()
     def show_window(self) -> None:
@@ -1291,8 +1325,12 @@ class ApplicationController(QObject):
 
     @Slot(bool)
     def _on_bridge_status(self, connected: bool) -> None:
+        if self._cleaned_up:
+            return
         self.assistant.set_pet_available(connected)
+        self.tray.set_pet_control(connected and self.pet_bridge.trusted)
         if not connected:
+            self.tray.show()
             self.pet_reply_stream.reset()
             if self._pet_reply_conversation is not None and (
                 self.assistant.mode_active or self.assistant.quick_active
@@ -1302,7 +1340,18 @@ class ApplicationController(QObject):
             self._pet_anchor = None
             self.window.show_status("桌宠气泡未连接，使用应用内气泡")
         else:
+            self.tray.hide()
             self.window.show_status("桌宠气泡已连接")
+
+    @Slot()
+    def _toggle_pet_visibility(self) -> None:
+        if self.pet_bridge.trusted:
+            self.pet_bridge.submit("pet.toggle_visibility", {})
+
+    @Slot()
+    def _open_native_pet_menu(self) -> None:
+        if self.pet_bridge.trusted:
+            self.pet_bridge.submit("pet.open_menu", {})
 
     @Slot()
     def _start_pet_bridge(self) -> None:
@@ -1310,11 +1359,25 @@ class ApplicationController(QObject):
             self.pet_bridge.start()
 
     @Slot()
+    def _ensure_pet_running(self) -> None:
+        if self._cleaned_up or self._pet_start_attempts >= 2 or self._owned_pet.exit_code == 0:
+            self._pet_watch.stop()
+            return
+        if self.pet_bridge.connected or self._owned_pet.identity() is not None or desktop_pet_exists():
+            return
+        self._pet_start_attempts += 1
+        self._owned_pet.start()
+
+    @Slot()
     def cleanup(self) -> None:
         if self._cleaned_up:
             return
         self._cleaned_up = True
         log_event("app_cleanup_started")
+        self.pet_capture.cancel()
+        self._pet_watch.stop()
+        request_quit = (lambda: self.pet_bridge.call("quit", {}, timeout_ms=600)) if self.pet_bridge.trusted else None
+        self._owned_pet.stop(request_quit)
         self.pet_reply_stream.reset()
         self.pet_bridge.stop()
         self._discard_personalization_draft()
@@ -1403,7 +1466,10 @@ class ApplicationController(QObject):
 
     @Slot()
     def start_screenshot_capture(self) -> None:
-        if self._screenshot_overlay is not None:
+        if (
+            self._screenshot_overlay is not None or self._capture_screen is not None
+            or self._screen_recognition_snapshot is not None or self.pet_capture.pending
+        ):
             return
         if self._is_browser_mode():
             self._cancel_all_voice()
@@ -1427,7 +1493,10 @@ class ApplicationController(QObject):
             log_event("browser_screenshot_capture_started")
             QTimer.singleShot(250, self._capture_current_screen)
             return
-        if self.window.is_busy:
+        if self._voice_is_active():
+            self._show_mode_message("请先结束语音输入，再开始截图。")
+            return
+        if self.window.is_busy or self.assistant.is_busy:
             self.window.show_overlay()
             self.window.show_status("请先停止当前生成")
             return
@@ -1441,8 +1510,10 @@ class ApplicationController(QObject):
             return
 
         self._capture_screen = screen
+        self._capture_assistant_snapshot = self.assistant.capture_visibility_snapshot()
         log_event("screenshot_capture_started")
-        self.window.hide_overlay()
+        self.assistant.hide_all_for_screen_capture()
+        self.window.hide()
         QTimer.singleShot(180, self._capture_current_screen)
 
     @Slot()
@@ -1450,17 +1521,30 @@ class ApplicationController(QObject):
         screen = self._capture_screen
         self._capture_screen = None
         if screen is None:
-            self.window.show_overlay()
             return
 
-        screenshot = screen.grabWindow(0)
-        if screenshot.isNull():
-            log_event("screenshot_capture_failed", error_type="null_pixmap")
+        self._grab_with_pet_hidden(
+            screen, lambda screenshot, denied: self._present_region_capture(screen, screenshot, denied),
+        )
+
+    def _grab_with_pet_hidden(self, screen, ready) -> None:
+        capture = getattr(self, "pet_capture", None)
+        if capture is None:
+            ready(screen.grabWindow(0), False)
+        else:
+            capture.grab(screen, ready)
+
+    def _present_region_capture(self, screen, screenshot, denied: bool) -> None:
+        if screenshot is None or screenshot.isNull():
+            log_event("screenshot_capture_failed", error_type="pet_hide" if denied else "null_pixmap")
             if self._browser_capture_snapshot is not None:
                 self._restore_browser_capture_surfaces()
             else:
+                self._restore_capture_assistant()
                 self.window.show_overlay()
-            self.window.show_notice("截图失败：无法读取当前屏幕。")
+            self.window.show_notice(
+                "截图已取消，未收到桌宠隐藏回执。" if denied else "截图失败：无法读取当前屏幕。"
+            )
             return
 
         self._screenshot_overlay = ScreenshotOverlay(screen, screenshot)
@@ -1488,6 +1572,7 @@ class ApplicationController(QObject):
             self.official_web_process.set_message(message)
             log_event("browser_screenshot_copied")
             return
+        self._restore_capture_assistant()
         self.window.set_pending_screenshot(image)
         self.window.show_overlay()
         if self._config.auto_send_screenshot:
@@ -1501,13 +1586,20 @@ class ApplicationController(QObject):
             self._restore_browser_capture_surfaces()
             self.window.show_notice("已取消截图。")
             return
+        self._restore_capture_assistant()
         self.window.show_overlay()
         self.window.show_status("已取消截图")
 
     def _hide_all_for_browser_capture(self) -> None:
         self.assistant.hide_all_for_screen_capture()
-        self.window.hide_overlay()
+        self.window.hide()
         self.official_web_process.hide()
+
+    def _restore_capture_assistant(self) -> None:
+        snapshot = getattr(self, "_capture_assistant_snapshot", None)
+        self._capture_assistant_snapshot = None
+        if snapshot is not None:
+            self.assistant.restore_visibility_snapshot(snapshot)
 
     def _restore_browser_capture_surfaces(self) -> None:
         snapshot = self._browser_capture_snapshot
@@ -1963,7 +2055,9 @@ class ApplicationController(QObject):
         )
 
     def _current_mode_busy(self) -> bool:
-        return self.mode_coordinator.current.is_busy()
+        return self.mode_coordinator.current.is_busy() or bool(
+            getattr(getattr(self, "assistant", None), "is_busy", False)
+        )
 
     def _normalize_personalization(
         self,
@@ -2314,10 +2408,11 @@ class ApplicationController(QObject):
         )
 
     def _stop_current_mode_then(self, callback) -> None:
-        if self.mode_coordinator.current.definition.key == "global_assistant":
-            self.assistant.stop_request_then(callback)
-        else:
-            self.window.stop_request_then(callback)
+        assistant = getattr(self, "assistant", None)
+        if assistant is not None and assistant.is_busy:
+            assistant.stop_request_then(lambda: self.window.stop_request_then(callback))
+            return
+        self.window.stop_request_then(callback)
 
     @Slot(QPoint)
     def _assistant_position_changed(self, point: QPoint) -> None:
@@ -2707,6 +2802,9 @@ class ApplicationController(QObject):
             self._screen_capture_screen is not None
             or self._screen_recognition_image is not None
             or self.screen_recognition_preview.isVisible()
+            or getattr(self, "_capture_screen", None) is not None
+            or getattr(self, "_screenshot_overlay", None) is not None
+            or bool(getattr(getattr(self, "pet_capture", None), "pending", False))
         ):
             return
         if self._is_browser_mode():
@@ -2762,7 +2860,7 @@ class ApplicationController(QObject):
         mode_key = self.mode_coordinator.current.definition.key
         assistant_snapshot = (
             self.assistant.capture_visibility_snapshot()
-            if mode_key == "global_assistant"
+            if mode_key == "global_assistant" or self.assistant.quick_active
             else None
         )
         self._screen_recognition_snapshot = ScreenRecognitionSnapshot(
@@ -2775,7 +2873,7 @@ class ApplicationController(QObject):
             ),
         )
         self._screen_capture_screen = screen
-        self.window.hide_overlay()
+        self.window.hide()
         self.assistant.hide_all_for_screen_capture()
         log_event("screen_recognition_capture_started")
         QTimer.singleShot(
@@ -2942,10 +3040,16 @@ class ApplicationController(QObject):
         snapshot = self._screen_recognition_snapshot
         if screen is None or snapshot is None:
             return
-        screenshot = screen.grabWindow(0)
-        if screenshot.isNull():
+        self._grab_with_pet_hidden(
+            screen, lambda screenshot, denied: self._present_screen_recognition(snapshot, screenshot, denied),
+        )
+
+    def _present_screen_recognition(self, snapshot: ScreenRecognitionSnapshot, screenshot, denied: bool) -> None:
+        if screenshot is None or screenshot.isNull():
             self._restore_screen_recognition_surfaces(snapshot)
-            self._show_mode_message("屏幕识别失败：无法读取当前屏幕。")
+            self._show_mode_message(
+                "屏幕识别已取消，未收到桌宠隐藏回执。" if denied else "屏幕识别失败：无法读取当前屏幕。"
+            )
             self._clear_screen_recognition_state()
             return
         image = screenshot.toImage()
@@ -3071,6 +3175,9 @@ class ApplicationController(QObject):
                 own_focus_restored = True
             else:
                 self.window.hide_overlay()
+            if snapshot.assistant is not None:
+                self.assistant.restore_visibility_snapshot(snapshot.assistant)
+                own_focus_restored = own_focus_restored or snapshot.assistant.input_visible
             if snapshot.browser_visible:
                 self.official_web_process.show()
                 own_focus_restored = False
@@ -3131,6 +3238,9 @@ class ApplicationController(QObject):
             preview.hide()
         self._screen_capture_screen = None
         snapshot = self._screen_recognition_snapshot
+        capture = getattr(self, "pet_capture", None)
+        if snapshot is not None and capture is not None:
+            capture.cancel()
         self._screen_recognition_snapshot = None
         self._screen_recognition_image = None
         if snapshot is not None:

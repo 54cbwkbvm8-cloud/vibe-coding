@@ -11,6 +11,8 @@ namespace NaiwaDesktop;
 
 internal interface IPetHost
 {
+	void ToggleVisibility();
+	void OpenPetMenu();
 	Dictionary<string, object> QueryPet();
 	Dictionary<string, object> ApplyPetSet(Dictionary<string, object> values);
 	void ReloadSettings();
@@ -64,6 +66,7 @@ internal sealed class BridgeServer : IDisposable
 	internal bool HasClient => clientPipe != null;
 
 	internal event Action<bool> ConnectionChanged;
+	internal event Action QuitRequested;
 
 	internal BridgeServer(string pipeName, int parentPid)
 		: this(pipeName, parentPid, null, DateTime.UtcNow)
@@ -379,6 +382,7 @@ internal sealed class BridgeServer : IDisposable
 				}
 				Send(stream, BridgeMessage.Ack(message.Id, "quit"));
 				BridgeLog.Event("bridge_quit_requested", "");
+				QuitRequested?.Invoke();
 				return;
 			case "state.set":
 				HandleStateSet(stream, message);
@@ -388,6 +392,23 @@ internal sealed class BridgeServer : IDisposable
 				break;
 			case "pet.set":
 				HandlePetSet(stream, message);
+				break;
+			case "pet.toggle_visibility":
+			case "pet.open_menu":
+				if (!trusted)
+				{
+					SendError(stream, message.Id, BridgeError.CommandForbidden);
+					break;
+				}
+				if (message.Name == "pet.toggle_visibility")
+				{
+					host?.ToggleVisibility();
+				}
+				else
+				{
+					host?.OpenPetMenu();
+				}
+				Send(stream, BridgeMessage.Ack(message.Id, message.Name));
 				break;
 			case "settings.reload":
 				if (host != null)

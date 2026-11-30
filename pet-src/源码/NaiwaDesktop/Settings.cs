@@ -56,7 +56,14 @@ internal sealed class Settings
 	private static string testFolder;
 
 	internal static string Folder => testFolder ??
-		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NaiwaDesktopPet");
+		Path.Combine(GetLocalApplicationData(), "NaiwaDesktopPet");
+
+	private static string GetLocalApplicationData()
+	{
+		string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+		return !string.IsNullOrWhiteSpace(local) && Path.IsPathRooted(local)
+			? local : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+	}
 
 	internal static void UseTestProfile()
 	{

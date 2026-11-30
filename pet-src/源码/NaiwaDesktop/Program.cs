@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -140,13 +141,16 @@ internal static class Program
 			Application.ThreadException += (object s, ThreadExceptionEventArgs e2) =>
 			{
 				Report(e2.Exception);
+				Environment.ExitCode = 1;
 				Application.Exit();
 			};
 			BridgeServer server = null;
+			Process owner = null;
 			try
 			{
 				using Assets a = new Assets(AppDomain.CurrentDomain.BaseDirectory);
-				using PetWindow mainForm = new PetWindow(a, test: false);
+				bool ownedByAssistant = bridge && parentPid > 0 && !string.IsNullOrEmpty(token);
+				using PetWindow mainForm = new PetWindow(a, test: false, ownedByAssistant: ownedByAssistant);
 				if (bridge)
 				{
 					try
@@ -156,6 +160,7 @@ internal static class Program
 							captureWatchdogMs, testHooks);
 						created.AttachHost(mainForm);
 						created.ConnectionChanged += mainForm.SetBridgeConnected;
+						created.QuitRequested += mainForm.RequestBridgeQuit;
 						mainForm.SetBridgeMode(true);
 						mainForm.SetEventSink(delegate(string name, Dictionary<string, object> payload)
 						{
@@ -163,6 +168,23 @@ internal static class Program
 						});
 						// Create the window handle before the bridge thread can post UI work.
 						IntPtr readyHandle = mainForm.Handle;
+						if (parentPid > 0 && !string.IsNullOrEmpty(token))
+						{
+							try
+							{
+								owner = Process.GetProcessById(parentPid);
+								owner.Exited += delegate { mainForm.RequestBridgeQuit(); };
+								owner.EnableRaisingEvents = true;
+								if (owner.HasExited)
+								{
+									return;
+								}
+							}
+							catch (ArgumentException)
+							{
+								return;
+							}
+						}
 						created.Start();
 						server = created;
 					}
@@ -177,9 +199,14 @@ internal static class Program
 			catch (Exception e)
 			{
 				Report(e);
+				Environment.ExitCode = 1;
 			}
 			finally
 			{
+				if (owner != null)
+				{
+					owner.Dispose();
+				}
 				if (server != null)
 				{
 					server.Dispose();
