@@ -53,3 +53,10 @@ python -m pip install --require-hashes --no-index --find-links vendor/wheels -r 
 - **你已有的 Python 3.11.9 安装**：本次只验证了官方安装包，没有重装或校验现有安装的文件完整性。
 - **上游参考程序集**：锁文件校验已选 NuGet 包的完整性，不覆盖 Windows 已安装的 Microsoft .NET Framework 文件。
 - **构建产物**：PyInstaller 与 .NET 编译结果没有可复现构建保证；两次构建的二进制不保证逐字节一致。
+
+## 7. M1 桌面验证工程
+
+- npm 依赖使用 `desktop/naiwa/package-lock.json` 和 `npm ci`。Cargo 依赖使用 `desktop/naiwa/src-tauri/Cargo.lock` 和 `--locked`。Windows 宿主 Node 24.22.3 ARM64 的官方 ZIP 经 SHA-256 验证，主可执行文件签名为 OpenJS Foundation。rustup 官方安装程序经 SHA-256 验证，Visual Studio Build Tools 安装程序经 Microsoft Authenticode 验证。Python 夹具的冻结工具沿用原项目的哈希锁。
+- 核对本地已解析软件包的许可字段。运行时前端直接依赖如下。React、React DOM、Motion、Radix UI、react-markdown、clsx、tailwind-merge 为 MIT。Tauri API 为 Apache-2.0 OR MIT。class-variance-authority 为 Apache-2.0。组件基础以仓库内本地封装的 Radix 实现提供。GUI 抓取工具 Pillow 只用于测试，MIT-CMU。
+- Windows Cargo 直接依赖及构建依赖的已锁定包元数据。Tauri、tauri-build、tauri-plugin-global-shortcut、tauri-plugin-single-instance、serde、serde_json、getrandom、sha2、windows-sys 为 Apache-2.0 或 MIT。Tokio 为 MIT。完整传递依赖的发行许可清点留给 M11。
+- 2026-12-02 对 npm 全锁与 Cargo Windows AMD64 目标执行已知漏洞审计。两个审计均返回 0 条已知漏洞。RustSec 的 4 条未维护警告针对锁文件中未进入 Windows Release 功能构建树的条目。完整核对范围与标识见 M1 供应链证据 (local evidence archive)。

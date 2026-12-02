@@ -2,14 +2,14 @@
 
 更新：2026-12-02。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
-## M1 现代桌面基础工程 · WIP
+## M1 现代桌面基础工程 · 部分通过（WIP）
 
-- M0 有条件通过，用户已授权在现有 Windows VM 安装必要工具。开发仍在 `feat/modern-stack-migration`，保留 `baseline/modern-stack-m0`、`c6796bb`、`e2ba927`、原生产模块及两份已有未跟踪 VM 脚本。
-- Windows 用户会话已验证 ARM64 Node 24.22.3、npm 11.19.1、Rust 1.100.1、MSVC 14.44 和 Windows SDK 10.0.26100.0。首次构建 ARM64 Rust 宿主误用 x64 的 SDK 库，出现 LNK4272/LNK1120。改用同版本 AMD64 rustc/Cargo 后，原生 Release 成功；主程序、Python 夹具、原桌宠和全部随包原生库的 PE 校验均为 AMD64。
-- Windows 真实用户会话已观察 200% 下的 WebView2 聊天和设置、无边框置顶、紧凑窗口、独立全局快捷键冲突/重试及单实例。采集了仅当合成界面就绪时的原生画面。焦点测试的前台夹具和紧凑设置的屏幕外控件定位仍在修正，两条 IPC 与全套完整运行结果尚待汇总。
-- Mac TypeScript、ESLint、Vitest 11 项、Chrome 交互 5 组通过。Windows 旧版 Python 553 项和桌宠自检 98 项通过。桥接自检在 Rust 编译并行时未通过限流断言，待独立复跑。
-- 测试包隐私扫描发现原生 Rust 程序与旧桌宠 exe 的编译路径含 Windows 账号目录。Rust 已按编译路径映射在重建，C# 使用原源码按无 PDB 仓库路径重建；最终 ZIP 需通过二进制路径标记扫描。
-- M1 代码检查点 `1f35c70`，基线标签继续指向 `5e0aea0`。证据集中在 [M1 验收](baseline/migration/m1/REPORT.md)。继续原生 Python/C#、焦点、退出、性能和 DPI 验收。正式打包与 M1 阶段结论需使用去路径后的产物。
+- 分支 `feat/modern-stack-migration`。回滚标签 `baseline/modern-stack-m0` 指向 `5e0aea0`，保留旧提交、生产源码及两份用户已有的未跟踪 VM 脚本。M1 基础检查点为 `1f35c70`、`fa0601b`、`e43eaeb`、`e92c45f`。
+- Windows ARM64 用户会话内的 AMD64 Rust 1.100.1、MSVC 14.44 和 Windows SDK 10.0.26100.0 成功构建 Tauri 0.2.0。主程序、冻结 Python、原 WinForms 桌宠及随包原生库均检查为 AMD64。测试包在 Windows 中文路径解压，73 个载荷文件逐个复核 SHA-256。
+- 实测系统 200% 下的原生 WebView2 中英文、全局快捷键显隐和冲突重试、可关闭与恢复的置顶、不抢焦点和主动输入激活、单实例、紧凑窗口、最大化/恢复/最小化、八向缩放、最小尺寸、窗口位置恢复和托盘退出。A/B/C 三组独立正常退出，这些独立补验的后代在主进程结束后 0.5 秒内清空，其他性能试次仍偶见退出 3 秒时活跃后代。
+- React → Rust → 冻结 Python → WebView2 流式合成消息实测。Rust → 原 C# v1 命名管道保持握手、现有桌宠显隐、气泡测试及重连。Mac TypeScript、ESLint、前端构建通过，Vitest 11 项、Chrome 交互 5 组通过。Windows Rust 格式、Clippy、9 项测试通过。原 Windows Python 553 项、WinForms 桌宠 98 项、桥接自检 93 项通过。已记录早期并行自检及 GUI 工具定位的失败过程。P7 旧成品 GUI 当前复跑 5 项通过，通知区第二次显隐失败，正常退出用例未到达。
+- A/B/C 各测 5 次启动与至少 60 秒空闲；另采到虚拟 GPU 可归因的 WebView2 整数读数，整棵进程树 GPU 与原生动效逐帧耗时仍无可靠数据。依赖审计状态及版本见 [供应链](SUPPLY_CHAIN.md)。Mac 桌面提供本日的原生预览 ZIP、Windows x64 测试 ZIP 和 SHA-256，证据集中在 [验收](baseline/migration/m1/REPORT.md)、[性能](baseline/migration/m1/PERFORMANCE.md) 和 [预览对照](baseline/migration/m1/PREVIEW.md)。
+- 下次补验 M1，先使用允许注销的专用 Windows 测试会话，记录显示设置并补跑 100%/125%/150% 原生 GUI，结束后恢复设置。再定位旧版托盘第二次显隐失败、最后一个活跃后代及最大化还原标题控件的间歇问题，补应用开关与桌宠气泡真实画面、完整 GPU/动画帧及长时数据。现有带业务的旧版本继续作为回退点。M2 待用户明确启动。
 
 ## M0 现代化迁移 · 基线与可行性报告完成
 
