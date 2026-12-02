@@ -32,6 +32,12 @@ rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --comp
 
 为 Rust 进程集成测试设置 `NAIWA_M1_PYTHON_FIXTURE` 和 `NAIWA_M1_PET_FIXTURE` 为这两个冻结可执行文件的绝对路径，然后以 `-Checks` 运行构建脚本。GUI 验收用独立 Python 环境安装 `tools/requirements-native-test.txt`（`--require-hashes`），从 Windows 当前用户会话运行 `tools/native-smoke.py <stage> <output>`。性能采集分别运行 `tools/native-perf.py <stage> <output> --group A|B|C`，会操作 M1 窗口和通知区。同一时段只运行一个桌面样本。
 
+## M1.1 Windows 稳定性回归
+
+从隔离 Windows 用户会话运行 `tools/native-stability.py <bundle> <output> --group A|B|C`。正常退出矩阵逐组指定 `--runs 20 --fresh-runs 5`。窗口连续操作使用 A 组和 `--window-rounds 20`，固定随机种子写入每轮记录。C 组的两种长期用例分别使用 `--idle-minutes 60` 和 `--interactive-minutes 30`。同一用户会话只运行一套 UI 输入自动化。
+
+验收文件区分可访问输入、Python 分片和桌宠认证时间。进程追踪器只观测本次测试启动的进程树。运行过程中保持托盘、焦点和原桌宠 IPC 验收均有效。旧成品托盘循环通过 `tools/vm/release_smoke.py <bundle> <private-test-profile> --tray-cycles 30` 运行。
+
 ## 数据边界
 
 前端命令仅能修改本应用窗口策略、启停本地测试流和调用固定桌宠动作。两个夹具分别走继承标准输入输出与既有 v1 命名管道。渲染进程不接触 API 密钥、桌宠握手令牌或可执行路径。请用合成内容和专用测试目录。原 Python/Qt 软件独立留在旧工程。

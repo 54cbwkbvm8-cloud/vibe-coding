@@ -1,0 +1,37 @@
+# M1.1 基础架构稳定性与验收
+
+2026-12-02 至 2026-12-03，分支 `feat/modern-stack-migration`，状态 WIP。回滚标签仍指向 `5e0aea0`，M1 继承点为 `9971b5b`。
+
+## 旧版托盘
+
+固定的原 P7 测试包、同一 Windows 会话、隔离配置。迁移前后比较的原脚本 SHA-256 均为 `70b2c07e74510c32088c6941440cc952c892a03de906189d54e3ecdbdcd92125`。两个基线试次均在第二次右键时命中前次 Qt 弹层。现有 Qt 动作触发后主动关闭托盘菜单，再发送显隐信号。实际 QMenu 用例先失败后通过。修复成品在连续运行中完成 26 轮，每轮确认隐藏、恢复、一个可见助手和一个托盘图标。第 27 轮 Qt 菜单项未定位，正常退出断言未到达。另修正了 Windows 可能缓存关闭的溢出面板图标矩形的测量路径，输入前检查真实命中的 Explorer 窗口。独立复跑七项原 P7 项目时，前五项通过，第六项菜单定位失败，第七项未执行。12 月 3 日的新版 A 组探针抓到通知区重新排版，曾在 Shell 图标水平边界更新后按旧位置发出点击（x=3052，图标随后位于 x=3060–3124）。探针已改为移动指针后再次读图标区域和命中窗口，再发出鼠标事件。根因追踪 (local evidence archive) · 26 轮 GUI 证据 (local evidence archive)
+
+## 连续窗口
+
+原 M1 成品在焦点策略之后复现最大化后 UIA 控件树不可用。当时 IsZoomed 为真，报告了 3600×2164 的客户区，HWND 外框仍为原坐标，焦点不在程序。Win32 直接唤出绕过了 Tao 的 VISIBLE 标志。同一窗口的下一次框架样式更新会重新隐藏窗口。0.2.1 先尝试刷新非客户区仍复现隐藏；改由 Tauri 管理 focusable 和 show 后，真实完整序列通过。连续专项使用单独的 WinForms 合成输入窗验证焦点转移。12 月 3 日的第 1 轮在最大化和还原后卡于从托盘恢复最小化的窗口，本轮未获得 20 轮结果。原生回归 (local evidence archive)
+
+## 进程
+
+0.2.1 初轮 C 组在交互会话进行合成 Python 流和原桌宠可信认证，正常点击托盘退出。保留实际进程句柄，确认主程序、6 个 WebView2 后代、C#、Python 及其所属的 `conhost.exe` 全部已退出。Python 及控制台宿主在点击退出前即结束。另一次 C 组强制结束宿主时，桌宠在 54.6 毫秒内退出，最迟的 WebView2 后代约 1.632 秒。该试次的 Python 已正常结束，活跃 Python 的退出另通过 Rust 阻塞夹具验证。前述正常退出试次中，WebView2 最迟于退出请求后约 1.053 秒结束。M1 那次只留计数的旧异常无法追溯身份。正常退出身份与时间戳 (local evidence archive) · 宿主异常终止 C 组 (local evidence archive) · [生命周期说明](LIFECYCLE.md)
+
+## 构建
+
+Windows x64 0.2.1 测试 ZIP 的 SHA-256 为 `adb1edce4b9210b9b0a56f6c3cc7f528cc6c6c45d2ea5de72f735dab42a4837a`。在 Windows 中文工作目录解压，73 个载荷文件逐项核验通过。主程序 PE `0x8664`、GUI 子系统 2，SHA-256 `c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58`。PE 检查 (local evidence archive)
+
+## 测量与安全
+
+[性能采样方法](PERFORMANCE.md)定义启动、CPU、工作集、私有驻留与提交内存。C 组首轮用于检查方法与身份，样本数不足以替代正式矩阵。四条 RustSec 未维护记录的最短引入路径在依赖证据 (local evidence archive)。M1 已验证四条记录均不进入 Windows AMD64 Release 树，M1.1 重新解析相同 Windows AMD64 Release 树确认仍为 0 个入树。目前不为清除目标平台以外的警告改变现有依赖选择。测试机只有一个现有登录会话，保留自定义 200% 设置。
+
+## 当前回归
+
+最新 Windows Rust 格式、Clippy 和 13 项测试通过，0 失败、0 跳过。初次 Job 用例错误地把非零退出码作为必要条件。复验改用内核成员查询、真实握手、在阻塞夹具 20 秒上限内强制关闭、3 秒内终止且无分片作为证据。桌宠 98 及桥接 93 自检均退出 0。Mac TypeScript、ESLint、Vitest 11 项及 Chromium 5 组通过。Rust 实测 (local evidence archive) · [原生预览说明](PREVIEW.md)
+
+Windows 原 Python 全套 554 通过，0 失败，0 跳过。已知漏洞扫描中 npm 与 Windows AMD64 Rust 各 0 条。四项 Rust 未维护记录为目标树以外的锁定条目。旧测试 (local evidence archive) · 前端 (local evidence archive) · 安全复核 (local evidence archive)
+
+## 长时间测试
+
+隔夜 C 组采到 40 个完整分钟，随后桌宠收到桥接退出请求，原进程退出且同一宿主启动了新实例。该轮未达到 60 分钟，未进入交互计时。独立 20 轮窗口、正常退出矩阵和旧 P7 GUI 不合并到待机结果。[长测状态](STABILITY.md)
+
+## M2 接续建议
+
+以上阻塞结束后，优先抽离 `provider_worker.py` 的 QObject 信号适配层，保留 `deepseek_provider.py` 的请求与流逻辑、`chat_session.py` 的取消语义、`conversation_store.py` 的会话模型。协议先固定请求 ID、顺序、停止、错误及退出竞态契约，用合成夹具做同一契约下的双端测试。档案访问、真实模型调用与常驻服务的启动策略仍是 M2 范围。
