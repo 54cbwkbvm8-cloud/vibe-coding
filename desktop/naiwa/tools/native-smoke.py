@@ -46,6 +46,24 @@ user.GetAncestor.argtypes = (w.HWND, w.UINT)
 user.GetAncestor.restype = w.HWND
 user.ClientToScreen.argtypes = (w.HWND, ctypes.POINTER(w.POINT))
 user.UpdateWindow.argtypes = (w.HWND,)
+user.MonitorFromWindow.argtypes = (w.HWND, w.DWORD)
+user.MonitorFromWindow.restype = w.HMONITOR
+
+
+class MonitorInfo(ctypes.Structure):
+    _fields_ = [('size', w.DWORD), ('monitor', w.RECT), ('work', w.RECT), ('flags', w.DWORD)]
+
+
+user.GetMonitorInfoW.argtypes = (w.HMONITOR, ctypes.POINTER(MonitorInfo))
+
+
+class GuiThreadInfo(ctypes.Structure):
+    _fields_ = [('size', w.DWORD), ('flags', w.DWORD)] + [
+        (name, w.HWND) for name in ('active', 'focus', 'capture', 'menu_owner', 'move_size', 'caret')
+    ] + [('caret_bounds', w.RECT)]
+
+
+user.GetGUIThreadInfo.argtypes = (w.DWORD, ctypes.POINTER(GuiThreadInfo))
 
 TITLE = '奶蛙的荣光 M1'
 HOTKEY = (0x11, 0x12, 0x79)
@@ -108,7 +126,16 @@ def rect(hwnd):
 def screenshot(hwnd, output, outer_frame=False):
     if not user.IsWindowVisible(hwnd):
         return False
-    left, top, right, bottom = bounds = rect(hwnd)
+    left, top, right, bottom = rect(hwnd)
+    monitor = MonitorInfo()
+    monitor.size = ctypes.sizeof(monitor)
+    if not user.GetMonitorInfoW(user.MonitorFromWindow(hwnd, 2), ctypes.byref(monitor)):
+        return False
+    safe = monitor.work
+    bounds = (max(left, safe.left), max(top, safe.top), min(right, safe.right), min(bottom, safe.bottom))
+    left, top, right, bottom = bounds
+    if right <= left or bottom <= top:
+        return False
     # The WebView2 compositor is not captured by PrintWindow on this VM. Cover the
     # target region with an owned white backdrop before grabbing the visible pixels.
     backdrop = user.CreateWindowExW(0x08000088, 'STATIC', '', 0x80000006,
@@ -266,18 +293,20 @@ def tray_rect(pid):
     return found[0] if found else None
 
 
-def tray_exit(pid):
+def tray_exit(pid, before_selection=None):
     hwnd = find(pid=pid)
     if hwnd and user.IsWindowVisible(hwnd):
         user.PostMessageW(hwnd, 0x0010, 0, 0)
         wait_for(lambda: not user.IsWindowVisible(hwnd), 'Window did not hide for tray exit')
-    bounds = wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
+    select_tray_item(pid, 2, before_selection)
+
+
+def select_tray_item(pid, item, before_selection=None):
+    if item not in (0, 1, 2):
+        raise ValueError('Unknown native tray menu item')
+    wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
     chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
-    dormant = chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]
-    if dormant:
-        click(*chevron)
-
     def visible_tray_icon():
         bounds = tray_rect(pid)
         if not bounds:
@@ -285,11 +314,7 @@ def tray_exit(pid):
         left, top, right, bottom = bounds
         if chevron and left <= chevron[0] < right and top <= chevron[1] < bottom:
             return None
-        labelled = point(TITLE)
-        if labelled and left <= labelled[0] < right and top <= labelled[1] < bottom:
-            x, y = labelled
-        else:
-            x, y = (left + right) // 2, (top + bottom) // 2
+        x, y = (left + right) // 2, (top + bottom) // 2
         hit = user.WindowFromPoint(w.POINT(x, y))
         root = user.GetAncestor(hit, 2)
         overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
@@ -307,27 +332,54 @@ def tray_exit(pid):
             popup = user.FindWindowExW(None, popup, '#32768', None)
         return None
 
-    # The system may report an updated icon rectangle before its flyout has painted.
+    # Explorer can report the last flyout rectangle while the flyout is closed.
+    if not visible_tray_icon() and chevron:
+        hit = user.WindowFromPoint(w.POINT(*chevron))
+        assert user.GetAncestor(hit, 2) == taskbar, 'Notification-area chevron is covered'
+        click(*chevron)
     coords = wait_for(visible_tray_icon, 'M1 tray item is not interactable', timeout=13)
     click(*coords, right=True)
     popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
-    # This owned native popup contains exactly three entries, with Quit last.
-    # Clicking the last row also exercises Win32 menu selection when UIA cannot
-    # expose the popup contents.
+    # The owned menu has three fixed entries. Verify window ownership even
+    # when the current Windows accessibility provider exposes no menu items.
     left, top, right, bottom = rect(popup)
-    x, y = (left + right) // 2, bottom - max(4, (bottom - top) // 6)
+    x = (left + right) // 2
+    y = top + (bottom - top) * (2 * item + 1) // 6
 
-    def quit_row_ready():
+    def menu_row_ready():
         if not user.IsWindowVisible(popup):
             return False
         hit = user.WindowFromPoint(w.POINT(x, y))
         return hit == popup or user.GetAncestor(hit, 2) == popup
 
-    wait_for(quit_row_ready, 'Owned tray menu quit row is not clickable', timeout=5)
+    wait_for(menu_row_ready, 'Owned tray menu row is not clickable', timeout=5)
+    if before_selection is not None:
+        before_selection()
     click(x, y)
 
 
-def activation_checks(hwnd):
+def pet_bubble_window(pet):
+    owner = w.DWORD()
+    user.GetWindowThreadProcessId(pet, ctypes.byref(owner))
+    matches = []
+    callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    user.EnumWindows.argtypes = (callback, w.LPARAM)
+
+    @callback
+    def check(hwnd, _):
+        pid = w.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if hwnd != pet and pid.value == owner.value and user.IsWindowVisible(hwnd):
+            left, top, right, bottom = rect(hwnd)
+            if right-left >= 120 and bottom-top >= 45:
+                matches.append(hwnd)
+        return True
+
+    user.EnumWindows(check, 0)
+    return matches[0] if len(matches) == 1 else None
+
+
+def activation_checks(hwnd, evidence=None):
     click_named('唤出时不抢焦点', hwnd)
     assert user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE
     keys(*HOTKEY)
@@ -340,8 +392,14 @@ $form.Text='M1 synthetic focus fixture'
 $form.StartPosition='Manual'
 $form.Left=32
 $form.Top=32
+$form.TopMost=$true
 $form.Width=260
 $form.Height=130
+$editor=New-Object Windows.Forms.TextBox
+$editor.Dock='Top'
+$editor.AccessibleName='M1 synthetic focus input'
+$editor.add_TextChanged({if($editor.Text -eq 'M1.1'){$form.Text='M1 synthetic focus typed'}})
+$form.Controls.Add($editor)
 [Windows.Forms.Application]::Run($form)
 """
     encoded = base64.b64encode(program.encode('utf-16-le')).decode('ascii')
@@ -349,12 +407,43 @@ $form.Height=130
                               creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         backdrop = wait_for(lambda: find(title, helper.pid), 'Synthetic focus fixture did not open')
-        left, top, right, bottom = rect(backdrop)
-        click((left + right) // 2, (top + bottom) // 2)
-        wait_for(lambda: user.GetForegroundWindow() == backdrop, 'Synthetic fixture did not acquire focus')
+        def edit_control():
+            candidate = user.FindWindowExW(backdrop, None, None, None)
+            while candidate:
+                name = ctypes.create_unicode_buffer(160)
+                user.GetClassNameW(candidate, name, len(name))
+                if '.EDIT.' in name.value.upper():
+                    return candidate
+                candidate = user.FindWindowExW(backdrop, candidate, None, None)
+            return None
+
+        child = wait_for(edit_control, 'Fixture edit control did not open')
+
+        def ready_input():
+            left, top, right, bottom = rect(child)
+            coords = ((left+right)//2, (top+bottom)//2)
+            hit = user.WindowFromPoint(w.POINT(*coords))
+            if user.IsWindowVisible(child) and user.GetAncestor(hit, 2) == backdrop:
+                return coords
+            return None
+
+        click(*wait_for(ready_input, 'Fixture input is covered'))
+        fixture_thread = user.GetWindowThreadProcessId(backdrop, None)
+
+        def edit_has_focus():
+            info = GuiThreadInfo()
+            info.size = ctypes.sizeof(info)
+            return (user.GetGUIThreadInfo(fixture_thread, ctypes.byref(info)) and info.focus == child
+                    and user.GetForegroundWindow() == backdrop)
+
+        wait_for(edit_has_focus, 'Synthetic edit did not acquire foreground focus')
         keys(*HOTKEY)
         wait_for(lambda: user.IsWindowVisible(hwnd), 'Passive window did not appear')
-        assert user.GetForegroundWindow() == backdrop, 'Passive window stole focus'
+        assert edit_has_focus(), 'Passive window moved focus away from the synthetic input'
+        unicode_input('M1.1')
+        if evidence:
+            screenshot(hwnd, evidence / 'native-passive.png')
+        wait_for(lambda: find('M1 synthetic focus typed', helper.pid), 'Other window did not receive input')
         click_named('当前对话', hwnd)
         click_named('输入你的问题', hwnd)
         wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Explicit input did not activate application')
@@ -403,22 +492,30 @@ def resize_checks(hwnd):
         print('PASS resize', name, before, rect(hwnd), flush=True)
 
 
-def geometry_checks(hwnd):
+def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
     click_named('最大化或还原', hwnd)
     wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
-
     def restore_point():
         coords = point('最大化或还原', hwnd)
         if coords and user.GetAncestor(user.WindowFromPoint(w.POINT(*coords)), 2) == hwnd:
             return coords
         return None
 
-    click(*wait_for(restore_point, 'Restore control is not available on the maximized HWND', timeout=12))
+    control = wait_for(restore_point, 'Restore control is not available on the maximized HWND', timeout=12)
+    if evidence:
+        screenshot(hwnd, evidence / 'native-maximized.png')
+    click(*control)
     wait_for(lambda: not user.IsZoomed(hwnd), 'Restore did not change native HWND')
+    if evidence:
+        wait_for(restore_point, 'Title control did not settle after restoring the HWND')
+        screenshot(hwnd, evidence / 'native-restored.png')
     click_named('最小化', hwnd)
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
-    keys(*HOTKEY)
-    wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Hotkey did not restore minimized window')
+    if restore_from_tray is None:
+        keys(*HOTKEY)
+    else:
+        select_tray_item(restore_from_tray, 0)
+    wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
     left, top, right, bottom = rect(hwnd)
     drag((left + right) // 2, top + 30, 18, 20)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
@@ -484,7 +581,7 @@ def main():
             print('CAPTURE native-chat-initial.png', flush=True)
 
         if args.geometry_only:
-            geometry_checks(hwnd)
+            geometry_checks(hwnd, evidence=output)
             minimum_size_check(hwnd)
             click_named('关闭窗口', hwnd)
             wait_for(lambda: not user.IsWindowVisible(hwnd), 'Close did not hide')
@@ -519,9 +616,9 @@ def main():
             wait_for(lambda: not user.GetWindowLongPtrW(hwnd, -20) & TOPMOST, 'Topmost did not turn off')
             click_named('保持置顶', hwnd)
             wait_for(lambda: user.GetWindowLongPtrW(hwnd, -20) & TOPMOST, 'Topmost did not turn back on')
-            activation_checks(hwnd)
+            activation_checks(hwnd, evidence=output)
             print('PASS topmost toggle, passive hotkey reveal, and explicit input activation', flush=True)
-            geometry_checks(hwnd)
+            geometry_checks(hwnd, evidence=output)
             print('PASS maximize, restore, minimize, titlebar drag, and four edges and four corners', flush=True)
 
         click_named('设置', hwnd)
@@ -532,20 +629,17 @@ def main():
         wait_for(lambda: point('输入你的问题', hwnd), 'Light editor not accessible')
         if screenshot(hwnd, output / 'native-chat-light.png'):
             print('CAPTURE native-chat-light.png', flush=True)
-        if not args.content_only:
-            click_named('设置', hwnd)
-            click_named('紧凑窗口', hwnd)
-            max_compact_width = user.GetDpiForWindow(hwnd) * 500 / 96
-            wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] <= max_compact_width, 'Compact HWND did not resize')
-            click_named('当前对话', hwnd)
-            wait_for(lambda: point('输入你的问题', hwnd), 'Compact editor missing')
-            if screenshot(hwnd, output / 'native-chat-narrow.png'):
-                print('CAPTURE native-chat-narrow.png', flush=True)
-            click_named('设置', hwnd)
-            click_named('紧凑窗口', hwnd)
-            wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] > max_compact_width, 'Expanded HWND did not resize')
-        else:
-            click_named('设置', hwnd)
+        click_named('设置', hwnd)
+        click_named('紧凑窗口', hwnd)
+        max_compact_width = user.GetDpiForWindow(hwnd) * 500 / 96
+        wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] <= max_compact_width, 'Compact HWND did not resize')
+        click_named('当前对话', hwnd)
+        wait_for(lambda: point('输入你的问题', hwnd), 'Compact editor missing')
+        if screenshot(hwnd, output / 'native-chat-narrow.png'):
+            print('CAPTURE native-chat-narrow.png', flush=True)
+        click_named('设置', hwnd)
+        click_named('紧凑窗口', hwnd)
+        wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] > max_compact_width, 'Expanded HWND did not resize')
         click_named('深色', hwnd)
         click_named('基础组件', hwnd)
         wait_for(lambda: point('打开对话框', hwnd), 'Gallery not accessible')
@@ -567,7 +661,11 @@ def main():
         pet = wait_for(lambda: find('NaiwaDesktop.Source.v1'), 'Desktop pet HWND did not appear', timeout=30)
         wait_for(lambda: point('已验证身份 · 可见', hwnd), 'Trusted C# pet status missing', timeout=35)
         click_named('测试气泡', hwnd)
-        time.sleep(0.8)
+        if screenshot(hwnd, output / 'native-pet-status.png'):
+            print('CAPTURE native-pet-status.png', flush=True)
+        bubble = wait_for(lambda: pet_bubble_window(pet), 'Owned test bubble did not appear')
+        if screenshot(bubble, output / 'native-pet-bubble.png', outer_frame=True):
+            print('CAPTURE native-pet-bubble.png', flush=True)
         assert user.IsWindowVisible(pet)
         click_named('切换显隐', hwnd)
         wait_for(lambda: not user.IsWindowVisible(pet), 'Pet did not hide')

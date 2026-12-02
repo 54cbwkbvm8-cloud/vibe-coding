@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import statistics
 import subprocess
+import threading
 import time
 
 smoke_path = Path(__file__).with_name('native-smoke.py')
@@ -26,6 +27,8 @@ kernel.CreateToolhelp32Snapshot.argtypes = (w.DWORD, w.DWORD)
 kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
 kernel.GetProcessTimes.argtypes = (w.HANDLE, *(ctypes.POINTER(w.FILETIME),) * 4)
 kernel.GetProcessHandleCount.argtypes = (w.HANDLE, ctypes.POINTER(w.DWORD))
+kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
+kernel.WaitForSingleObject.restype = w.DWORD
 kernel.GetExitCodeProcess.argtypes = (w.HANDLE, ctypes.POINTER(w.DWORD))
 kernel.GetSystemTimes.argtypes = (ctypes.POINTER(w.FILETIME),) * 3
 
@@ -42,12 +45,16 @@ class ProcessMemory(ctypes.Structure):
         ('peak_rss', 'rss', 'peak_paged', 'paged', 'peak_nonpaged', 'nonpaged', 'pagefile', 'peak_pagefile', 'private')]
 
 
+class ProcessMemoryEx2(ProcessMemory):
+    _fields_ = [('private_working_set', ctypes.c_size_t), ('shared_commit', ctypes.c_uint64)]
+
+
 kernel.Process32FirstW.argtypes = (w.HANDLE, ctypes.POINTER(ProcessEntry))
 kernel.Process32NextW.argtypes = (w.HANDLE, ctypes.POINTER(ProcessEntry))
 psapi.GetProcessMemoryInfo.argtypes = (w.HANDLE, ctypes.POINTER(ProcessMemory), w.DWORD)
 
 
-def process_tree(root):
+def process_snapshot():
     snapshot = kernel.CreateToolhelp32Snapshot(2, 0)
     if snapshot == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -56,16 +63,25 @@ def process_tree(root):
     try:
         found = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
         while found:
-            entries.append((entry.pid, entry.ppid, entry.exe.lower()))
+            entries.append((entry.pid, entry.ppid, entry.exe.lower(), entry.threads))
             found = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         kernel.CloseHandle(snapshot)
+    return entries
+
+
+def tree_entries(root):
+    entries = process_snapshot()
     owned = {root}
     while True:
-        expanded = owned | {pid for pid, parent, _ in entries if parent in owned}
+        expanded = owned | {pid for pid, parent, _, _ in entries if parent in owned}
         if expanded == owned:
-            return {pid: name for pid, _, name in entries if pid in owned}
+            return [entry for entry in entries if entry[0] in owned]
         owned = expanded
+
+
+def process_tree(root):
+    return {pid: name for pid, _, name, _ in tree_entries(root)}
 
 
 def filetime(value):
@@ -73,34 +89,131 @@ def filetime(value):
 
 
 def read_proc(pid):
-    handle = kernel.OpenProcess(0x1000, False, pid)
+    handle = kernel.OpenProcess(0x101000, False, pid)
     if not handle:
         return None
     try:
-        memory = ProcessMemory(ctypes.sizeof(ProcessMemory))
+        memory = ProcessMemoryEx2(ctypes.sizeof(ProcessMemoryEx2))
         create, exit_time, cpu_kernel, cpu_user = (w.FILETIME() for _ in range(4))
         handles = w.DWORD()
         if not kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in (create, exit_time, cpu_kernel, cpu_user))):
             return None
         # Popen may keep an exited process object open. Query actual liveness
         # rather than counting retained handles as running processes.
-        exit_code = w.DWORD()
-        if not kernel.GetExitCodeProcess(handle, ctypes.byref(exit_code)) or exit_code.value != 259:
+        if kernel.WaitForSingleObject(handle, 0) != 0x102:
             return None
-        mem_ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.size)
+        extended = psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.size)
+        if not extended:
+            memory = ProcessMemory(ctypes.sizeof(ProcessMemory))
+        mem_ok = extended or psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.size)
         count_ok = kernel.GetProcessHandleCount(handle, ctypes.byref(handles))
         return dict(created=filetime(create), cpu=(filetime(cpu_kernel) + filetime(cpu_user)) / 1e7,
                     working_set=memory.rss if mem_ok else None, private=memory.private if mem_ok else None,
+                    private_working_set=memory.private_working_set if extended else None,
+                    commit_size=memory.pagefile if mem_ok else None,
+                    shared_commit=memory.shared_commit if extended else None,
                     handles=handles.value if count_ok else None)
     finally:
         kernel.CloseHandle(handle)
 
 
+class ProcessTrace:
+    """Retain observed process handles so exited objects and PID reuse are distinguishable."""
+
+    def __init__(self, root):
+        self.root = root
+        self.entries = {}
+        self.errors = []
+        self.finished = threading.Event()
+        self.requested_ns = None
+        self.worker = threading.Thread(target=self._watch, daemon=True)
+
+    def __enter__(self):
+        self._observe()
+        if self.root not in self.entries:
+            raise RuntimeError('Could not acquire an identity handle for the launched application')
+        self.worker.start()
+        return self
+
+    def _watch(self):
+        try:
+            while not self.finished.wait(0.1):
+                self._observe()
+        except (OSError, RuntimeError) as error:
+            self.errors.append(type(error).__name__)
+            self.finished.set()
+
+    def _observe(self):
+        pending = process_snapshot()
+        while True:
+            count = len(self.entries)
+            for pid, parent, name, threads in pending:
+                if pid in self.entries or (pid != self.root and parent not in self.entries):
+                    continue
+                handle = kernel.OpenProcess(0x101000, False, pid)
+                if not handle:
+                    continue
+                created, exited, system, user = (w.FILETIME() for _ in range(4))
+                okay = kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in (created, exited, system, user)))
+                timestamp = filetime(created) if okay else 0
+                if not timestamp or (pid != self.root and timestamp < self.entries[parent]['created_filetime']):
+                    kernel.CloseHandle(handle)
+                    continue
+                identity = {
+                    'naiwa-modern.exe': 'tauri', 'msedgewebview2.exe': 'webview2',
+                    'm1-python.exe': 'python', '奶蛙桌宠.exe': 'pet',
+                    'naiwa-attachment-worker.exe': 'attachment', 'conhost.exe': 'owned_console_host',
+                }.get(name, 'unclassified_descendant')
+                self.entries[pid] = dict(handle=handle, pid=pid, parent_pid=parent, name=name,
+                                         component=identity, created_filetime=timestamp,
+                                         first_seen_unix_ns=time.time_ns(), initial_threads=threads)
+            if count == len(self.entries):
+                return
+
+    def mark_exit(self):
+        self.requested_ns = time.time_ns()
+
+    def finish(self, seconds=15):
+        self.finished.set()
+        self.worker.join()
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            self._observe()
+            if all(kernel.WaitForSingleObject(item['handle'], 0) == 0 for item in self.entries.values()):
+                break
+            time.sleep(0.05)
+        records = []
+        for item in self.entries.values():
+            record = {key: value for key, value in item.items() if key != 'handle'}
+            handle = item['handle']
+            outcome = kernel.WaitForSingleObject(handle, 0)
+            record['state'] = {0: 'exited', 0x102: 'running'}.get(outcome, 'wait_failed')
+            if outcome == 0:
+                created, exited, system, user = (w.FILETIME() for _ in range(4))
+                code = w.DWORD()
+                if kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    record['exit_code'] = code.value
+                if kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in (created, exited, system, user))):
+                    record['exit_filetime'] = filetime(exited)
+                    record['cpu_seconds'] = (filetime(system) + filetime(user)) / 1e7
+                    unix_ns = (record['exit_filetime'] - 116444736000000000) * 100
+                    if self.requested_ns is not None:
+                        record['exit_from_request_ms'] = round((unix_ns - self.requested_ns) / 1e6, 3)
+            records.append(record)
+        return {'exit_requested_unix_ns': self.requested_ns, 'observed': records, 'sampling_errors': self.errors}
+
+    def __exit__(self, *_):
+        self.finished.set()
+        self.worker.join()
+        for item in self.entries.values():
+            kernel.CloseHandle(item['handle'])
+
+
 def tree_sample(root):
     result = {}
-    for pid, name in process_tree(root).items():
+    for pid, parent, name, threads in tree_entries(root):
         if values := read_proc(pid):
-            result[pid] = dict(name=name, **values)
+            result[pid] = dict(name=name, parent_pid=parent, threads=threads, **values)
     return result
 
 
@@ -127,7 +240,7 @@ def idle_stats(root, seconds):
         summaries.append({k: v for k, v in end.items() if k not in ('created', 'cpu')} | {'cpu_single_core_percent': round(100 * cpu / elapsed, 4)})
     totals = {key: sum(row[key] for row in summaries) if all(row[key] is not None for row in summaries) else None
               for key in ('cpu_single_core_percent',)}
-    for key in ('working_set', 'private', 'handles'):
+    for key in ('working_set', 'private', 'private_working_set', 'commit_size', 'shared_commit', 'handles'):
         values = [row[key] for row in current.values()]
         totals[key] = sum(values) if all(v is not None for v in values) else None
     totals['cpu_all_logical_capacity_percent'] = totals['cpu_single_core_percent'] / os.cpu_count()

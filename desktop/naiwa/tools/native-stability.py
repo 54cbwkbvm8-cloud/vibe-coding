@@ -1,0 +1,274 @@
+"""Run repeatable M1.1 lifecycle and soak cases in a Windows interactive session."""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import time
+
+spec = importlib.util.spec_from_file_location('m11_perf', Path(__file__).with_name('native-perf.py'))
+perf = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(perf)
+smoke = perf.smoke
+user = smoke.user
+
+def event(kind, **values):
+    print(json.dumps({'event': kind, **values}, ensure_ascii=True), flush=True)
+
+def hotkey_state(hwnd, visible):
+    smoke.keys(*smoke.HOTKEY)
+    smoke.wait_for(lambda: bool(user.IsWindowVisible(hwnd)) == visible, 'Unexpected hotkey visibility')
+    assert smoke.find() == hwnd
+
+def open_settings(hwnd, scroll_to_pet=False):
+    smoke.click_named('设置', hwnd)
+    smoke.wait_for(lambda: smoke.point('浅色', hwnd), 'Settings theme controls missing')
+    if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
+        return
+    left, top, right, bottom = smoke.rect(hwnd)
+    point = (right - max(40, (right-left)//8), (top+bottom)//2)
+    hit = user.WindowFromPoint(smoke.w.POINT(*point))
+    assert user.GetAncestor(hit, 2) == hwnd, 'Settings scrolling target is covered'
+    assert user.SetCursorPos(*point)
+    user.mouse_event(0x0800, 0, 0, -720, 0)
+    smoke.wait_for(lambda: smoke.point('启动桌宠', hwnd), 'Pet settings did not scroll into view')
+
+
+def pet_start(hwnd):
+    open_settings(hwnd, scroll_to_pet=True)
+    before = time.perf_counter()
+    smoke.click_named('启动桌宠', hwnd)
+    pet = smoke.wait_for(lambda: smoke.find('NaiwaDesktop.Source.v1'), 'Pet HWND missing', timeout=30)
+    smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Pet authentication missing', timeout=30)
+    return pet, round(time.perf_counter()-before, 3)
+
+def send(hwnd, stop=False):
+    smoke.click_named('输入你的问题', hwnd)
+    message = 'M1.1 合成问题 🐸'
+    smoke.unicode_input(message)
+    # React replaces Send with Stop in the same composer slot. Locate the
+    # slot before submitting so UI Automation startup cannot outlast the stream.
+    stop_point = smoke.wait_for(lambda: smoke.point('发送', hwnd), 'Composer action missing') if stop else None
+    start = time.perf_counter()
+    smoke.keys(0x0D)
+    if stop_point is not None:
+        hit = user.WindowFromPoint(smoke.w.POINT(*stop_point))
+        assert user.GetAncestor(hit, 2) == hwnd
+        smoke.click(*stop_point)
+        smoke.wait_for(lambda: smoke.point(message, hwnd), 'Cancelled user message missing')
+        assert not smoke.point('停止生成', hwnd), 'Stream cancellation did not end'
+        assert not smoke.point('分片通过 Rust 送达。', hwnd), 'Stop arrived after the full reply'
+        return {}
+    smoke.wait_for(lambda: smoke.point('Python 离线演示', hwnd), 'Fixture stream did not start')
+    first = time.perf_counter()
+    smoke.wait_for(lambda: smoke.point('分片通过 Rust 送达。', hwnd), 'Fixture stream did not finish')
+    return {'first_chunk_upper_s': round(first-start, 3), 'complete_upper_s': round(time.perf_counter()-start, 3)}
+
+def stats(root, window, pet, before, previous_clock, previous_system):
+    current = perf.tree_sample(root)
+    now = time.perf_counter()
+    system = perf.system_cpu()
+    elapsed = now - previous_clock
+    for pid, record in current.items():
+        if pid in before and before[pid]['created'] == record['created']:
+            record['cpu_single_core_percent'] = round(100 * (record['cpu']-before[pid]['cpu']) / elapsed, 5)
+    delta = tuple(b-a for a, b in zip(previous_system, system))
+    usage = 100 * (1 - delta[0]/(delta[1]+delta[2])) if delta[1] + delta[2] else None
+    totals = {}
+    for field in ('working_set', 'private_working_set', 'private', 'commit_size', 'handles', 'threads',
+                  'cpu_single_core_percent'):
+        values = [record.get(field) for record in current.values()]
+        totals[field] = sum(values) if values and all(value is not None for value in values) else None
+    event('resource_sample', elapsed_seconds=round(elapsed, 3), visible=bool(user.IsWindowVisible(window)),
+          pet_visible=bool(pet and user.IsWindowVisible(pet)), windows_cpu_percent=usage,
+          process_count=len(current), observed_tree_totals=totals, processes=current)
+    return current, now, system
+
+def idle_soak(root, hwnd, pet, seconds):
+    hotkey_state(hwnd, False)
+    began = time.perf_counter()
+    before, measured, counters = perf.tree_sample(root), began, perf.system_cpu()
+    while time.perf_counter() - began < seconds:
+        time.sleep(min(60, max(0, seconds - (time.perf_counter() - began))))
+        assert smoke.find(pid=root) == hwnd and not user.IsWindowVisible(hwnd)
+        assert smoke.find('NaiwaDesktop.Source.v1') == pet
+        before, measured, counters = stats(root, hwnd, pet, before, measured, counters)
+    hotkey_state(hwnd, True)
+    open_settings(hwnd, scroll_to_pet=True)
+    smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Trusted pet not visible after idle')
+    smoke.click_named('当前对话', hwnd)
+    event('soak_complete', scenario='idle', elapsed_seconds=round(time.perf_counter()-began, 3))
+
+def interact(hwnd, pet, rng, iteration):
+    hotkey_state(hwnd, False)
+    hotkey_state(hwnd, True)
+    open_settings(hwnd)
+    smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
+    open_settings(hwnd, scroll_to_pet=True)
+    for expected in (False, True):
+        smoke.click_named('切换显隐', hwnd)
+        smoke.wait_for(lambda: bool(user.IsWindowVisible(pet)) == expected, 'Unexpected pet visibility')
+    smoke.click_named('测试气泡', hwnd)
+    smoke.click_named('新建对话', hwnd)
+    send(hwnd, stop=iteration % 2 == 0)
+    left, top, right, bottom = smoke.rect(hwnd)
+    smoke.drag((left+right)//2, top+30, rng.choice((-16, 16)), rng.choice((-16, 16)))
+    smoke.wait_for(lambda: smoke.rect(hwnd)[:2] != (left, top), 'Title drag failed during soak')
+
+def run(exe, output, args, sample):
+    slot = f'fresh-{min(sample, args.fresh_runs)}' if args.fresh_runs else 'reused'
+    profile = output / 'profiles' / slot
+    started = time.perf_counter()
+    process = subprocess.Popen([exe], env=smoke.profile_env(profile), cwd=exe.parent)
+    hwnd = None
+    try:
+        with perf.ProcessTrace(process.pid) as trace:
+            try:
+                hwnd = smoke.wait_for(lambda: smoke.find(pid=process.pid), 'Native app failed to open')
+                smoke.wait_for(lambda: user.IsWindowVisible(hwnd), 'Native app failed to become visible')
+                visible = time.perf_counter()
+                smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd), 'WebView2 editor missing')
+                ready = time.perf_counter()
+                pet, pet_trusted, stream = None, None, {}
+                if args.group == 'C':
+                    pet, pet_trusted = pet_start(hwnd)
+                    smoke.click_named('当前对话', hwnd)
+                if args.group in ('B', 'C') and args.exit != 'during-stream':
+                    stream = send(hwnd)
+                event('startup', sample=sample, group=args.group,
+                      profile='fresh' if sample <= args.fresh_runs else 'reused',
+                      dpi=user.GetDpiForWindow(hwnd), first_visible_s=round(visible-started, 3),
+                      interactive_upper_s=round(ready-started, 3), pet_trusted_upper_s=pet_trusted,
+                      workload_ready_upper_s=round(time.perf_counter()-started, 3), **stream)
+                if args.sample_seconds:
+                    for visible in (True, False):
+                        if bool(user.IsWindowVisible(hwnd)) != visible:
+                            hotkey_state(hwnd, visible)
+                        before = perf.tree_sample(process.pid)
+                        measured, counters = time.perf_counter(), perf.system_cpu()
+                        time.sleep(args.sample_seconds)
+                        stats(process.pid, hwnd, pet, before, measured, counters)
+                    hotkey_state(hwnd, True)
+                if args.window_rounds:
+                    rng = random.Random(args.seed)
+                    for iteration in range(1, args.window_rounds+1):
+                        event('window_round_start', iteration=iteration, dpi=user.GetDpiForWindow(hwnd),
+                              bounds=smoke.rect(hwnd), seed=args.seed)
+                        hotkey_state(hwnd, False)
+                        hotkey_state(hwnd, True)
+                        open_settings(hwnd)
+                        smoke.activation_checks(hwnd)
+                        smoke.geometry_checks(hwnd, restore_from_tray=process.pid)
+                        open_settings(hwnd)
+                        smoke.click_named('紧凑窗口', hwnd)
+                        compact = user.GetDpiForWindow(hwnd) * 500 / 96
+                        smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
+                                       'Compact window is too wide')
+                        smoke.click_named('紧凑窗口', hwnd)
+                        smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
+                                       'Window did not leave compact mode')
+                        smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
+                        event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd))
+                if args.idle_minutes:
+                    idle_soak(process.pid, hwnd, pet, args.idle_minutes*60)
+                if args.interactive_minutes:
+                    began = time.perf_counter()
+                    rng = random.Random(args.seed)
+                    iteration = 0
+                    before, measured, counters = perf.tree_sample(process.pid), began, perf.system_cpu()
+                    while time.perf_counter()-began < args.interactive_minutes*60:
+                        iteration += 1
+                        interact(hwnd, pet, rng, iteration)
+                        event('interaction', iteration=iteration, seed=args.seed)
+                        before, measured, counters = stats(process.pid, hwnd, pet, before, measured, counters)
+                    event('soak_complete', scenario='interaction', iterations=iteration,
+                          elapsed_seconds=round(time.perf_counter()-began,3))
+                if args.exit == 'crash-host':
+                    trace.mark_exit()
+                    process.terminate()
+                    assert process.wait(timeout=15) != 0, 'Termination did not record a fault'
+                elif args.exit == 'during-stream':
+                    # Release selection is performed as soon as the stop control is exposed.
+                    # Fail if the owned worker had already finished when Quit was selected.
+                    smoke.click_named('输入你的问题', hwnd)
+                    smoke.unicode_input('M1.1 合成退出检查')
+                    smoke.keys(0x0D)
+
+                    def mark_stream_exit():
+                        assert any(name == 'm1-python.exe' and perf.read_proc(pid)
+                                   for pid, name in perf.process_tree(process.pid).items())
+                        trace.mark_exit()
+
+                    smoke.tray_exit(process.pid, before_selection=mark_stream_exit)
+                    assert process.wait(timeout=15) == 0, 'Exit during stream returned nonzero'
+                else:
+                    smoke.tray_exit(process.pid, before_selection=trace.mark_exit)
+                    assert process.wait(timeout=15) == 0, 'Application normal tray exit returned nonzero'
+                evidence = trace.finish()
+                event('lifecycle', sample=sample, group=args.group, **evidence)
+                assert not evidence['sampling_errors']
+                assert all(item['state']=='exited' for item in evidence['observed']), 'Observed descendant remained'
+                expected = {'tauri', 'webview2'} | ({'python'} if args.group in ('B','C') else set())
+                if args.group == 'C':
+                    expected.add('pet')
+                assert {item['component'] for item in evidence['observed']} >= expected, 'Missing process identity'
+            except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                event('failed', sample=sample, group=args.group, reason=str(error))
+                if hwnd:
+                    smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
+                if process.poll() is None:
+                    trace.mark_exit()
+                    process.terminate()
+                    process.wait(timeout=5)
+                event('failure_lifecycle', sample=sample, group=args.group, **trace.finish())
+                raise
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--group', choices=('A','B','C'), required=True)
+    parser.add_argument('--runs', type=int, default=1)
+    parser.add_argument('--window-rounds', type=int, default=0)
+    parser.add_argument('--fresh-runs', type=int, default=0)
+    parser.add_argument('--sample-seconds', type=int, default=0)
+    parser.add_argument('--idle-minutes', type=int, default=0)
+    parser.add_argument('--interactive-minutes', type=int, default=0)
+    parser.add_argument('--seed', type=int, default=20261202)
+    parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
+    args = parser.parse_args()
+    if args.runs < 1 or min(args.window_rounds, args.sample_seconds, args.idle_minutes, args.interactive_minutes) < 0 or not 0 <= args.fresh_runs <= args.runs:
+        parser.error('Invalid run count')
+    if args.exit == 'during-stream' and args.group == 'A':
+        parser.error('Stream exit requires a Python group')
+    if (args.idle_minutes or args.interactive_minutes) and args.group != 'C':
+        parser.error('Soak requires both sidecars in group C')
+    user.SetProcessDpiAwarenessContext(smoke.ctypes.c_void_p(-4))
+    assert not smoke.find() and not smoke.find('NaiwaDesktop.Source.v1'), 'A product session already exists'
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    cursor = smoke.w.POINT()
+    user.GetCursorPos(smoke.ctypes.byref(cursor))
+    failed = 0
+    try:
+        for sample in range(1, args.runs+1):
+            assert not smoke.find() and not smoke.find('NaiwaDesktop.Source.v1'), 'A prior session is still visible to the harness'
+            try:
+                run(args.bundle.resolve() / 'naiwa-modern.exe', output, args, sample)
+            except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired):
+                failed += 1
+    finally:
+        user.SetCursorPos(cursor.x, cursor.y)
+    event('run_summary', requested=args.runs, failed=failed, passed=args.runs-failed)
+    return int(failed != 0)
+
+if __name__ == '__main__':
+    raise SystemExit(main())
