@@ -315,10 +315,8 @@ def tray_rect(pid):
 
 
 def tray_exit(pid, before_selection=None):
-    hwnd = find(pid=pid)
-    if hwnd and user.IsWindowVisible(hwnd):
-        user.PostMessageW(hwnd, 0x0010, 0, 0)
-        wait_for(lambda: not user.IsWindowVisible(hwnd), 'Window did not hide for tray exit')
+    # Exit is available directly from the tray. Closing the main window first
+    # introduces a taskbar relayout and changes the interaction under test.
     select_tray_item(pid, 2, before_selection)
 
 
@@ -357,7 +355,9 @@ def click_tray_icon(pid, *, right):
         if not user.SetCursorPos(*coords):
             return None
         ctypes.windll.dwmapi.DwmFlush()
-        if locate() != initial:
+        cursor = w.POINT()
+        if (not user.GetCursorPos(ctypes.byref(cursor)) or (cursor.x, cursor.y) != coords
+                or locate() != initial):
             return None
         for event in ((8, 16) if right else (2, 4)):
             user.mouse_event(event, 0, 0, 0, 0)
