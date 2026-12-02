@@ -18,6 +18,8 @@ from PIL import Image, ImageChops, ImageGrab
 user = ctypes.WinDLL('user32', use_last_error=True)
 user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
 user.FindWindowW.restype = w.HWND
+user.FindWindowExW.argtypes = (w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR)
+user.FindWindowExW.restype = w.HWND
 user.GetForegroundWindow.restype = w.HWND
 user.GetWindowLongPtrW.argtypes = (w.HWND, ctypes.c_int)
 user.GetWindowLongPtrW.restype = ctypes.c_ssize_t
@@ -277,15 +279,17 @@ def tray_exit(pid):
         click(*chevron)
 
     def visible_tray_icon():
-        labelled = point(TITLE)
-        if labelled:
-            return labelled
         bounds = tray_rect(pid)
         if not bounds:
             return None
-        x, y = (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
-        if chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]:
+        left, top, right, bottom = bounds
+        if chevron and left <= chevron[0] < right and top <= chevron[1] < bottom:
             return None
+        labelled = point(TITLE)
+        if labelled and left <= labelled[0] < right and top <= labelled[1] < bottom:
+            x, y = labelled
+        else:
+            x, y = (left + right) // 2, (top + bottom) // 2
         hit = user.WindowFromPoint(w.POINT(x, y))
         root = user.GetAncestor(hit, 2)
         overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
@@ -293,20 +297,33 @@ def tray_exit(pid):
             return x, y
         return None
 
+    def owned_menu():
+        popup = user.FindWindowExW(None, None, '#32768', None)
+        while popup:
+            owner = w.DWORD()
+            user.GetWindowThreadProcessId(popup, ctypes.byref(owner))
+            if owner.value == pid and user.IsWindowVisible(popup):
+                return popup
+            popup = user.FindWindowExW(None, popup, '#32768', None)
+        return None
+
     # The system may report an updated icon rectangle before its flyout has painted.
     coords = wait_for(visible_tray_icon, 'M1 tray item is not interactable', timeout=13)
     click(*coords, right=True)
-    popup = wait_for(lambda: user.FindWindowW('#32768', None), 'Owned tray popup not opened', timeout=8)
-    owner = w.DWORD()
-    user.GetWindowThreadProcessId(popup, ctypes.byref(owner))
-    assert owner.value == pid, 'Popup does not belong to M1'
+    popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
     # This owned native popup contains exactly three entries, with Quit last.
     # Clicking the last row also exercises Win32 menu selection when UIA cannot
     # expose the popup contents.
     left, top, right, bottom = rect(popup)
     x, y = (left + right) // 2, bottom - max(4, (bottom - top) // 6)
-    hit = user.WindowFromPoint(w.POINT(x, y))
-    assert hit == popup or user.GetAncestor(hit, 2) == popup
+
+    def quit_row_ready():
+        if not user.IsWindowVisible(popup):
+            return False
+        hit = user.WindowFromPoint(w.POINT(x, y))
+        return hit == popup or user.GetAncestor(hit, 2) == popup
+
+    wait_for(quit_row_ready, 'Owned tray menu quit row is not clickable', timeout=5)
     click(x, y)
 
 
@@ -357,10 +374,46 @@ def drag(x, y, dx, dy):
     user.mouse_event(4, 0, 0, 0, 0)
 
 
+def resize_checks(hwnd):
+    directions = (
+        ('east', 1, 0), ('west', -1, 0), ('south', 0, 1), ('north', 0, -1),
+        ('south-east', 1, 1), ('south-west', -1, 1),
+        ('north-east', 1, -1), ('north-west', -1, -1),
+    )
+    for name, horizontal, vertical in directions:
+        left, top, right, bottom = before = rect(hwnd)
+
+        def selected_edges_moved():
+            new_left, new_top, new_right, new_bottom = rect(hwnd)
+            movement = (new_left - left, new_top - top, right - new_right, bottom - new_bottom)
+            selected = (horizontal == -1, vertical == -1, horizontal == 1, vertical == 1)
+            return all(delta >= 12 if active else abs(delta) <= 4
+                       for delta, active in zip(movement, selected))
+
+        for inset in (4, 8, 12, 16, 20):
+            x = {-1: left + inset, 0: (left + right) // 2, 1: right - inset}[horizontal]
+            y = {-1: top + inset, 0: (top + bottom) // 2, 1: bottom - inset}[vertical]
+            hit = user.WindowFromPoint(w.POINT(x, y))
+            if not hit or user.GetAncestor(hit, 2) != hwnd:
+                continue
+            drag(x, y, -32 * horizontal, -32 * vertical)
+            if rect(hwnd) != before:
+                break
+        wait_for(selected_edges_moved, f'{name} resize did not move the expected HWND edges', timeout=3)
+        print('PASS resize', name, before, rect(hwnd), flush=True)
+
+
 def geometry_checks(hwnd):
     click_named('最大化或还原', hwnd)
     wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
-    click_named('最大化或还原', hwnd)
+
+    def restore_point():
+        coords = point('最大化或还原', hwnd)
+        if coords and user.GetAncestor(user.WindowFromPoint(w.POINT(*coords)), 2) == hwnd:
+            return coords
+        return None
+
+    click(*wait_for(restore_point, 'Restore control is not available on the maximized HWND', timeout=12))
     wait_for(lambda: not user.IsZoomed(hwnd), 'Restore did not change native HWND')
     click_named('最小化', hwnd)
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
@@ -369,16 +422,31 @@ def geometry_checks(hwnd):
     left, top, right, bottom = rect(hwnd)
     drag((left + right) // 2, top + 30, 18, 20)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
+    resize_checks(hwnd)
+
+
+def minimum_size_check(hwnd):
     left, top, right, bottom = rect(hwnd)
-    drag(right - 4, (top + bottom) // 2, -56, 0)
-    wait_for(lambda: rect(hwnd)[2] < right, 'East resize did not change HWND width')
+    dpi = user.GetDpiForWindow(hwnd)
+    drag(right - 4, (top + bottom) // 2, -(right - left - 230), 0)
+    wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] < right - left, 'Minimum width drag had no effect')
+    left, top, right, bottom = rect(hwnd)
+    drag((left + right) // 2, bottom - 4, 0, -(bottom - top - 160))
+    wait_for(lambda: rect(hwnd)[3] - rect(hwnd)[1] < bottom - top, 'Minimum height drag had no effect')
+    left, top, right, bottom = rect(hwnd)
+    actual = (right - left, bottom - top)
+    minimum = (460 * dpi // 96, 400 * dpi // 96)
+    assert all(target <= measured <= target + 64 for target, measured in zip(minimum, actual))
+    print('PASS native minimum size', dpi, actual, minimum, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--content-only', action='store_true', help='Exercise themes, Python, C# and tray independently of the window scenario.')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--content-only', action='store_true', help='Exercise themes, Python, C# and tray independently of the window scenario.')
+    scope.add_argument('--geometry-only', action='store_true', help='Exercise drag, resize, sizing limits and system states from a fresh window.')
     args = parser.parse_args()
     user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     output = args.output.resolve()
@@ -389,8 +457,9 @@ def main():
     assert not find('NaiwaDesktop.Source.v1'), 'A desktop pet already exists. Preserve its session.'
     cursor = w.POINT()
     user.GetCursorPos(ctypes.byref(cursor))
-    acquired = not args.content_only and bool(user.RegisterHotKey(None, 753, 0x3, HOTKEY[-1]))
-    assert args.content_only or acquired, 'Hotkey occupied outside this test.'
+    full = not (args.content_only or args.geometry_only)
+    acquired = full and bool(user.RegisterHotKey(None, 753, 0x3, HOTKEY[-1]))
+    assert not full or acquired, 'Hotkey occupied outside this test.'
     proc = None
     duplicate = None
     try:
@@ -414,7 +483,17 @@ def main():
         if screenshot(hwnd, output / 'native-chat-initial.png'):
             print('CAPTURE native-chat-initial.png', flush=True)
 
-        if not args.content_only:
+        if args.geometry_only:
+            geometry_checks(hwnd)
+            minimum_size_check(hwnd)
+            click_named('关闭窗口', hwnd)
+            wait_for(lambda: not user.IsWindowVisible(hwnd), 'Close did not hide')
+            tray_exit(proc.pid)
+            assert proc.wait(timeout=15) == 0
+            print('PASS fresh-window geometry and tray exit', flush=True)
+            return 0
+
+        if full:
             keys(*HOTKEY)
             time.sleep(0.3)
             assert user.IsWindowVisible(hwnd), 'Conflicting shortcut must not toggle'
@@ -442,6 +521,8 @@ def main():
             wait_for(lambda: user.GetWindowLongPtrW(hwnd, -20) & TOPMOST, 'Topmost did not turn back on')
             activation_checks(hwnd)
             print('PASS topmost toggle, passive hotkey reveal, and explicit input activation', flush=True)
+            geometry_checks(hwnd)
+            print('PASS maximize, restore, minimize, titlebar drag, and four edges and four corners', flush=True)
 
         click_named('设置', hwnd)
         click_named('浅色', hwnd)
@@ -474,10 +555,6 @@ def main():
         wait_for(lambda: point('输入你的问题', hwnd), 'Dark editor not accessible')
         if screenshot(hwnd, output / 'native-chat-dark.png'):
             print('CAPTURE native-chat-dark.png', flush=True)
-        if not args.content_only:
-            geometry_checks(hwnd)
-            print('PASS maximize, restore, minimize, titlebar drag, and east-edge resize', flush=True)
-
         click_named('输入你的问题', hwnd)
         unicode_input('合成中文 🐸')
         keys(0x0D)
