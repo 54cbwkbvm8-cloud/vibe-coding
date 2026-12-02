@@ -65,9 +65,7 @@ class TrayController(QObject):
         self.ball_visibility_action.triggered.connect(
             lambda: self.ball_visibility_requested.emit()
         )
-        self.pet_visibility_action.triggered.connect(
-            lambda: self.pet_visibility_requested.emit()
-        )
+        self.pet_visibility_action.triggered.connect(self._request_pet_visibility)
         self.pet_menu_action.triggered.connect(lambda: self.pet_menu_requested.emit())
         self.about_action.triggered.connect(
             lambda: self.about_requested.emit()
@@ -75,6 +73,11 @@ class TrayController(QObject):
         self.exit_action.triggered.connect(lambda: self.exit_requested.emit())
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._on_activated)
+
+    def _request_pet_visibility(self) -> None:
+        # UI Automation invokes QAction without Qt's usual mouse/key menu-close path.
+        self._menu.hide()
+        self.pet_visibility_requested.emit()
 
     def _refresh_menu_icons(self) -> None:
         colors = TOKENS[widget_mode(self._menu)]

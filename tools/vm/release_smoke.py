@@ -17,6 +17,10 @@ import time
 user32 = ctypes.windll.user32
 user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
 user32.FindWindowW.restype = wintypes.HWND
+user32.WindowFromPoint.argtypes = (wintypes.POINT,)
+user32.WindowFromPoint.restype = wintypes.HWND
+user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+user32.GetAncestor.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 user32.keybd_event.argtypes = (wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t)
@@ -55,7 +59,7 @@ def click(x, y, *, right=False):
     user32.mouse_event(up, 0, 0, 0, 0)
 
 
-def app_window(pid):
+def app_windows(pid):
     candidates = []
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -71,7 +75,11 @@ def app_window(pid):
         return 1
 
     user32.EnumWindows(collect, 0)
-    return candidates[0] if candidates else None
+    return candidates
+
+
+def app_window(pid):
+    return next(iter(app_windows(pid)), None)
 
 
 def automation_matches(names, env, pid=0, *, invoke=False):
@@ -112,9 +120,7 @@ foreach($name in $names){
     return {name: (int(x), int(y)) for name, x, y in (line.split('|') for line in response.stdout.splitlines())}
 
 
-def pet_tray_rect(pet_handle):
-    pet_pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(pet_handle, ctypes.byref(pet_pid))
+def tray_icons(*pids):
     read_rect = ctypes.windll.shell32.Shell_NotifyIconGetRect
     read_rect.argtypes = (ctypes.POINTER(NotifyIconIdentifier), ctypes.POINTER(wintypes.RECT))
     found = []
@@ -124,43 +130,74 @@ def pet_tray_rect(pet_handle):
     def collect(hwnd, _data):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pet_pid.value:
-            # The isolated WinForms pet starts with a single NotifyIcon.
-            identifier = NotifyIconIdentifier(ctypes.sizeof(NotifyIconIdentifier), hwnd, 1)
-            rect = wintypes.RECT()
-            if read_rect(ctypes.byref(identifier), ctypes.byref(rect)) == 0:
-                found.append(rect)
+        if owner.value in pids:
+            for icon_id in range(8):
+                identifier = NotifyIconIdentifier(ctypes.sizeof(NotifyIconIdentifier), hwnd, icon_id)
+                bounds = wintypes.RECT()
+                if read_rect(ctypes.byref(identifier), ctypes.byref(bounds)) == 0:
+                    found.append((owner.value, icon_id, bounds))
         return 1
 
     user32.EnumWindows(collect, 0)
-    return found[0] if found else None
+    return found
+
+
+def pet_tray_rect(pet_handle):
+    pet_pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(pet_handle, ctypes.byref(pet_pid))
+    return next((bounds for _, icon_id, bounds in tray_icons(pet_pid.value) if icon_id == 1), None)
+
+
+def window_at(position):
+    hit = user32.WindowFromPoint(wintypes.POINT(*position))
+    return user32.GetAncestor(hit, 2) if hit else None
 
 
 def activate_tray_item(env, label, pid, pet_handle):
     caret = ('Show hidden icons', '显示隐藏的图标')
     entries = automation_matches(caret, env)
     button = next((entries[name] for name in caret if name in entries), None)
-    rect = wait_for(lambda: pet_tray_rect(pet_handle), 'packaged native tray icon is missing')
+    taskbar = user32.FindWindowW('Shell_TrayWnd', None)
 
-    def is_overflow(candidate):
-        return (button is not None and candidate.left <= button[0] < candidate.right
-                and candidate.top <= button[1] < candidate.bottom)
+    def is_overflow(rect):
+        return (button is not None and rect.left <= button[0] < rect.right
+                and rect.top <= button[1] < rect.bottom)
 
-    if is_overflow(rect):
-        opened = automation_matches(caret, env, invoke=True)
-        if (0, 0) not in opened.values():
-            click(*button)
+    wait_for(lambda: pet_tray_rect(pet_handle), 'packaged native tray icon is missing')
 
-        def displayed_icon():
-            visible = pet_tray_rect(pet_handle)
-            return visible if visible is not None and not is_overflow(visible) else None
+    def interactable_icon():
+        bounds = pet_tray_rect(pet_handle)
+        if bounds is None or is_overflow(bounds):
+            return None
+        point = ((bounds.left + bounds.right) // 2, (bounds.top + bounds.bottom) // 2)
+        hit = window_at(point)
+        overflow = user32.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
+        return point if hit and hit in (taskbar, overflow) else None
 
-        rect = wait_for(displayed_icon, 'packaged tray icon remained in the closed overflow')
-    click((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2, right=True)
-    position = wait_for(lambda: automation_matches((label,), env, pid).get(label), f'tray item missing: {label}')
+    if not interactable_icon() and button is not None:
+        # Explorer may keep reporting an icon's last overflow rectangle even
+        # after dismissing the flyout. Check the actual hit before opening it.
+        assert window_at(button) == taskbar, 'notification-area chevron is covered'
+        click(*button)
+    point = wait_for(interactable_icon, 'packaged tray icon is covered or still in closed overflow')
+    click(*point, right=True)
+
+    def menu_action():
+        coords = automation_matches((label,), env, pid).get(label)
+        if not coords:
+            return None
+        popup = window_at(coords)
+        owner = wintypes.DWORD()
+        if popup:
+            user32.GetWindowThreadProcessId(popup, ctypes.byref(owner))
+        return (coords, popup) if owner.value == pid else None
+
+    coords, popup = wait_for(menu_action, f'tray item missing: {label}')
     invoked = automation_matches((label,), env, pid, invoke=True)
     if (0, 0) not in invoked.values():
-        click(*position)
+        assert window_at(coords) == popup, 'tray action is covered'
+        click(*coords)
+    wait_for(lambda: not user32.IsWindowVisible(popup), f'tray menu did not close: {label}')
 
 
 def log_has(path, message):
@@ -173,7 +210,10 @@ def main():
     parser.add_argument('bundle', type=Path)
     parser.add_argument('profile', type=Path)
     parser.add_argument('--idle-seconds', type=int, default=0)
+    parser.add_argument('--tray-cycles', type=int, default=1)
     args = parser.parse_args()
+    if args.tray_cycles < 1:
+        parser.error('--tray-cycles must be positive')
     bundle = args.bundle.resolve()
     profile = args.profile.resolve()
     profile.mkdir(parents=True, exist_ok=False)
@@ -243,10 +283,21 @@ def main():
         assert duplicate.wait(timeout=10) == 0 and app.poll() is None
         print('PASS registered global hotkey, keyboard-visible duplicate dialog and single instance', flush=True)
 
-        activate_tray_item(env, '显示/隐藏桌宠', app.pid, pet_handle)
-        wait_for(lambda: not user32.IsWindowVisible(pet_handle), 'system tray did not hide the desktop pet')
-        activate_tray_item(env, '显示/隐藏桌宠', app.pid, pet_handle)
-        wait_for(lambda: user32.IsWindowVisible(pet_handle), 'system tray did not show the desktop pet')
+        for cycle in range(1, args.tray_cycles + 1):
+            activate_tray_item(env, '显示/隐藏桌宠', app.pid, pet_handle)
+            wait_for(lambda: not user32.IsWindowVisible(pet_handle), 'system tray did not hide the desktop pet')
+            activate_tray_item(env, '显示/隐藏桌宠', app.pid, pet_handle)
+            wait_for(lambda: user32.IsWindowVisible(pet_handle), 'system tray did not show the desktop pet')
+            assert pet() == pet_handle, 'tray cycle replaced the owned pet'
+            windows = app_windows(app.pid)
+            visible_windows = sum(bool(user32.IsWindowVisible(window)) for window in windows)
+            assert visible_windows <= 1 and app.poll() is None, 'duplicate visible assistant or lost process'
+            pet_pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(pet_handle, ctypes.byref(pet_pid))
+            icons = tray_icons(app.pid, pet_pid.value)
+            assert [(pid, icon) for pid, icon, _ in icons] == [(pet_pid.value, 1)], 'expected one desktop pet tray icon'
+            print(f'PASS tray cycle {cycle}/{args.tray_cycles}: visible, hidden, visible; '
+                  f'assistant windows={len(windows)}/{visible_windows} visible, tray icons={len(icons)}', flush=True)
         print('PASS actual Windows tray right-click, shared menu and pet hide/show', flush=True)
 
         if args.idle_seconds:

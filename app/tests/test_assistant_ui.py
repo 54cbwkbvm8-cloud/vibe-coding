@@ -448,6 +448,18 @@ class AssistantUITests(unittest.TestCase):
         self.assertFalse(tray.pet_visibility_action.isVisible())
         tray.deleteLater()
 
+    def test_owned_pet_tray_accessibility_action_dismisses_menu(self) -> None:
+        tray = TrayController()
+        tray.set_pet_control(True)
+        try:
+            tray.open_menu()
+            self.assertTrue(tray._menu.isVisible())
+            tray.pet_visibility_action.trigger()
+            self.assertFalse(tray._menu.isVisible())
+        finally:
+            tray._menu.close()
+            tray.deleteLater()
+
     def test_capture_restore_preserves_visible_ball(self) -> None:
         controller = AssistantController()
         controller.configure(
