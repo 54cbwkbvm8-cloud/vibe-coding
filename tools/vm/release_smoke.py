@@ -21,6 +21,7 @@ user32.WindowFromPoint.argtypes = (wintypes.POINT,)
 user32.WindowFromPoint.restype = wintypes.HWND
 user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
 user32.GetAncestor.restype = wintypes.HWND
+user32.GetForegroundWindow.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 user32.keybd_event.argtypes = (wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t)
@@ -189,8 +190,29 @@ def activate_tray_item(env, label, pid, pet_handle):
             and bounds.left <= labelled[0] < bounds.right and bounds.top <= labelled[1] < bounds.bottom
             and window_at(labelled) == shell_window):
         point = labelled
-    assert window_at(point) == shell_window, 'owned tray icon is covered'
-    click(*point, right=True)
+    def click_when_settled():
+        current = interactable_icon()
+        if not current:
+            return False
+        current_shell = window_at(current)
+        latest = pet_tray_rect(pet_handle)
+        chosen = current
+        if (labelled and latest is not None
+                and latest.left <= labelled[0] < latest.right
+                and latest.top <= labelled[1] < latest.bottom
+                and window_at(labelled) == current_shell):
+            chosen = labelled
+        if not user32.SetCursorPos(*chosen):
+            return False
+        ctypes.windll.dwmapi.DwmFlush()
+        if interactable_icon() != current or window_at(chosen) != current_shell:
+            return False
+        for event in (8, 16):
+            user32.mouse_event(event, 0, 0, 0, 0)
+            time.sleep(0.04)
+        return True
+
+    wait_for(click_when_settled, 'owned tray icon moved or is covered')
 
     def menu_action():
         coords = automation_matches((label,), env, pid).get(label)
@@ -202,7 +224,18 @@ def activate_tray_item(env, label, pid, pet_handle):
             user32.GetWindowThreadProcessId(popup, ctypes.byref(owner))
         return (coords, popup) if owner.value == pid else None
 
-    coords, popup = wait_for(menu_action, f'tray item missing: {label}')
+    try:
+        coords, popup = wait_for(menu_action, f'tray item missing: {label}')
+    except AssertionError as error:
+        latest = pet_tray_rect(pet_handle)
+        icon_bounds = (latest.left, latest.top, latest.right, latest.bottom) if latest else None
+        foreground = user32.GetForegroundWindow()
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(foreground, ctypes.byref(owner))
+        role = 'assistant' if owner.value == pid else 'explorer' if owner.value == shell_pid.value else 'other'
+        raise AssertionError(
+            f'{error}; click={point}, icon_rect={icon_bounds}, exact_label={labelled}, foreground={role}'
+        ) from error
     invoked = automation_matches((label,), env, pid, invoke=True)
     if (0, 0) not in invoked.values():
         assert window_at(coords) == popup, 'tray action is covered'

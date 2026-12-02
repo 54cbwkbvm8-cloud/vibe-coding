@@ -322,31 +322,54 @@ def tray_exit(pid, before_selection=None):
     select_tray_item(pid, 2, before_selection)
 
 
-def select_tray_item(pid, item, before_selection=None):
-    if item not in (0, 1, 2):
-        raise ValueError('Unknown native tray menu item')
+def click_tray_icon(pid, *, right):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
     chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
-    def visible_tray_icon():
+
+    def locate():
         bounds = tray_rect(pid)
         if not bounds:
             return None
         left, top, right, bottom = bounds
         if chevron and left <= chevron[0] < right and top <= chevron[1] < bottom:
             return None
-        overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
         midpoint = ((left + right) // 2, (top + bottom) // 2)
-        mid_hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*midpoint)), 2)
-        if not mid_hit or mid_hit not in (taskbar, overflow):
+        hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*midpoint)), 2)
+        overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
+        if hit and hit in (taskbar, overflow):
+            return midpoint, bounds, hit
+        return None
+
+    # Explorer can report the last flyout rectangle while the flyout is closed.
+    if not locate() and chevron:
+        hit = user.WindowFromPoint(w.POINT(*chevron))
+        assert user.GetAncestor(hit, 2) == taskbar, 'Notification-area chevron is covered'
+        click(*chevron)
+
+    def click_when_settled():
+        initial = locate()
+        if not initial:
             return None
-        # A rectangle can be known before its XAML button has repainted.
-        labelled = point(TITLE, mid_hit)
-        if labelled and left <= labelled[0] < right and top <= labelled[1] < bottom:
-            hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*labelled)), 2)
-            if hit == mid_hit:
-                return labelled
-        return midpoint
+        coords, bounds, target = initial
+        # Shell XAML can move the registered icon while settling the taskbar.
+        # Recheck the matching region after pointer movement before dispatch.
+        if not user.SetCursorPos(*coords):
+            return None
+        ctypes.windll.dwmapi.DwmFlush()
+        if locate() != initial:
+            return None
+        for event in ((8, 16) if right else (2, 4)):
+            user.mouse_event(event, 0, 0, 0, 0)
+            time.sleep(0.03)
+        return coords, bounds, target
+
+    return wait_for(click_when_settled, 'M1 tray item is not interactable', timeout=13)
+
+
+def select_tray_item(pid, item, before_selection=None):
+    if item not in (0, 1, 2):
+        raise ValueError('Unknown native tray menu item')
 
     def owned_menu():
         popup = user.FindWindowExW(None, None, '#32768', None)
@@ -358,14 +381,16 @@ def select_tray_item(pid, item, before_selection=None):
             popup = user.FindWindowExW(None, popup, '#32768', None)
         return None
 
-    # Explorer can report the last flyout rectangle while the flyout is closed.
-    if not visible_tray_icon() and chevron:
-        hit = user.WindowFromPoint(w.POINT(*chevron))
-        assert user.GetAncestor(hit, 2) == taskbar, 'Notification-area chevron is covered'
-        click(*chevron)
-    coords = wait_for(visible_tray_icon, 'M1 tray item is not interactable', timeout=13)
-    click(*coords, right=True)
-    popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
+    coords, original_bounds, target = click_tray_icon(pid, right=True)
+    try:
+        popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
+    except AssertionError as error:
+        current_icon = tray_rect(pid)
+        labelled = point(TITLE, target)
+        raise AssertionError(
+            f'{error}; click={coords}, initial_rect={original_bounds}, '
+            f'current_rect={current_icon}, exact_label={labelled}'
+        ) from error
     # The owned menu has three fixed entries. Verify window ownership even
     # when the current Windows accessibility provider exposes no menu items.
     left, top, right, bottom = rect(popup)
@@ -540,7 +565,7 @@ def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
     if restore_from_tray is None:
         keys(*HOTKEY)
     else:
-        select_tray_item(restore_from_tray, 0)
+        click_tray_icon(restore_from_tray, right=False)
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
     left, top, right, bottom = rect(hwnd)
     drag((left + right) // 2, top + 30, 18, 20)

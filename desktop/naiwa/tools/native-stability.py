@@ -94,8 +94,15 @@ def idle_soak(root, hwnd, pet, seconds):
     before, measured, counters = perf.tree_sample(root), began, perf.system_cpu()
     while time.perf_counter() - began < seconds:
         time.sleep(min(60, max(0, seconds - (time.perf_counter() - began))))
-        assert smoke.find(pid=root) == hwnd and not user.IsWindowVisible(hwnd)
-        assert smoke.find('NaiwaDesktop.Source.v1') == pet
+        current_main = smoke.find(pid=root)
+        assert current_main == hwnd, f'Idle main HWND changed: expected {hwnd}, observed {current_main}'
+        assert not user.IsWindowVisible(hwnd), 'Idle main window became visible'
+        current_pet = smoke.find('NaiwaDesktop.Source.v1')
+        if current_pet != pet:
+            owner = smoke.w.DWORD()
+            if current_pet:
+                user.GetWindowThreadProcessId(current_pet, smoke.ctypes.byref(owner))
+            raise AssertionError(f'Idle pet HWND changed: expected {pet}, observed {current_pet}, PID {owner.value}')
         before, measured, counters = stats(root, hwnd, pet, before, measured, counters)
     hotkey_state(hwnd, True)
     open_settings(hwnd, scroll_to_pet=True)
@@ -118,10 +125,23 @@ def interact(hwnd, pet, rng, iteration):
     left, top, right, bottom = smoke.rect(hwnd)
     smoke.drag((left+right)//2, top+30, rng.choice((-16, 16)), rng.choice((-16, 16)))
     smoke.wait_for(lambda: smoke.rect(hwnd)[:2] != (left, top), 'Title drag failed during soak')
+    left, top, right, bottom = smoke.rect(hwnd)
+    direction = -16 if right-left > 1900 else 16
+    smoke.drag(right-4, (top+bottom)//2, direction, 0)
+    smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - right) * direction > 0, 'East edge did not resize during soak')
+    if iteration % 5 == 0:
+        open_settings(hwnd, scroll_to_pet=True)
+        smoke.invoke_named('停止桌宠', hwnd)
+        smoke.wait_for(lambda: not smoke.find('NaiwaDesktop.Source.v1'), 'Stopped pet window remained')
+        pet, delay = pet_start(hwnd)
+        smoke.invoke_named('当前对话', hwnd)
+        event('pet_reconnected', iteration=iteration, trusted_upper_s=delay)
+    return pet
 
 def run(exe, output, args, sample):
     slot = f'fresh-{min(sample, args.fresh_runs)}' if args.fresh_runs else 'reused'
     profile = output / 'profiles' / slot
+    reused = (profile / 'webview').is_dir()
     started = time.perf_counter()
     process = subprocess.Popen([exe], env=smoke.profile_env(profile), cwd=exe.parent)
     hwnd = None
@@ -140,7 +160,7 @@ def run(exe, output, args, sample):
                 if args.group in ('B', 'C') and args.exit != 'during-stream':
                     stream = send(hwnd)
                 event('startup', sample=sample, group=args.group,
-                      profile='fresh' if sample <= args.fresh_runs else 'reused',
+                      profile='reused' if reused else 'fresh',
                       dpi=user.GetDpiForWindow(hwnd), first_visible_s=round(visible-started, 3),
                       interactive_upper_s=round(ready-started, 3), pet_trusted_upper_s=pet_trusted,
                       workload_ready_upper_s=round(time.perf_counter()-started, 3), **stream)
@@ -182,7 +202,7 @@ def run(exe, output, args, sample):
                     before, measured, counters = perf.tree_sample(process.pid), began, perf.system_cpu()
                     while time.perf_counter()-began < args.interactive_minutes*60:
                         iteration += 1
-                        interact(hwnd, pet, rng, iteration)
+                        pet = interact(hwnd, pet, rng, iteration)
                         event('interaction', iteration=iteration, seed=args.seed)
                         before, measured, counters = stats(process.pid, hwnd, pet, before, measured, counters)
                     event('soak_complete', scenario='interaction', iterations=iteration,
@@ -217,7 +237,8 @@ def run(exe, output, args, sample):
                     expected.add('pet')
                 assert {item['component'] for item in evidence['observed']} >= expected, 'Missing process identity'
             except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-                event('failed', sample=sample, group=args.group, reason=str(error))
+                event('failed', sample=sample, group=args.group, error_type=type(error).__name__,
+                      reason=str(error))
                 if hwnd:
                     smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
                 if process.poll() is None:
