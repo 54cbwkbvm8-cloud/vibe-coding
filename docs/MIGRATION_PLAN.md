@@ -47,5 +47,5 @@ DeepSeek 官方文档仍列 `deepseek-flash` 支持图片（JPEG/PNG/GIF/WebP）
 
 ## 前置条件与回滚
 
-- 当前 Windows 缺 Rust/Cargo、MSVC C++ x64 组件及 Windows SDK。建议在下一条授权中一起批准这些开发工具，再由代理在隔离目录配置 Node 并处理验证。已有 ARM64 WebView2，先以现有运行时测 x64 壳和 PE，再据实决定是否追加。目标锁文件在实际 Cargo 可运行后生成。参考 [Tauri 前置条件](https://v2.tauri.app/start/prerequisites/) 与 [Arm64 主机的 x64 MSVC](https://learn.microsoft.com/en-us/visualstudio/install/visual-studio-on-arm-devices?view=visualstudio)。
+- M1 已补齐 Windows Rust、MSVC、SDK 和本地 Node。AMD64 发布链明确使用 AMD64 Rust 宿主，以匹配链接构建脚本的 SDK。需要依据 [M1 验收](baseline/migration/m1/REPORT.md) 核对原生壳、IPC 与退出，不从前端测试推断通过。M2 继续在阶段授权后开展。
 - 失败可以独立回滚桌宠、主程序或可选组件，先锁定配置目录和 IPC 对应版本。在完成互操作验收前并行保留旧版发布产物，两套 UI 不在同一配置或同一用户进程测试中同时运行。用户配置迁移需备份并验证回滚；限制和测不到的环境明确记录。

@@ -8,6 +8,7 @@
 | --- | --- |
 | `app/` | 项目 A「奶蛙的荣光」v1.0.0 源码（Python 3.11 + PySide6） |
 | `pet-src/` | 项目 B「奶蛙桌宠」v2.5.1 源码（C# / .NET Framework 4.0） |
+| `desktop/naiwa/` | M1 Tauri/React 现代桌面基础工程 |
 | `tools/` | 构建、素材、虚拟机脚本 |
 | `docs/` | 设计、基线报告、验收记录 |
 | `vendor/` | 发布包与体积较大的素材（**不进入 git**） |
@@ -51,7 +52,7 @@ P0 基线 → P1 桥接骨架 → P2a 手势/事件/状态/令牌 → P2b 气泡
 
 最新交接、阶段状态及测试证据见 [项目进度](docs/PROGRESS.md)。
 
-现代化迁移在 `feat/modern-stack-migration` 开展。旧版回退点为本地标签 `baseline/modern-stack-m0`。见 [M0 验收](docs/baseline/migration/m0/REPORT.md) 和 [迁移计划](docs/MIGRATION_PLAN.md)。
+现代化迁移在 `feat/modern-stack-migration` 开展。旧版回退点为本地标签 `baseline/modern-stack-m0`。见 [M0 验收](docs/baseline/migration/m0/REPORT.md)、[M1 验收](docs/baseline/migration/m1/REPORT.md)、[新工程运行说明](desktop/naiwa/README.md) 和 [迁移计划](docs/MIGRATION_PLAN.md)。
 
 P2a 的令牌经标准输入传入：桌宠以 `--bridge --bridge-token-stdin` 启动，Python 写入一行 64 位十六进制令牌。WinExe 的标准输入重定向已在虚拟机验证（`--token-probe` 输出 `OK 13`）。
 

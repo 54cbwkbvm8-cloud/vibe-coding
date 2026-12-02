@@ -1,0 +1,37 @@
+# 奶蛙的荣光 M1 桌面验证工程
+
+工程使用 Tauri 2、Rust 1.100.1、React、TypeScript、Vite、Tailwind、shadcn/ui 的 Radix 组件模式和 Motion。验证范围包括本地聊天界面、Windows 窗口、合成 Python 流及既有桌宠协议。应用内不会提交真实 AI 请求。阶段通过项以 [M1 实测](../../docs/baseline/migration/m1/REPORT.md) 为准。
+
+## 前端检查
+
+从仓库根目录进入 `desktop/naiwa`。已锁定的 Windows Node LTS 是 24.22.3，npm 11.19.1。
+
+```powershell
+npm ci
+npm run check
+npm run lint
+npm test
+npm run build
+```
+
+`npm run dev` 只在 127.0.0.1:1420 开发预览。开发浏览器使用明确标注的备用合成源。运行实际 Chromium 交互回归时另开一个终端执行 `node tools/browser-smoke.mjs <Chrome可执行文件> <输出目录>`。浏览器 DPR 与系统 DPI 分开记录。生产前端静态资源由 `tauri build` 嵌入原生应用。
+
+## Windows x64 测试构建
+
+准备编译组件 Microsoft Visual Studio Build Tools 2022 的 MSVC x64（已验证目录版本 14.44.35207）、SDK 10.0.26100，以及 WebView2 Runtime。安装锁定的 AMD64 Rust 宿主及 rustfmt、Clippy。ARM64 Windows 可以在 x64 仿真下运行这一组合；安装于项目指定 Cargo/rustup 目录，原 ARM64 工具链可并存。
+
+```powershell
+# $workspace 为隔离构建目录。将 Node 放在其 toolchain\node\node-v24.22.3-win-arm64。
+$env:RUSTUP_HOME = Join-Path $workspace 'toolchain\rustup'
+$env:CARGO_HOME = Join-Path $workspace 'toolchain\cargo'
+rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy --force-non-host
+.\tools\build-windows.ps1 -Workspace $workspace
+```
+
+`tools/stage-fixtures.ps1` 用锁定的 x64 Python 3.11.9/PyInstaller 6.22.3 生成合成夹具，从 P7 桌宠目录复制经过既有清单校验的素材。编译输出为 `stage/naiwa-modern.exe`，组件放在 `stage/sidecars/python` 和 `stage/sidecars/pet`。从有效 Windows 用户会话启动程序。全局快捷键为 Ctrl+Alt+F10，关闭按钮收起窗口，通知区菜单可退出测试程序。
+
+为 Rust 进程集成测试设置 `NAIWA_M1_PYTHON_FIXTURE` 和 `NAIWA_M1_PET_FIXTURE` 为这两个冻结可执行文件的绝对路径，然后以 `-Checks` 运行构建脚本。GUI 验收用独立 Python 环境安装 `tools/requirements-native-test.txt`（`--require-hashes`），从 Windows 当前用户会话运行 `tools/native-smoke.py <stage> <output>`。性能采集分别运行 `tools/native-perf.py <stage> <output> --group A|B|C`，会操作 M1 窗口和通知区。同一时段只运行一个桌面样本。
+
+## 数据边界
+
+前端命令仅能修改本应用窗口策略、启停本地测试流和调用固定桌宠动作。两个夹具分别走继承标准输入输出与既有 v1 命名管道。渲染进程不接触 API 密钥、桌宠握手令牌或可执行路径。请用合成内容和专用测试目录。原 Python/Qt 软件独立留在旧工程。

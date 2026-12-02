@@ -1,6 +1,15 @@
 # 融合项目进度
 
-更新：2026-11-30。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
+更新：2026-12-02。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
+
+## M1 现代桌面基础工程 · WIP
+
+- M0 有条件通过，用户已授权在现有 Windows VM 安装必要工具。开发仍在 `feat/modern-stack-migration`，保留 `baseline/modern-stack-m0`、`c6796bb`、`e2ba927`、原生产模块及两份已有未跟踪 VM 脚本。
+- Windows 用户会话已验证 ARM64 Node 24.22.3、npm 11.19.1、Rust 1.100.1、MSVC 14.44 和 Windows SDK 10.0.26100.0。首次构建 ARM64 Rust 宿主误用 x64 的 SDK 库，出现 LNK4272/LNK1120。改用同版本 AMD64 rustc/Cargo 后，原生 Release 成功；主程序、Python 夹具、原桌宠和全部随包原生库的 PE 校验均为 AMD64。
+- Windows 真实用户会话已观察 200% 下的 WebView2 聊天和设置、无边框置顶、紧凑窗口、独立全局快捷键冲突/重试及单实例。采集了仅当合成界面就绪时的原生画面。焦点测试的前台夹具和紧凑设置的屏幕外控件定位仍在修正，两条 IPC 与全套完整运行结果尚待汇总。
+- Mac TypeScript、ESLint、Vitest 11 项、Chrome 交互 5 组通过。Windows 旧版 Python 553 项和桌宠自检 98 项通过。桥接自检在 Rust 编译并行时未通过限流断言，待独立复跑。
+- 测试包隐私扫描发现原生 Rust 程序与旧桌宠 exe 的编译路径含 Windows 账号目录。Rust 已按编译路径映射在重建，C# 使用原源码按无 PDB 仓库路径重建；最终 ZIP 需通过二进制路径标记扫描。
+- M1 代码检查点 `1f35c70`，基线标签继续指向 `5e0aea0`。证据集中在 [M1 验收](baseline/migration/m1/REPORT.md)。继续原生 Python/C#、焦点、退出、性能和 DPI 验收。正式打包与 M1 阶段结论需使用去路径后的产物。
 
 ## M0 现代化迁移 · 基线与可行性报告完成
 
