@@ -381,16 +381,22 @@ def select_tray_item(pid, item, before_selection=None):
             popup = user.FindWindowExW(None, popup, '#32768', None)
         return None
 
-    coords, original_bounds, target = click_tray_icon(pid, right=True)
-    try:
-        popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
-    except AssertionError as error:
-        current_icon = tray_rect(pid)
-        labelled = point(TITLE, target)
-        raise AssertionError(
-            f'{error}; click={coords}, initial_rect={original_bounds}, '
-            f'current_rect={current_icon}, exact_label={labelled}'
-        ) from error
+    for attempt in range(2):
+        coords, original_bounds, target = click_tray_icon(pid, right=True)
+        try:
+            popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
+            break
+        except AssertionError as error:
+            current_icon = tray_rect(pid)
+            if attempt == 0 and current_icon and current_icon != original_bounds:
+                print(json.dumps({'event': 'tray_relocated', 'before': original_bounds,
+                                  'after': current_icon}), flush=True)
+                continue
+            labelled = point(TITLE, target)
+            raise AssertionError(
+                f'{error}; click={coords}, initial_rect={original_bounds}, '
+                f'current_rect={current_icon}, exact_label={labelled}'
+            ) from error
     # The owned menu has three fixed entries. Verify window ownership even
     # when the current Windows accessibility provider exposes no menu items.
     left, top, right, bottom = rect(popup)

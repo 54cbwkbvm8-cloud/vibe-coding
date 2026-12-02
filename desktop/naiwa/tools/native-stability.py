@@ -38,11 +38,15 @@ def open_settings(hwnd, scroll_to_pet=False):
     smoke.wait_for(lambda: smoke.point('启动桌宠', hwnd), 'Pet settings did not scroll into view')
 
 
-def pet_start(hwnd):
+def pet_start(hwnd, *, expected=None):
     open_settings(hwnd, scroll_to_pet=True)
+    if expected is not None:
+        assert smoke.find('NaiwaDesktop.Source.v1') == expected, 'Desktop pet changed before status refresh'
     before = time.perf_counter()
     smoke.invoke_named('启动桌宠', hwnd)
     pet = smoke.wait_for(lambda: smoke.find('NaiwaDesktop.Source.v1'), 'Pet HWND missing', timeout=30)
+    if expected is not None:
+        assert pet == expected, 'Returning to settings started a different desktop pet'
     smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Pet authentication missing', timeout=30)
     return pet, round(time.perf_counter()-before, 3)
 
@@ -105,8 +109,7 @@ def idle_soak(root, hwnd, pet, seconds):
             raise AssertionError(f'Idle pet HWND changed: expected {pet}, observed {current_pet}, PID {owner.value}')
         before, measured, counters = stats(root, hwnd, pet, before, measured, counters)
     hotkey_state(hwnd, True)
-    open_settings(hwnd, scroll_to_pet=True)
-    smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Trusted pet not visible after idle')
+    pet_start(hwnd, expected=pet)
     smoke.invoke_named('当前对话', hwnd)
     event('soak_complete', scenario='idle', elapsed_seconds=round(time.perf_counter()-began, 3))
 
@@ -115,9 +118,9 @@ def interact(hwnd, pet, rng, iteration):
     hotkey_state(hwnd, True)
     open_settings(hwnd)
     smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
-    open_settings(hwnd, scroll_to_pet=True)
+    pet_start(hwnd, expected=pet)
     for expected in (False, True):
-        smoke.click_named('切换显隐', hwnd)
+        smoke.invoke_named('切换显隐', hwnd)
         smoke.wait_for(lambda: bool(user.IsWindowVisible(pet)) == expected, 'Unexpected pet visibility')
     smoke.click_named('测试气泡', hwnd)
     smoke.click_named('新建对话', hwnd)
@@ -130,7 +133,7 @@ def interact(hwnd, pet, rng, iteration):
     smoke.drag(right-4, (top+bottom)//2, direction, 0)
     smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - right) * direction > 0, 'East edge did not resize during soak')
     if iteration % 5 == 0:
-        open_settings(hwnd, scroll_to_pet=True)
+        pet_start(hwnd, expected=pet)
         smoke.invoke_named('停止桌宠', hwnd)
         smoke.wait_for(lambda: not smoke.find('NaiwaDesktop.Source.v1'), 'Stopped pet window remained')
         pet, delay = pet_start(hwnd)
