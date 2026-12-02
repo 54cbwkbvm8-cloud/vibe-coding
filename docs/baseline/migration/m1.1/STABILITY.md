@@ -19,3 +19,7 @@
 在部分后台时点，GPU CIM 计数只把 3D 与 Copy 引擎匹配到 WebView2 PID；三次整数读数为 0。显示驱动未给其余树成员提供可归因数字。
 
 进程及分钟采样 (local evidence archive) · GPU 可归因样本 (local evidence archive) · [性能方法](PERFORMANCE.md)
+
+## 2026-12-03 复测
+
+同一最终测试包的 C 组已重新完成合成 Python 流，并认证原 C# 桌宠，进入隐藏窗口后的待机计时。时长和退出均按实际完成证据列出。
