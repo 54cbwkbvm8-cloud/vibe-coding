@@ -1,5 +1,7 @@
 #![cfg_attr(all(not(debug_assertions), not(test)), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod child_job;
 mod error;
 mod ipc;
 #[cfg(windows)]
@@ -45,7 +47,26 @@ fn trusted_navigation(url: &tauri::Url) -> bool {
 }
 
 #[cfg(windows)]
+#[derive(Default)]
+struct Shutdown(std::sync::atomic::AtomicBool);
+
+#[cfg(windows)]
+impl Shutdown {
+    fn begin(&self) -> bool {
+        !self.0.swap(true, std::sync::atomic::Ordering::AcqRel)
+    }
+
+    fn started(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+#[cfg(windows)]
 fn exit_application(app: &tauri::AppHandle) {
+    if !app.state::<Shutdown>().begin() {
+        return;
+    }
+    app.state::<Sidecar>().shutdown();
     let app = app.clone();
     if let Some(window) = app.get_webview_window("main") {
         window::remember(&window);
@@ -53,7 +74,6 @@ fn exit_application(app: &tauri::AppHandle) {
     }
     tauri::async_runtime::spawn(async move {
         let service = app.state::<Sidecar>();
-        service.cancel_all();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while !service.idle() {
                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
@@ -61,6 +81,9 @@ fn exit_application(app: &tauri::AppHandle) {
         })
         .await;
         app.state::<pet::Pet>().stop().await;
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.destroy();
+        }
         app.exit(0);
     });
 }
@@ -69,6 +92,7 @@ fn main() {
     let builder = tauri::Builder::default().manage(Sidecar::default());
     #[cfg(windows)]
     let builder = builder
+        .manage(Shutdown::default())
         .manage(window::Policies::default())
         .manage(pet::Pet::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -102,6 +126,9 @@ fn main() {
                 tauri::async_runtime::spawn(async move {
                     loop {
                         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                        if handle.state::<Shutdown>().started() {
+                            break;
+                        }
                         handle.state::<pet::Pet>().keep_alive().await;
                     }
                 });
@@ -115,6 +142,24 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::trusted_navigation;
+
+    #[cfg(windows)]
+    #[test]
+    fn shutdown_starts_once_even_with_competing_requests() {
+        let state = super::Shutdown::default();
+        std::thread::scope(|scope| {
+            let contenders: Vec<_> = (0..8).map(|_| scope.spawn(|| state.begin())).collect();
+            assert_eq!(
+                contenders
+                    .into_iter()
+                    .map(|task| task.join().unwrap())
+                    .filter(|started| *started)
+                    .count(),
+                1
+            );
+        });
+        assert!(state.started());
+    }
 
     #[test]
     fn excludes_external_privileged_and_ambiguous_origins() {

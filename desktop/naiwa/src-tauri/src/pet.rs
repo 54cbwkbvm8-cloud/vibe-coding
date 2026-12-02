@@ -1,8 +1,13 @@
-use crate::{error::Error, ipc, sidecar::bundled};
+use crate::{error::Error, ipc, sidecar::bundled, Shutdown};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::{os::windows::io::AsRawHandle, path::Path, process::Stdio, time::Duration};
+use std::{
+    os::windows::io::{AsRawHandle, OwnedHandle},
+    path::Path,
+    process::Stdio,
+    time::Duration,
+};
 use tauri::State;
 use tokio::{
     io::AsyncWriteExt,
@@ -63,6 +68,7 @@ struct Frame {
 
 struct Session {
     child: Child,
+    _job: OwnedHandle,
     connection: Option<NamedPipeClient>,
     name: String,
     sid: String,
@@ -71,7 +77,12 @@ struct Session {
 }
 
 #[tauri::command]
-pub async fn pet_demo(pet: State<'_, Pet>, action: Action, dark: bool) -> Result<Status, Error> {
+pub(crate) async fn pet_demo(
+    pet: State<'_, Pet>,
+    shutdown: State<'_, Shutdown>,
+    action: Action,
+    dark: bool,
+) -> Result<Status, Error> {
     if matches!(action, Action::Stop) {
         pet.stop().await;
         return Ok(Status {
@@ -82,6 +93,9 @@ pub async fn pet_demo(pet: State<'_, Pet>, action: Action, dark: bool) -> Result
         });
     }
     let mut guard = pet.0.lock().await;
+    if shutdown.started() {
+        return Err(Error::Cancelled);
+    }
     if let Some(session) = guard.as_mut() {
         if session.child.try_wait()?.is_some() {
             *guard = None;
@@ -136,7 +150,8 @@ impl Session {
         let mut token = [0; 32];
         getrandom::fill(&mut token).map_err(|_| Error::Identity)?;
         let token = hex(&token);
-        let mut child = Command::new(path)
+        let mut command = Command::new(path);
+        command
             .args([
                 "--bridge",
                 "--bridge-token-stdin",
@@ -148,8 +163,8 @@ impl Session {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
+            .kill_on_drop(true);
+        let (mut child, job) = crate::child_job::spawn(&mut command).await?;
         let mut stdin = child.stdin.take().ok_or(Error::Io)?;
         let written = tokio::time::timeout(CALL_TIMEOUT, async {
             stdin.write_all(token.as_bytes()).await?;
@@ -161,6 +176,7 @@ impl Session {
         drop(stdin);
         let mut session = Self {
             child,
+            _job: job,
             connection: None,
             name,
             sid,

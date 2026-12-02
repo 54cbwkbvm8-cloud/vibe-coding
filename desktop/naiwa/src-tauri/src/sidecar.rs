@@ -18,7 +18,13 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 pub struct Sidecar {
-    active: Mutex<HashMap<u32, Option<oneshot::Sender<()>>>>,
+    requests: Mutex<Requests>,
+}
+
+#[derive(Default)]
+struct Requests {
+    active: HashMap<u32, Option<oneshot::Sender<()>>>,
+    shutting_down: bool,
 }
 
 #[derive(Deserialize)]
@@ -52,40 +58,48 @@ struct Reservation<'a> {
 
 impl Drop for Reservation<'_> {
     fn drop(&mut self) {
-        if let Ok(mut active) = self.service.active.lock() {
-            active.remove(&self.id);
+        if let Ok(mut requests) = self.service.requests.lock() {
+            requests.active.remove(&self.id);
         }
     }
 }
 
 impl Sidecar {
     pub fn cancel(&self, id: u32) {
-        if let Ok(mut active) = self.active.lock() {
-            if let Some(item) = active.get_mut(&id).and_then(Option::take) {
+        if let Ok(mut requests) = self.requests.lock() {
+            if let Some(item) = requests.active.get_mut(&id).and_then(Option::take) {
                 let _ = item.send(());
             }
         }
     }
 
-    pub fn cancel_all(&self) {
-        if let Ok(mut active) = self.active.lock() {
-            for sender in active.values_mut().filter_map(Option::take) {
+    #[cfg(windows)]
+    pub fn shutdown(&self) {
+        if let Ok(mut requests) = self.requests.lock() {
+            requests.shutting_down = true;
+            for sender in requests.active.values_mut().filter_map(Option::take) {
                 let _ = sender.send(());
             }
         }
     }
 
+    #[cfg(windows)]
     pub fn idle(&self) -> bool {
-        self.active.lock().is_ok_and(|items| items.is_empty())
+        self.requests
+            .lock()
+            .is_ok_and(|requests| requests.active.is_empty())
     }
 
     fn reserve(&self, id: u32) -> Result<(Reservation<'_>, oneshot::Receiver<()>), Error> {
-        let mut active = self.active.lock().map_err(|_| Error::Busy)?;
-        if active.len() >= 4 || active.contains_key(&id) {
+        let mut requests = self.requests.lock().map_err(|_| Error::Busy)?;
+        if requests.shutting_down {
+            return Err(Error::Cancelled);
+        }
+        if requests.active.len() >= 4 || requests.active.contains_key(&id) {
             return Err(Error::Busy);
         }
         let (sender, recv) = oneshot::channel();
-        active.insert(id, Some(sender));
+        requests.active.insert(id, Some(sender));
         Ok((Reservation { service: self, id }, recv))
     }
 
@@ -127,6 +141,9 @@ impl Sidecar {
         }
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
+        #[cfg(windows)]
+        let (mut child, _job) = crate::child_job::spawn(&mut command).await?;
+        #[cfg(not(windows))]
         let mut child = command.spawn()?;
         let result = tokio::select! {
             biased;
@@ -210,6 +227,20 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn shutdown_cancels_reserved_work_and_rejects_new_requests() {
+        let service = Sidecar::default();
+        let (ongoing, cancelled) = service.reserve(1).unwrap();
+        assert!(matches!(service.reserve(1), Err(Error::Busy)));
+        service.shutdown();
+        cancelled.await.unwrap();
+        assert!(matches!(service.reserve(2), Err(Error::Cancelled)));
+        assert!(!service.idle());
+        drop(ongoing);
+        assert!(service.idle());
+        assert!(matches!(service.reserve(1), Err(Error::Cancelled)));
+    }
+
+    #[tokio::test]
     async fn real_python_stream_exit_and_independent_requests() {
         let path = std::env::var_os("NAIWA_M1_PYTHON_FIXTURE")
             .expect("set packaged fixture path in Windows suite");
@@ -280,5 +311,27 @@ mod tests {
             .await
             .unwrap();
         assert!(service.idle());
+    }
+
+    #[tokio::test]
+    async fn shutdown_reaps_a_real_busy_fixture() {
+        let path = std::env::var_os("NAIWA_M1_PYTHON_FIXTURE").expect("set packaged fixture path");
+        let service = Sidecar::default();
+        let running = service.stream_at(
+            Path::new(&path),
+            7,
+            "关闭测试",
+            |_| Ok(()),
+            Some("--stall-test"),
+            TIMEOUT,
+        );
+        let stop = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            service.shutdown();
+        };
+        let (result, ()) = tokio::join!(running, stop);
+        assert_eq!(result, Err(Error::Cancelled));
+        assert!(service.idle());
+        assert!(matches!(service.reserve(8), Err(Error::Cancelled)));
     }
 }
