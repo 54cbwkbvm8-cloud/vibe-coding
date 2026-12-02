@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from PIL import ImageGrab
+from PIL import Image, ImageChops, ImageGrab
 
 user = ctypes.WinDLL('user32', use_last_error=True)
 user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
@@ -103,7 +103,7 @@ def rect(hwnd):
     return (bounds.left, bounds.top, bounds.right, bounds.bottom)
 
 
-def screenshot(hwnd, output):
+def screenshot(hwnd, output, outer_frame=False):
     if not user.IsWindowVisible(hwnd):
         return False
     left, top, right, bottom = bounds = rect(hwnd)
@@ -127,10 +127,39 @@ def screenshot(hwnd, output):
         colors = image.resize((64, 48)).getcolors(3072)
         if colors is not None and len(colors) < 15:
             return False
+        if not outer_frame:
+            margin = max(16, int(user.GetDpiForWindow(hwnd) * 15 / 96))
+            image = image.crop((margin, margin, image.width - margin, image.height - margin))
         image.save(output)
         return True
     finally:
         user.DestroyWindow(backdrop)
+
+
+def sample_motion(hwnd, output, name, seconds):
+    destination = output / 'frames' / name
+    destination.mkdir(parents=True, exist_ok=True)
+    frames = []
+    timestamps = []
+    started = time.perf_counter()
+    while time.perf_counter() - started < seconds and user.IsWindowVisible(hwnd):
+        frame = destination / f'{len(frames) + 1:02}.png'
+        before = time.perf_counter()
+        if screenshot(hwnd, frame):
+            with Image.open(frame) as captured:
+                image = captured.convert('RGB')
+            image.thumbnail((850, 650))
+            if not frames or ImageChops.difference(image, frames[-1]).getbbox():
+                frames.append(image)
+                timestamps.append(time.perf_counter())
+        remaining = 0.08 - (time.perf_counter() - before)
+        if remaining > 0:
+            time.sleep(remaining)
+    if len(frames) >= 2:
+        intervals = [max(50, round((end - start) * 1000)) for start, end in zip(timestamps, timestamps[1:])]
+        frames[0].save(output / f'{name}.gif', save_all=True, append_images=frames[1:],
+                       duration=[*intervals, 520], loop=0)
+        print('CAPTURE', f'{name}.gif', 'distinct_frames', len(frames), flush=True)
 
 
 def point(name, hwnd=None, scroll=False):
@@ -239,16 +268,34 @@ def tray_exit(pid):
     bounds = wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
     chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
-    if chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]:
+    dormant = chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]
+    if dormant:
         click(*chevron)
-        bounds = wait_for(lambda: (b if (b := tray_rect(pid)) != bounds else None), 'Tray icon never moved out of overflow')
-    click((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2, right=True)
-    popup = wait_for(lambda: user.FindWindowW('#32768', None), 'Owned tray popup not opened')
+
+    def visible_tray_icon():
+        overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
+        if overflow and user.IsWindowVisible(overflow):
+            hit = point(TITLE, overflow)
+            if hit:
+                return hit
+        return point(TITLE, taskbar) if not dormant else None
+
+    # Shell_NotifyIconGetRect can update before the notification flyout will
+    # accept mouse input. The icon's actual accessible element is the barrier.
+    coords = wait_for(visible_tray_icon, 'M1 tray item is not interactable', timeout=13)
+    click(*coords, right=True)
+    popup = wait_for(lambda: user.FindWindowW('#32768', None), 'Owned tray popup not opened', timeout=8)
     owner = w.DWORD()
     user.GetWindowThreadProcessId(popup, ctypes.byref(owner))
     assert owner.value == pid, 'Popup does not belong to M1'
-    keys(0x23)
-    keys(0x0D)
+    # This owned native popup contains exactly three entries, with Quit last.
+    # Clicking the last row also exercises Win32 menu selection when UIA cannot
+    # expose the popup contents.
+    left, top, right, bottom = rect(popup)
+    x, y = (left + right) // 2, bottom - max(4, (bottom - top) // 6)
+    hit = user.WindowFromPoint(w.POINT(x, y))
+    assert hit == popup or user.GetAncestor(hit, 2) == popup
+    click(x, y)
 
 
 def activation_checks(hwnd):
@@ -257,9 +304,20 @@ def activation_checks(hwnd):
     keys(*HOTKEY)
     wait_for(lambda: not user.IsWindowVisible(hwnd), 'Passive window did not hide')
     title = 'M1 synthetic focus fixture'
-    program = ("import tkinter as tk; window=tk.Tk(); window.title('M1 synthetic focus fixture'); "
-               "window.geometry('260x130+32+32'); tk.Label(window, text='M1 focus fixture').pack(expand=True); window.mainloop()")
-    helper = subprocess.Popen([sys.executable, '-c', program], creationflags=subprocess.CREATE_NO_WINDOW)
+    program = """
+Add-Type -AssemblyName System.Windows.Forms
+$form=New-Object Windows.Forms.Form
+$form.Text='M1 synthetic focus fixture'
+$form.StartPosition='Manual'
+$form.Left=32
+$form.Top=32
+$form.Width=260
+$form.Height=130
+[Windows.Forms.Application]::Run($form)
+"""
+    encoded = base64.b64encode(program.encode('utf-16-le')).decode('ascii')
+    helper = subprocess.Popen(['powershell.exe', '-NoProfile', '-STA', '-NonInteractive', '-EncodedCommand', encoded],
+                              creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         backdrop = wait_for(lambda: find(title, helper.pid), 'Synthetic focus fixture did not open')
         left, top, right, bottom = rect(backdrop)
@@ -401,6 +459,7 @@ def main():
         if screenshot(hwnd, output / 'native-gallery-dark.png'):
             print('CAPTURE native-gallery-dark.png', flush=True)
         click_named('当前对话', hwnd)
+        wait_for(lambda: point('输入你的问题', hwnd), 'Dark editor not accessible')
         if screenshot(hwnd, output / 'native-chat-dark.png'):
             print('CAPTURE native-chat-dark.png', flush=True)
         if not args.content_only:
@@ -410,6 +469,7 @@ def main():
         click_named('输入你的问题', hwnd)
         unicode_input('合成中文 🐸')
         keys(0x0D)
+        sample_motion(hwnd, output, 'native-python-stream', 1.5)
         wait_for(lambda: point('分片通过 Rust 送达。', hwnd), 'Python text did not reach WebView2', timeout=25)
         print('PASS React → Rust → packaged x64 Python → Rust → React streaming', flush=True)
 
@@ -426,7 +486,9 @@ def main():
         wait_for(lambda: user.IsWindowVisible(pet), 'Pet did not show')
         print('PASS C# test pet started and responded to owned bridge visibility commands', flush=True)
 
-        click_named('关闭窗口', hwnd)
+        close_coords = wait_for(lambda: point('关闭窗口', hwnd), 'Window close control not accessible')
+        click(*close_coords)
+        sample_motion(hwnd, output, 'native-window-close', 0.3)
         wait_for(lambda: not user.IsWindowVisible(hwnd), 'Close did not hide')
         assert proc.poll() is None
         tray_exit(proc.pid)

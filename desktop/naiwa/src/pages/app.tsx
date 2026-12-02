@@ -1,5 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, MotionConfig, useAnimationControls, useReducedMotion } from 'motion/react'
 import { lazy, Suspense, useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
 import { ChatBubble, Composer } from '../components/chat'
 import { Icon } from '../components/icons'
@@ -27,6 +27,8 @@ export function App() {
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const [lessMotion, setLessMotion] = useState(false)
   const systemReduce = useReducedMotion()
+  const shellMotion = useAnimationControls()
+  const isClosing = useRef(false)
   const [page, setPage] = useState<Page>('chat')
   const [{ messages, exchange }, dispatch] = useReducer(conversation, { messages: sample, exchange: null })
   const [sidebar, setSidebar] = useState(true)
@@ -49,6 +51,11 @@ export function App() {
   }, [])
 
   useEffect(() => { setDesignTokens(mode, reduced) }, [mode, reduced])
+  useEffect(() => {
+    if (!nativeWindow) return
+    if (reduced) shellMotion.set({ opacity: 1, scale: 1 })
+    else void shellMotion.start({ opacity: 1, scale: 1, transition: { duration: 0.14, ease: 'easeOut' } })
+  }, [reduced, shellMotion])
   useEffect(() => () => active.current?.controller.abort(), [])
   useEffect(() => {
     if (busy && list.current) list.current.scrollTop = list.current.scrollHeight
@@ -97,8 +104,20 @@ export function App() {
     void action().catch(error => setNotice(safeMessage(error)))
   }
 
+  async function closeWindow() {
+    if (!nativeWindow || isClosing.current) return
+    isClosing.current = true
+    try {
+      if (!reduced) await shellMotion.start({ opacity: 0, scale: 0.98, transition: { duration: 0.12, ease: 'easeIn' } })
+      await nativeWindow.close()
+    } finally {
+      shellMotion.set({ opacity: 1, scale: 1 })
+      isClosing.current = false
+    }
+  }
+
   return <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
-    <div className="shell flex h-dvh flex-col overflow-hidden" data-native={nativeWindow ? 'yes' : undefined}>
+    <motion.div initial={nativeWindow && !reduced ? { opacity: 0, scale: 0.98 } : false} animate={shellMotion} className="shell flex h-dvh flex-col overflow-hidden" data-native={nativeWindow ? 'yes' : undefined}>
       {nativeWindow && resizeDirections.map(direction => <div aria-hidden="true" key={direction} className={`resize resize-${direction.toLowerCase()}`}
         onPointerDown={event => { if (event.button === 0) runWindowAction(() => nativeWindow.startResizeDragging(direction)) }} />)}
       <header className="title flex shrink-0 items-center justify-between" data-tauri-drag-region>
@@ -106,7 +125,7 @@ export function App() {
           <strong data-tauri-drag-region>奶蛙的荣光</strong></div>
         {nativeWindow && <div className="flex gap-1"><IconButton aria-label="最小化" onClick={() => runWindowAction(() => nativeWindow.minimize())}><Icon name="minus" /></IconButton>
           <IconButton aria-label="最大化或还原" onClick={() => runWindowAction(() => nativeWindow.toggleMaximize())}><Icon name="maximize" /></IconButton>
-          <IconButton aria-label="关闭窗口" onClick={() => runWindowAction(() => nativeWindow.close())}><Icon name="close" /></IconButton></div>}
+          <IconButton aria-label="关闭窗口" onClick={() => runWindowAction(closeWindow)}><Icon name="close" /></IconButton></div>}
       </header>
       {notice && <p role="status" className="window-error">{notice}</p>}
       <div className="workspace flex min-h-0 flex-1">
@@ -141,6 +160,6 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
-    </div>
+    </motion.div>
   </MotionConfig>
 }

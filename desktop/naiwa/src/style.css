@@ -24,7 +24,7 @@ aside { width: min(235px, 34vw); padding: 16px 12px; gap: 6px; background: var(-
 .nav[aria-current=page], .send:not(:disabled) { background: var(--accent); color: var(--accentText); }
 .control { background: var(--control); border: 1px solid var(--controlBorder); }
 .column { width: min(100%, 720px); margin-inline: auto; }
-.conversation, .settings { overflow: auto; scrollbar-gutter: stable; padding: 28px clamp(16px, 4vw, 42px); }
+.conversation, .settings { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--controlBorder) transparent; scrollbar-gutter: stable; padding: 28px clamp(16px, 4vw, 42px); }
 .conversation { flex: 1; }
 h1 { margin: 0; font-size: 22px; font-weight: 650; }
 h2 { margin: 24px 0 5px; font-size: 16px; font-weight: 620; }
@@ -89,7 +89,10 @@ body:has(.shell[data-native=yes]) { background: transparent; }
 .ui-primary { background: var(--accent); color: var(--accentText); }
 .ui-primary:hover:not(:disabled) { background: var(--accentHover); }
 .ui-icon { width: var(--ui-control-height); padding: 0; flex: none; }
-.ui-button.nav { width: 100%; justify-content: flex-start; }
+.ui-button.nav { width: 100%; justify-content: flex-start; white-space: nowrap; }
+@media (max-width: 550px) {
+  .ui-button.nav { padding-inline: 6px; gap: 5px; }
+}
 .ui-field {
   min-height: var(--ui-control-height); padding: 5px 9px;
   color: var(--text); background: var(--field); border: 1px solid var(--controlBorder); border-radius: var(--radius);

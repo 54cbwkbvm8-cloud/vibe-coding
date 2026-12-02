@@ -103,6 +103,8 @@ try {
     assert.ok(await run('document.documentElement.scrollWidth === innerWidth && document.querySelector("textarea").getBoundingClientRect().right < innerWidth'))
   }
   await size(470, 680)
+  assert.ok(await run(`[...document.querySelectorAll('aside .nav')].every(node =>
+    getComputedStyle(node).whiteSpace === 'nowrap' && node.scrollWidth <= node.clientWidth)`))
   await capture('browser-chat-narrow.png')
   console.log('PASS four browser DPR values and responsive width')
 

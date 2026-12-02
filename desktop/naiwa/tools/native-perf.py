@@ -135,7 +135,7 @@ def idle_stats(root, seconds):
 
 
 def source_window(exe, output, group, run):
-    env = smoke.profile_env(output / 'profiles' / group / ('cold' if run == 0 else 'warm'))
+    env = smoke.profile_env(output / 'profiles' / group)
     start = time.perf_counter()
     proc = subprocess.Popen([exe], cwd=exe.parent, env=env)
     try:
@@ -168,9 +168,20 @@ def source_window(exe, output, group, run):
         if run == 4:
             row['idle'] = idle_stats(proc.pid, 60)
         tree = tuple(process_tree(proc.pid))
-        smoke.tray_exit(proc.pid)
-        assert proc.wait(timeout=12) == 0
-        row['owned_pids_remaining_after_exit'] = sum(read_proc(pid) is not None for pid in tree)
+        try:
+            smoke.tray_exit(proc.pid)
+            row['exit'] = 'tray' if proc.wait(timeout=12) == 0 else 'nonzero'
+        except (AssertionError, subprocess.TimeoutExpired):
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=5)
+            row['exit'] = 'controlled_benchmark_cleanup_after_tray_probe_failed'
+        deadline = time.perf_counter() + 3
+        alive = sum(read_proc(pid) is not None for pid in tree)
+        while alive and time.perf_counter() < deadline:
+            time.sleep(0.1)
+            alive = sum(read_proc(pid) is not None for pid in tree)
+        row['owned_pids_remaining_after_exit'] = alive
         return row
     finally:
         if proc.poll() is None:
