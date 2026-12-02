@@ -8,10 +8,6 @@ use tauri::{
     WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE,
-};
 
 #[derive(Default)]
 pub struct Policies {
@@ -79,32 +75,9 @@ pub fn window_policy(
 }
 
 fn set_passive(window: &WebviewWindow, passive: bool) -> Result<(), Error> {
-    let hwnd = window.hwnd().map_err(|_| Error::Io)?.0;
-    // This HWND comes from our own Tauri window. Read back the setting so failure is observable.
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let flag = WS_EX_NOACTIVATE as isize;
-        let next = if passive { style | flag } else { style & !flag };
-        if style != next {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
-            if SetWindowPos(
-                hwnd,
-                std::ptr::null_mut(),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            ) == 0
-            {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
-                return Err(Error::Io);
-            }
-        }
-        if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & flag != 0) != passive {
-            return Err(Error::Io);
-        }
-    }
+    // Let the window runtime own both focusability and visibility. Native
+    // ShowWindow calls would leave Tao's VISIBLE flag stale until a style change.
+    window.set_focusable(!passive).map_err(|_| Error::Io)?;
     window
         .state::<Policies>()
         .passive
@@ -120,13 +93,11 @@ pub fn show(app: &AppHandle, explicit: bool) {
         return;
     };
     if !explicit && app.state::<Policies>().passive.load(Ordering::Relaxed) {
-        if let Ok(hwnd) = window.hwnd() {
-            unsafe { ShowWindow(hwnd.0, SW_SHOWNOACTIVATE) };
-        }
+        let _ = window.show();
         return;
     }
-    if explicit {
-        let _ = set_passive(&window, false);
+    if explicit && set_passive(&window, false).is_err() {
+        return;
     }
     let _ = window.unminimize();
     let _ = window.show();
