@@ -25,8 +25,8 @@ def hotkey_state(hwnd, visible):
     assert smoke.find() == hwnd
 
 def open_settings(hwnd, scroll_to_pet=False):
-    smoke.click_named('设置', hwnd)
-    smoke.wait_for(lambda: smoke.point('浅色', hwnd), 'Settings theme controls missing')
+    smoke.invoke_named('设置', hwnd)
+    smoke.wait_for(lambda: smoke.point('Windows 窗口', hwnd), 'Settings window controls missing')
     if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
         return
     left, top, right, bottom = smoke.rect(hwnd)
@@ -41,7 +41,7 @@ def open_settings(hwnd, scroll_to_pet=False):
 def pet_start(hwnd):
     open_settings(hwnd, scroll_to_pet=True)
     before = time.perf_counter()
-    smoke.click_named('启动桌宠', hwnd)
+    smoke.invoke_named('启动桌宠', hwnd)
     pet = smoke.wait_for(lambda: smoke.find('NaiwaDesktop.Source.v1'), 'Pet HWND missing', timeout=30)
     smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Pet authentication missing', timeout=30)
     return pet, round(time.perf_counter()-before, 3)
@@ -100,7 +100,7 @@ def idle_soak(root, hwnd, pet, seconds):
     hotkey_state(hwnd, True)
     open_settings(hwnd, scroll_to_pet=True)
     smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Trusted pet not visible after idle')
-    smoke.click_named('当前对话', hwnd)
+    smoke.invoke_named('当前对话', hwnd)
     event('soak_complete', scenario='idle', elapsed_seconds=round(time.perf_counter()-began, 3))
 
 def interact(hwnd, pet, rng, iteration):
@@ -136,7 +136,7 @@ def run(exe, output, args, sample):
                 pet, pet_trusted, stream = None, None, {}
                 if args.group == 'C':
                     pet, pet_trusted = pet_start(hwnd)
-                    smoke.click_named('当前对话', hwnd)
+                    smoke.invoke_named('当前对话', hwnd)
                 if args.group in ('B', 'C') and args.exit != 'during-stream':
                     stream = send(hwnd)
                 event('startup', sample=sample, group=args.group,

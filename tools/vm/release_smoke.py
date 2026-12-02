@@ -180,6 +180,16 @@ def activate_tray_item(env, label, pid, pet_handle):
         assert window_at(button) == taskbar, 'notification-area chevron is covered'
         click(*button)
     point = wait_for(interactable_icon, 'packaged tray icon is covered or still in closed overflow')
+    shell_window = window_at(point)
+    shell_pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(shell_window, ctypes.byref(shell_pid))
+    labelled = automation_matches(('奶蛙的荣光',), env, shell_pid.value).get('奶蛙的荣光')
+    bounds = pet_tray_rect(pet_handle)
+    if (labelled and bounds is not None
+            and bounds.left <= labelled[0] < bounds.right and bounds.top <= labelled[1] < bounds.bottom
+            and window_at(labelled) == shell_window):
+        point = labelled
+    assert window_at(point) == shell_window, 'owned tray icon is covered'
     click(*point, right=True)
 
     def menu_action():

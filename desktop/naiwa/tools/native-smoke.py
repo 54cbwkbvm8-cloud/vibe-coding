@@ -84,6 +84,15 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
    }
    if($node.Current.IsOffscreen){continue}
  }
+ if(__INVOKE__){
+   $invoke=$null
+   if($node.Current.IsEnabled -and $node.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)){
+     $invoke.Invoke()
+     Write-Output '0|0'
+     return
+   }
+   continue
+ }
  $r=$node.Current.BoundingRectangle
  if($r.Width -gt 0 -and $r.Height -gt 0){
    $coords=('{0}|{1}' -f ([int]($r.X+$r.Width/2)),([int]($r.Y+$r.Height/2)))
@@ -191,8 +200,13 @@ def sample_motion(hwnd, output, name, seconds):
         print('CAPTURE', f'{name}.gif', 'distinct_frames', len(frames), flush=True)
 
 
-def point(name, hwnd=None, scroll=False):
-    script = UIA.replace('__HANDLE__', str(hwnd or 0)).replace('__NAME__', name).replace('__SCROLL__', '$true' if scroll else '$false')
+def point(name, hwnd=None, scroll=False, invoke=False):
+    script = (
+        UIA.replace('__HANDLE__', str(hwnd or 0))
+        .replace('__NAME__', name.replace("'", "''"))
+        .replace('__SCROLL__', '$true' if scroll else '$false')
+        .replace('__INVOKE__', '$true' if invoke else '$false')
+    )
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
     try:
         response = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
@@ -215,6 +229,13 @@ def click(x, y, right=False):
 def click_named(name, hwnd=None, right=False):
     coords = wait_for(lambda: point(name, hwnd, scroll=hwnd is not None), name, timeout=12)
     click(*coords, right=right)
+
+
+def invoke_named(name, hwnd):
+    # WebView2 follows the accessible action for real semantic buttons. Use
+    # pointer tests separately for focus, resize, tray and capture.
+    wait_for(lambda: point(name, hwnd, scroll=True, invoke=True),
+             f'Owned accessibility action missing: {name}', timeout=12)
 
 
 def keys(*codes):
@@ -314,13 +335,18 @@ def select_tray_item(pid, item, before_selection=None):
         left, top, right, bottom = bounds
         if chevron and left <= chevron[0] < right and top <= chevron[1] < bottom:
             return None
-        x, y = (left + right) // 2, (top + bottom) // 2
-        hit = user.WindowFromPoint(w.POINT(x, y))
-        root = user.GetAncestor(hit, 2)
         overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
-        if root and root in (taskbar, overflow):
-            return x, y
-        return None
+        midpoint = ((left + right) // 2, (top + bottom) // 2)
+        mid_hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*midpoint)), 2)
+        if not mid_hit or mid_hit not in (taskbar, overflow):
+            return None
+        # A rectangle can be known before its XAML button has repainted.
+        labelled = point(TITLE, mid_hit)
+        if labelled and left <= labelled[0] < right and top <= labelled[1] < bottom:
+            hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*labelled)), 2)
+            if hit == mid_hit:
+                return labelled
+        return midpoint
 
     def owned_menu():
         popup = user.FindWindowExW(None, None, '#32768', None)
