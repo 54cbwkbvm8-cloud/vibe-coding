@@ -1,0 +1,44 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "奶蛙的荣光 M1",
+  "version": "0.2.0",
+  "identifier": "com.naiwa.glory.migration",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "奶蛙的荣光 M1",
+        "width": 1000,
+        "height": 700,
+        "minWidth": 460,
+        "minHeight": 400,
+        "decorations": false,
+        "resizable": true,
+        "alwaysOnTop": true,
+        "transparent": true,
+        "devtools": false,
+        "create": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "main-window"
+      ],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'",
+      "devCsp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "app.ico"
+    ]
+  }
+}

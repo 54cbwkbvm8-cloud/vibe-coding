@@ -1,0 +1,449 @@
+"""Exercise the M1 release in an interactive Windows session using synthetic data."""
+from __future__ import annotations
+
+import argparse
+import base64
+import ctypes
+from ctypes import wintypes as w
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import time
+
+from PIL import ImageGrab
+
+user = ctypes.WinDLL('user32', use_last_error=True)
+user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
+user.FindWindowW.restype = w.HWND
+user.GetForegroundWindow.restype = w.HWND
+user.GetWindowLongPtrW.argtypes = (w.HWND, ctypes.c_int)
+user.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+user.SetForegroundWindow.argtypes = (w.HWND,)
+user.GetDpiForWindow.argtypes = (w.HWND,)
+user.GetWindowRect.argtypes = (w.HWND, ctypes.POINTER(w.RECT))
+user.GetWindowThreadProcessId.argtypes = (w.HWND, ctypes.POINTER(w.DWORD))
+user.SetProcessDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
+user.IsWindowVisible.argtypes = (w.HWND,)
+user.IsIconic.argtypes = (w.HWND,)
+user.IsZoomed.argtypes = (w.HWND,)
+user.PostMessageW.argtypes = (w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+user.RegisterHotKey.argtypes = (w.HWND, ctypes.c_int, w.UINT, w.UINT)
+user.UnregisterHotKey.argtypes = (w.HWND, ctypes.c_int)
+user.CreateWindowExW.argtypes = (w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD,
+                                 ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                 w.HWND, w.HMENU, w.HINSTANCE, ctypes.c_void_p)
+user.CreateWindowExW.restype = w.HWND
+user.DestroyWindow.argtypes = (w.HWND,)
+user.SetWindowPos.argtypes = (w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT)
+user.WindowFromPoint.argtypes = (w.POINT,)
+user.WindowFromPoint.restype = w.HWND
+user.GetAncestor.argtypes = (w.HWND, w.UINT)
+user.GetAncestor.restype = w.HWND
+user.ClientToScreen.argtypes = (w.HWND, ctypes.POINTER(w.POINT))
+user.UpdateWindow.argtypes = (w.HWND,)
+
+TITLE = '奶蛙的荣光 M1'
+HOTKEY = (0x11, 0x12, 0x79)
+NO_ACTIVATE = 0x08000000
+TOPMOST = 0x8
+
+UIA = r'''
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$root=if(__HANDLE__){[Windows.Automation.AutomationElement]::FromHandle([IntPtr]__HANDLE__)}else{[Windows.Automation.AutomationElement]::RootElement}
+$condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'__NAME__')
+$fallback=$null
+foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+ if($node.Current.IsOffscreen){
+   $scroll=$null
+   if(__SCROLL__ -and $node.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern,[ref]$scroll)){
+     $scroll.ScrollIntoView()
+   }
+   if($node.Current.IsOffscreen){continue}
+ }
+ $r=$node.Current.BoundingRectangle
+ if($r.Width -gt 0 -and $r.Height -gt 0){
+   $coords=('{0}|{1}' -f ([int]($r.X+$r.Width/2)),([int]($r.Y+$r.Height/2)))
+   if($node.Current.IsKeyboardFocusable -and $node.Current.IsEnabled){
+     Write-Output $coords
+     return
+   }
+   if(!$fallback){$fallback=$coords}
+ }
+}
+if($fallback){Write-Output $fallback}
+'''
+
+def wait_for(predicate, label, timeout=20):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.04)
+    raise AssertionError(label)
+
+
+def find(title=TITLE, pid=None):
+    hwnd = user.FindWindowW(None, title)
+    owner = w.DWORD()
+    if hwnd:
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if pid is None or owner.value == pid:
+            return hwnd
+    return None
+
+
+def rect(hwnd):
+    bounds = w.RECT()
+    assert user.GetWindowRect(hwnd, ctypes.byref(bounds))
+    return (bounds.left, bounds.top, bounds.right, bounds.bottom)
+
+
+def screenshot(hwnd, output):
+    if not user.IsWindowVisible(hwnd):
+        return False
+    left, top, right, bottom = bounds = rect(hwnd)
+    # The WebView2 compositor is not captured by PrintWindow on this VM. Cover the
+    # target region with an owned white backdrop before grabbing the visible pixels.
+    backdrop = user.CreateWindowExW(0x08000088, 'STATIC', '', 0x80000006,
+                                     left, top, right - left, bottom - top, None, None, None, None)
+    if not backdrop:
+        return False
+    try:
+        if not user.SetWindowPos(backdrop, hwnd, left, top, right - left, bottom - top, 0x0050):
+            return False
+        user.UpdateWindow(backdrop)
+        ctypes.windll.dwmapi.DwmFlush()
+        for x in (left + 1, (left + right) // 2, right - 2):
+            for y in (top + 1, (top + bottom) // 2, bottom - 2):
+                hit = user.WindowFromPoint(w.POINT(x, y))
+                if user.GetAncestor(hit, 2) not in (hwnd, backdrop):
+                    return False
+        image = ImageGrab.grab(bbox=bounds, include_layered_windows=True, all_screens=True)
+        colors = image.resize((64, 48)).getcolors(3072)
+        if colors is not None and len(colors) < 15:
+            return False
+        image.save(output)
+        return True
+    finally:
+        user.DestroyWindow(backdrop)
+
+
+def point(name, hwnd=None, scroll=False):
+    script = UIA.replace('__HANDLE__', str(hwnd or 0)).replace('__NAME__', name).replace('__SCROLL__', '$true' if scroll else '$false')
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    try:
+        response = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+                                  check=True, capture_output=True, encoding='utf-8', timeout=8,
+                                  creationflags=subprocess.CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return None
+    line = response.stdout.strip()
+    return tuple(map(int, line.split('|'))) if line else None
+
+
+def click(x, y, right=False):
+    assert user.SetCursorPos(x, y)
+    time.sleep(0.045)
+    for event in ((8, 16) if right else (2, 4)):
+        user.mouse_event(event, 0, 0, 0, 0)
+        time.sleep(0.03)
+
+
+def click_named(name, hwnd=None, right=False):
+    coords = wait_for(lambda: point(name, hwnd, scroll=hwnd is not None), name, timeout=12)
+    click(*coords, right=right)
+
+
+def keys(*codes):
+    for code in codes:
+        user.keybd_event(code, 0, 0, 0)
+    for code in reversed(codes):
+        user.keybd_event(code, 0, 2, 0)
+
+
+class Keyboard(ctypes.Structure):
+    _fields_ = [('vk', w.WORD), ('scan', w.WORD), ('flags', w.DWORD), ('time', w.DWORD), ('extra', ctypes.c_size_t)]
+
+
+class Mouse(ctypes.Structure):
+    _fields_ = [('x', w.LONG), ('y', w.LONG), ('data', w.DWORD), ('flags', w.DWORD), ('time', w.DWORD), ('extra', ctypes.c_size_t)]
+
+
+class InputData(ctypes.Union):
+    _fields_ = [('keyboard', Keyboard), ('mouse', Mouse)]
+
+
+class Input(ctypes.Structure):
+    _fields_ = [('kind', w.DWORD), ('data', InputData)]
+
+
+def shortcut_unavailable():
+    ctypes.set_last_error(0)
+    if user.RegisterHotKey(None, 754, 3, HOTKEY[-1]):
+        user.UnregisterHotKey(None, 754)
+        return False
+    return ctypes.get_last_error() == 1409
+
+
+def unicode_input(text):
+    raw = text.encode('utf-16-le')
+    values = [Input(1, InputData(keyboard=Keyboard(0, code, flags))) for code in struct.unpack(f'<{len(raw)//2}H', raw) for flags in (4, 6)]
+    array = (Input * len(values))(*values)
+    assert user.SendInput(len(array), array, ctypes.sizeof(Input)) == len(array)
+
+
+def profile_env(profile):
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith(('NAIWA_', 'WEBVIEW2_', 'QT_', 'PYTHON'))}
+    windows = Path(os.environ['SystemRoot'])
+    profile.mkdir(parents=True, exist_ok=True)
+    env.update(APPDATA=str(profile / 'Roaming'), LOCALAPPDATA=str(profile / 'Local'),
+               PATH=os.pathsep.join(map(str, (windows / 'System32', windows))),
+               WEBVIEW2_USER_DATA_FOLDER=str(profile / 'webview'))
+    return env
+
+
+class NotifyIconIdentifier(ctypes.Structure):
+    _fields_ = [('size', w.DWORD), ('window', w.HWND), ('id', w.UINT), ('guid', ctypes.c_byte * 16)]
+
+
+def tray_rect(pid):
+    callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    user.EnumWindows.argtypes = (callback, w.LPARAM)
+    read = ctypes.windll.shell32.Shell_NotifyIconGetRect
+    read.argtypes = (ctypes.POINTER(NotifyIconIdentifier), ctypes.POINTER(w.RECT))
+    found = []
+
+    @callback
+    def visit(hwnd, _):
+        owner = w.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            for icon_id in range(8):
+                icon = NotifyIconIdentifier(ctypes.sizeof(NotifyIconIdentifier), hwnd, icon_id)
+                bounds = w.RECT()
+                if read(ctypes.byref(icon), ctypes.byref(bounds)) == 0:
+                    found.append((bounds.left, bounds.top, bounds.right, bounds.bottom))
+                    return False
+        return True
+
+    user.EnumWindows(visit, 0)
+    return found[0] if found else None
+
+
+def tray_exit(pid):
+    bounds = wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
+    taskbar = user.FindWindowW('Shell_TrayWnd', None)
+    chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
+    if chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]:
+        click(*chevron)
+        bounds = wait_for(lambda: (b if (b := tray_rect(pid)) != bounds else None), 'Tray icon never moved out of overflow')
+    click((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2, right=True)
+    popup = wait_for(lambda: user.FindWindowW('#32768', None), 'Owned tray popup not opened')
+    owner = w.DWORD()
+    user.GetWindowThreadProcessId(popup, ctypes.byref(owner))
+    assert owner.value == pid, 'Popup does not belong to M1'
+    keys(0x23)
+    keys(0x0D)
+
+
+def activation_checks(hwnd):
+    click_named('唤出时不抢焦点', hwnd)
+    assert user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE
+    keys(*HOTKEY)
+    wait_for(lambda: not user.IsWindowVisible(hwnd), 'Passive window did not hide')
+    title = 'M1 synthetic focus fixture'
+    program = ("import tkinter as tk; window=tk.Tk(); window.title('M1 synthetic focus fixture'); "
+               "window.geometry('260x130+32+32'); tk.Label(window, text='M1 focus fixture').pack(expand=True); window.mainloop()")
+    helper = subprocess.Popen([sys.executable, '-c', program], creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        backdrop = wait_for(lambda: find(title, helper.pid), 'Synthetic focus fixture did not open')
+        left, top, right, bottom = rect(backdrop)
+        click((left + right) // 2, (top + bottom) // 2)
+        wait_for(lambda: user.GetForegroundWindow() == backdrop, 'Synthetic fixture did not acquire focus')
+        keys(*HOTKEY)
+        wait_for(lambda: user.IsWindowVisible(hwnd), 'Passive window did not appear')
+        assert user.GetForegroundWindow() == backdrop, 'Passive window stole focus'
+        click_named('当前对话', hwnd)
+        click_named('输入你的问题', hwnd)
+        wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Explicit input did not activate application')
+        assert not user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE
+    finally:
+        if helper.poll() is None:
+            helper.terminate()
+            helper.wait(5)
+
+def drag(x, y, dx, dy):
+    assert user.SetCursorPos(x, y)
+    time.sleep(0.08)
+    user.mouse_event(2, 0, 0, 0, 0)
+    for step in range(1, 8):
+        user.SetCursorPos(x + dx * step // 7, y + dy * step // 7)
+        time.sleep(0.04)
+    user.mouse_event(4, 0, 0, 0, 0)
+
+
+def geometry_checks(hwnd):
+    click_named('最大化或还原', hwnd)
+    wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
+    click_named('最大化或还原', hwnd)
+    wait_for(lambda: not user.IsZoomed(hwnd), 'Restore did not change native HWND')
+    click_named('最小化', hwnd)
+    wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
+    keys(*HOTKEY)
+    wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Hotkey did not restore minimized window')
+    left, top, right, bottom = rect(hwnd)
+    drag((left + right) // 2, top + 30, 18, 20)
+    wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
+    left, top, right, bottom = rect(hwnd)
+    drag(right - 4, (top + bottom) // 2, -56, 0)
+    wait_for(lambda: rect(hwnd)[2] < right, 'East resize did not change HWND width')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--content-only', action='store_true', help='Exercise themes, Python, C# and tray independently of the window scenario.')
+    args = parser.parse_args()
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    env = profile_env(output / 'profile')
+    exe = args.bundle.resolve() / 'naiwa-modern.exe'
+    assert not find(), 'An M1 window already exists. Preserve its session.'
+    assert not find('NaiwaDesktop.Source.v1'), 'A desktop pet already exists. Preserve its session.'
+    cursor = w.POINT()
+    user.GetCursorPos(ctypes.byref(cursor))
+    acquired = not args.content_only and bool(user.RegisterHotKey(None, 753, 0x3, HOTKEY[-1]))
+    assert args.content_only or acquired, 'Hotkey occupied outside this test.'
+    proc = None
+    duplicate = None
+    try:
+        started = time.perf_counter()
+        proc = subprocess.Popen([exe], env=env, cwd=exe.parent)
+        hwnd = wait_for(lambda: find(pid=proc.pid), 'Tauri native HWND did not open', timeout=35)
+        created = time.perf_counter() - started
+        wait_for(lambda: user.IsWindowVisible(hwnd), 'Tauri native HWND did not become visible')
+        wait_for(lambda: point('输入你的问题', hwnd), 'WebView2 composer was not accessible', timeout=40)
+        interactive = time.perf_counter() - started
+        # Tao retains WS_CAPTION to cooperate with native resizing. The absence of
+        # a rendered titlebar is reflected in client-area geometry, not that bit.
+        origin = w.POINT()
+        assert user.ClientToScreen(hwnd, ctypes.byref(origin))
+        client_top = origin.y - rect(hwnd)[1]
+        assert 0 <= client_top <= max(4, user.GetDpiForWindow(hwnd) // 24), 'Unexpected non-client caption height'
+        assert user.GetWindowLongPtrW(hwnd, -20) & TOPMOST
+        print(json.dumps({'native': True, 'dpi': user.GetDpiForWindow(hwnd), 'bounds': rect(hwnd),
+                          'hwnd_seconds': round(created, 3), 'input_ready_seconds': round(interactive, 3)}), flush=True)
+        print('PASS AMD64 packaged window loaded WebView2 and owned a topmost frameless HWND', flush=True)
+        if screenshot(hwnd, output / 'native-chat-initial.png'):
+            print('CAPTURE native-chat-initial.png', flush=True)
+
+        if not args.content_only:
+            keys(*HOTKEY)
+            time.sleep(0.3)
+            assert user.IsWindowVisible(hwnd), 'Conflicting shortcut must not toggle'
+            assert user.UnregisterHotKey(None, 753)
+            acquired = False
+            click_named('设置', hwnd)
+            click_named('全局快捷键', hwnd)
+            wait_for(shortcut_unavailable, 'Windows did not register the retried shortcut')
+            keys(*HOTKEY)
+            wait_for(lambda: not user.IsWindowVisible(hwnd), 'Shortcut did not hide after successful retry')
+            keys(*HOTKEY)
+            wait_for(lambda: user.IsWindowVisible(hwnd), 'Shortcut did not show after successful retry')
+            print('PASS external shortcut conflict and retry, hide and show', flush=True)
+            keys(*HOTKEY)
+            wait_for(lambda: not user.IsWindowVisible(hwnd), 'Window did not hide for duplicate run')
+            duplicate = subprocess.Popen([exe], env=env, cwd=exe.parent)
+            assert duplicate.wait(timeout=8) == 0
+            wait_for(lambda: user.IsWindowVisible(hwnd), 'Duplicate launch did not revive original window')
+            assert proc.poll() is None
+            print('PASS single-instance check with a second native process', flush=True)
+
+            click_named('保持置顶', hwnd)
+            wait_for(lambda: not user.GetWindowLongPtrW(hwnd, -20) & TOPMOST, 'Topmost did not turn off')
+            click_named('保持置顶', hwnd)
+            wait_for(lambda: user.GetWindowLongPtrW(hwnd, -20) & TOPMOST, 'Topmost did not turn back on')
+            activation_checks(hwnd)
+            print('PASS topmost toggle, passive hotkey reveal, and explicit input activation', flush=True)
+
+        click_named('设置', hwnd)
+        click_named('浅色', hwnd)
+        if screenshot(hwnd, output / 'native-settings-light.png'):
+            print('CAPTURE native-settings-light.png', flush=True)
+        click_named('当前对话', hwnd)
+        wait_for(lambda: point('输入你的问题', hwnd), 'Light editor not accessible')
+        if screenshot(hwnd, output / 'native-chat-light.png'):
+            print('CAPTURE native-chat-light.png', flush=True)
+        if not args.content_only:
+            click_named('设置', hwnd)
+            click_named('紧凑窗口', hwnd)
+            max_compact_width = user.GetDpiForWindow(hwnd) * 500 / 96
+            wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] <= max_compact_width, 'Compact HWND did not resize')
+            click_named('当前对话', hwnd)
+            wait_for(lambda: point('输入你的问题', hwnd), 'Compact editor missing')
+            if screenshot(hwnd, output / 'native-chat-narrow.png'):
+                print('CAPTURE native-chat-narrow.png', flush=True)
+            click_named('设置', hwnd)
+            click_named('紧凑窗口', hwnd)
+            wait_for(lambda: rect(hwnd)[2] - rect(hwnd)[0] > max_compact_width, 'Expanded HWND did not resize')
+        else:
+            click_named('设置', hwnd)
+        click_named('深色', hwnd)
+        click_named('基础组件', hwnd)
+        wait_for(lambda: point('打开对话框', hwnd), 'Gallery not accessible')
+        if screenshot(hwnd, output / 'native-gallery-dark.png'):
+            print('CAPTURE native-gallery-dark.png', flush=True)
+        click_named('当前对话', hwnd)
+        if screenshot(hwnd, output / 'native-chat-dark.png'):
+            print('CAPTURE native-chat-dark.png', flush=True)
+        if not args.content_only:
+            geometry_checks(hwnd)
+            print('PASS maximize, restore, minimize, titlebar drag, and east-edge resize', flush=True)
+
+        click_named('输入你的问题', hwnd)
+        unicode_input('合成中文 🐸')
+        keys(0x0D)
+        wait_for(lambda: point('分片通过 Rust 送达。', hwnd), 'Python text did not reach WebView2', timeout=25)
+        print('PASS React → Rust → packaged x64 Python → Rust → React streaming', flush=True)
+
+        click_named('设置', hwnd)
+        click_named('启动桌宠', hwnd)
+        pet = wait_for(lambda: find('NaiwaDesktop.Source.v1'), 'Desktop pet HWND did not appear', timeout=30)
+        wait_for(lambda: point('已验证身份 · 可见', hwnd), 'Trusted C# pet status missing', timeout=35)
+        click_named('测试气泡', hwnd)
+        time.sleep(0.8)
+        assert user.IsWindowVisible(pet)
+        click_named('切换显隐', hwnd)
+        wait_for(lambda: not user.IsWindowVisible(pet), 'Pet did not hide')
+        click_named('切换显隐', hwnd)
+        wait_for(lambda: user.IsWindowVisible(pet), 'Pet did not show')
+        print('PASS C# test pet started and responded to owned bridge visibility commands', flush=True)
+
+        click_named('关闭窗口', hwnd)
+        wait_for(lambda: not user.IsWindowVisible(hwnd), 'Close did not hide')
+        assert proc.poll() is None
+        tray_exit(proc.pid)
+        assert proc.wait(timeout=15) == 0
+        wait_for(lambda: not find('NaiwaDesktop.Source.v1'), 'Owned pet survived explicit tray exit')
+        print('PASS window close hides, tray exit terminates application and owned pet', flush=True)
+    finally:
+        if acquired:
+            user.UnregisterHotKey(None, 753)
+        if duplicate is not None and duplicate.poll() is None:
+            duplicate.terminate()
+            duplicate.wait(5)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            proc.wait(5)
+        user.SetCursorPos(cursor.x, cursor.y)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
