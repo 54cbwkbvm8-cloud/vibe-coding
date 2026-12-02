@@ -265,6 +265,10 @@ def tray_rect(pid):
 
 
 def tray_exit(pid):
+    hwnd = find(pid=pid)
+    if hwnd and user.IsWindowVisible(hwnd):
+        user.PostMessageW(hwnd, 0x0010, 0, 0)
+        wait_for(lambda: not user.IsWindowVisible(hwnd), 'Window did not hide for tray exit')
     bounds = wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
     chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
@@ -273,15 +277,23 @@ def tray_exit(pid):
         click(*chevron)
 
     def visible_tray_icon():
+        labelled = point(TITLE)
+        if labelled:
+            return labelled
+        bounds = tray_rect(pid)
+        if not bounds:
+            return None
+        x, y = (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
+        if chevron and bounds[0] <= chevron[0] < bounds[2] and bounds[1] <= chevron[1] < bounds[3]:
+            return None
+        hit = user.WindowFromPoint(w.POINT(x, y))
+        root = user.GetAncestor(hit, 2)
         overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
-        if overflow and user.IsWindowVisible(overflow):
-            hit = point(TITLE, overflow)
-            if hit:
-                return hit
-        return point(TITLE, taskbar) if not dormant else None
+        if root and root in (taskbar, overflow):
+            return x, y
+        return None
 
-    # Shell_NotifyIconGetRect can update before the notification flyout will
-    # accept mouse input. The icon's actual accessible element is the barrier.
+    # The system may report an updated icon rectangle before its flyout has painted.
     coords = wait_for(visible_tray_icon, 'M1 tray item is not interactable', timeout=13)
     click(*coords, right=True)
     popup = wait_for(lambda: user.FindWindowW('#32768', None), 'Owned tray popup not opened', timeout=8)

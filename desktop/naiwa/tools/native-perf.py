@@ -26,6 +26,7 @@ kernel.CreateToolhelp32Snapshot.argtypes = (w.DWORD, w.DWORD)
 kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
 kernel.GetProcessTimes.argtypes = (w.HANDLE, *(ctypes.POINTER(w.FILETIME),) * 4)
 kernel.GetProcessHandleCount.argtypes = (w.HANDLE, ctypes.POINTER(w.DWORD))
+kernel.GetExitCodeProcess.argtypes = (w.HANDLE, ctypes.POINTER(w.DWORD))
 kernel.GetSystemTimes.argtypes = (ctypes.POINTER(w.FILETIME),) * 3
 
 
@@ -80,6 +81,11 @@ def read_proc(pid):
         create, exit_time, cpu_kernel, cpu_user = (w.FILETIME() for _ in range(4))
         handles = w.DWORD()
         if not kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in (create, exit_time, cpu_kernel, cpu_user))):
+            return None
+        # Popen may keep an exited process object open. Query actual liveness
+        # rather than counting retained handles as running processes.
+        exit_code = w.DWORD()
+        if not kernel.GetExitCodeProcess(handle, ctypes.byref(exit_code)) or exit_code.value != 259:
             return None
         mem_ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.size)
         count_ok = kernel.GetProcessHandleCount(handle, ctypes.byref(handles))
