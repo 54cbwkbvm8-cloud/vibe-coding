@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c','exit-crash','exit-stream')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','exit-a','exit-b','exit-c','exit-crash','exit-stream')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,
@@ -65,7 +65,7 @@ $options=@($runner,'run',$runs,$RunId,'--suite',$Suite)
 if ($Mirror) {
     $options+=@('--mirror',(Join-Path $source 'vendor\m12\mirrored'))
 }
-if ($Suite -ne 'pulse' -and $Suite -ne 'legacy') {
+if ($Suite -notin @('pulse','legacy','legacy-basic')) {
     if ($Candidate) {
         $record=Get-Content -LiteralPath (Join-Path $Workspace 'm12-candidate\verified-bundle.json') -Raw | ConvertFrom-Json
         $options+=@('--modern',$record.bundle,'--image-sha256',$record.image_sha256)
@@ -74,7 +74,7 @@ if ($Suite -ne 'pulse' -and $Suite -ne 'legacy') {
         $options+=@('--modern',$modern)
     }
 }
-if ($Suite -eq 'legacy') {
+if ($Suite -in @('legacy','legacy-basic')) {
     $legacy=@(Get-ChildItem -LiteralPath (Join-Path $Workspace 'm11-legacy\source\app\dist') -Recurse -File -Filter '奶蛙的荣光.exe')
     if ($legacy.Count -ne 1) { throw 'Expected one isolated legacy bundle' }
     $options+=@('--legacy',$legacy[0].Directory.FullName)

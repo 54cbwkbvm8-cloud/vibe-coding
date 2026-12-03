@@ -20,9 +20,10 @@ from native_test_session import checkpoint, exclusive_native_desktop
 RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
+LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream'}
-SCENARIOS = ('pulse', 'smoke', 'legacy', 'windows', 'interaction', *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
+SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
@@ -176,8 +177,8 @@ def desktop_preflight(root):
 
 def planned_suite(root, suite, modern, legacy):
     repo = Path(__file__).resolve().parents[2]
-    if suite == 'legacy':
-        return repo / 'tools/vm/release_smoke.py', [legacy, root / 'profile', '--tray-cycles', '30']
+    if suite in LEGACY_CYCLES:
+        return repo / 'tools/vm/release_smoke.py', [legacy, root / 'profile', '--tray-cycles', str(LEGACY_CYCLES[suite])]
     tools = repo / 'desktop/naiwa/tools'
     if suite == 'smoke':
         return tools / 'native-smoke.py', [modern, root / 'captures']
@@ -224,8 +225,9 @@ class ProbeLog:
         self.file.flush()
 
     def process(self, line):
-        if line.startswith('PASS tray cycle 30/30'):
-            self.markers.add('legacy_cycles')
+        cycle = re.match(r'PASS tray cycle (\d+)/(\d+):', line)
+        if cycle and cycle[1] == cycle[2]:
+            self.markers.add('legacy_cycles_' + cycle[2])
         elif line.startswith('PASS tray exit'):
             self.markers.add('legacy_exit')
         elif line.startswith('PASS window close hides, tray exit terminates application and owned pet'):
@@ -272,8 +274,8 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
-        if suite == 'legacy':
-            return self.markers >= {'legacy_cycles', 'legacy_exit'}
+        if suite in LEGACY_CYCLES:
+            return self.markers >= {'legacy_cycles_' + str(LEGACY_CYCLES[suite]), 'legacy_exit'}
         if suite == 'smoke':
             return 'smoke_exit' in self.markers
         if suite == 'windows' and (
@@ -303,11 +305,11 @@ def run_suite(root, args, journal):
         journal.update(state='preflight', step='desktop', preflight=facts, blockers=blockers)
         if blockers:
             return 'environment_blocked', None, False
-        bundle = args.legacy if args.suite == 'legacy' else args.modern
+        bundle = args.legacy if args.suite in LEGACY_CYCLES else args.modern
         if not bundle or not bundle.is_dir():
             journal.update(blockers=['isolated_bundle_missing'])
             return 'environment_blocked', None, False
-        if args.suite != 'legacy':
+        if args.suite not in LEGACY_CYCLES:
             image_path = bundle / 'naiwa-modern.exe'
             if not image_path.is_file():
                 journal.update(blockers=['baseline_executable_missing'])

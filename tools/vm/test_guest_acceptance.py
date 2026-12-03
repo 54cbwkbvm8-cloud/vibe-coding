@@ -56,6 +56,16 @@ class GuestAcceptanceTests(unittest.TestCase):
             self.assertTrue(mirror_progress(root, target))
             self.assertEqual((target / 'result.json').read_text(), (root / 'result.json').read_text())
 
+    def test_single_legacy_cycle_cannot_pass_the_thirty_cycle_specialty(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+            log.process('PASS tray cycle 1/1: visible, hidden, visible')
+            self.assertFalse(log.verified('legacy-basic'))
+            log.process('PASS tray exit closed both processes and completed cleanup')
+            self.assertTrue(log.verified('legacy-basic'))
+            self.assertFalse(log.verified('legacy'))
+
     def test_exceptional_exit_scenarios_are_single_fixed_probes(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
