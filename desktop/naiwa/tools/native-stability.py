@@ -48,16 +48,15 @@ def open_settings(hwnd, scroll_to_pet=False):
 
 
 def select_theme(hwnd, theme):
-    def target():
-        coords = smoke.point(theme, hwnd, scroll=True)
-        if coords and user.GetAncestor(user.WindowFromPoint(smoke.w.POINT(*coords)), 2) == hwnd:
-            return coords
-        return None
+    def select():
+        return smoke.point(theme, hwnd, scroll=True, select=True)
 
-    if not target() and smoke.point('打开对话框', hwnd):
+    result = select()
+    if not result and smoke.point('打开对话框', hwnd):
         event('settings_navigation_changed', page='gallery')
         open_settings(hwnd)
-    smoke.click(*smoke.wait_for(target, f'Theme is not reachable: {theme}', timeout=12))
+    if not result:
+        smoke.wait_for(select, f'Theme is not reachable: {theme}', timeout=12)
     smoke.wait_for(lambda: smoke.point(theme, hwnd, selected=True), f'Theme selection was not confirmed: {theme}')
 
 
