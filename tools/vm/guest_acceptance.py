@@ -96,6 +96,12 @@ def mirror_progress(source, target):
             return False
         if record.get('id') != source.name:
             raise ValueError('Source journal identity mismatch')
+        if name == 'result.json':
+            events = source / 'events.jsonl'
+            if events.is_file():
+                temporary = target / '.events.jsonl.tmp'
+                shutil.copyfile(events, temporary)
+                os.replace(temporary, target / events.name)
         atomic_json(target / name, record)
     return True
 

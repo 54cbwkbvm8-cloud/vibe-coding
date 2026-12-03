@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import selectors
+from shutil import copyfile
 import subprocess
 import sys
 import time
@@ -69,11 +70,27 @@ def mirror_status(root):
     return {'id': root.name, 'state': 'mirror_pending'}
 
 
+def collect_mirror(root, destination):
+    result = mirror_status(root)
+    if not (root / 'result.json').is_file() or not result.get('finished'):
+        return 1
+    # Older runs may have a terminal status mirror without the event journal.
+    if not (root / 'events.jsonl').is_file():
+        return 1
+    archive = destination / root.name
+    archive.mkdir(parents=True, exist_ok=True)
+    for name in ('events.jsonl', 'status.json', 'result.json'):
+        copyfile(root / name, archive / name)
+    return 0
+
+
 def main():
     run_id, *command = sys.argv[1:]
     if run_id == 'mirror-status':
         print(json.dumps(mirror_status(Path(command[0]))))
         return 0
+    if run_id == 'mirror-collect':
+        return collect_mirror(Path(command[0]), Path(command[1]))
     result = dispatch(run_id, command)
     print(json.dumps(result))
     return {'dispatched': 0, 'launch_refused': 2, 'transport_unknown': 3}[result['state']]
