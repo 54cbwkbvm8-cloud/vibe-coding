@@ -30,6 +30,8 @@ rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --comp
 
 `tools/stage-fixtures.ps1` 用锁定的 x64 Python 3.11.9/PyInstaller 6.22.3 生成合成夹具，从 P7 桌宠目录复制经过既有清单校验的素材。编译输出为 `stage/naiwa-modern.exe`，组件放在 `stage/sidecars/python` 和 `stage/sidecars/pet`。从有效 Windows 用户会话启动程序。全局快捷键为 Ctrl+Alt+F10，关闭按钮收起窗口，通知区菜单可退出测试程序。
 
+从 `desktop/naiwa` 运行 `python tools/package-m1.py <stage> <output> --phase M1.1 --date YYYY-MM-DD` 生成测试 ZIP。打包检查每个 EXE、DLL 和 PYD 的 AMD64 PE32+ 文件头，并生成载荷清单和外部 ZIP 校验文件。生成后应从中文路径解压，验明清单并从 Windows 实际用户会话运行。
+
 为 Rust 进程集成测试设置 `NAIWA_M1_PYTHON_FIXTURE` 和 `NAIWA_M1_PET_FIXTURE` 为这两个冻结可执行文件的绝对路径，然后以 `-Checks` 运行构建脚本。GUI 验收用独立 Python 环境安装 `tools/requirements-native-test.txt`（`--require-hashes`），从 Windows 当前用户会话运行 `tools/native-smoke.py <stage> <output>`。性能采集分别运行 `tools/native-perf.py <stage> <output> --group A|B|C`，会操作 M1 窗口和通知区。同一时段只运行一个桌面样本。
 
 ## M1.1 Windows 稳定性回归
