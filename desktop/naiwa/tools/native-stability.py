@@ -42,6 +42,20 @@ def open_settings(hwnd, scroll_to_pet=False):
     smoke.wait_for(lambda: smoke.point('启动桌宠', hwnd), 'Pet settings did not scroll into view')
 
 
+def select_theme(hwnd, theme):
+    def target():
+        coords = smoke.point(theme, hwnd, scroll=True)
+        if coords and user.GetAncestor(user.WindowFromPoint(smoke.w.POINT(*coords)), 2) == hwnd:
+            return coords
+        return None
+
+    if not target() and smoke.point('打开对话框', hwnd):
+        event('settings_navigation_changed', page='gallery')
+        open_settings(hwnd)
+    smoke.click(*smoke.wait_for(target, f'Theme is not reachable: {theme}', timeout=12))
+    smoke.wait_for(lambda: smoke.point(theme, hwnd, selected=True), f'Theme selection was not confirmed: {theme}')
+
+
 def pet_start(hwnd, *, expected=None):
     open_settings(hwnd, scroll_to_pet=True)
     if expected is not None:
@@ -159,7 +173,7 @@ def interact(hwnd, pet, rng, iteration):
     open_settings(hwnd)
     theme = rng.choice(('浅色','深色','跟随系统'))
     event('interaction_step', iteration=iteration, step='theme', theme=theme)
-    smoke.click_named(theme, hwnd)
+    select_theme(hwnd, theme)
     event('interaction_step', iteration=iteration, step='pet_visibility')
     pet_start(hwnd, expected=pet)
     for expected in (False, True):

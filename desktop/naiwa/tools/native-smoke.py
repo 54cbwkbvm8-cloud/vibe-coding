@@ -93,6 +93,16 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
    }
    continue
  }
+ if(__SELECTED__){
+   $selection=$null
+   $isSelected=$node.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$selection) -and $selection.Current.IsSelected
+   $aria=$node.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::AriaPropertiesProperty,$true)
+   if($isSelected -or ($aria -is [string] -and $aria -match '(?:^|;)selected=true(?:;|$)')){
+     Write-Output '0|0'
+     return
+   }
+   continue
+ }
  $r=$node.Current.BoundingRectangle
  if($r.Width -gt 0 -and $r.Height -gt 0){
    $coords=('{0}|{1}' -f ([int]($r.X+$r.Width/2)),([int]($r.Y+$r.Height/2)))
@@ -200,12 +210,13 @@ def sample_motion(hwnd, output, name, seconds):
         print('CAPTURE', f'{name}.gif', 'distinct_frames', len(frames), flush=True)
 
 
-def point(name, hwnd=None, scroll=False, invoke=False):
+def point(name, hwnd=None, scroll=False, invoke=False, selected=False):
     script = (
         UIA.replace('__HANDLE__', str(hwnd or 0))
         .replace('__NAME__', name.replace("'", "''"))
         .replace('__SCROLL__', '$true' if scroll else '$false')
         .replace('__INVOKE__', '$true' if invoke else '$false')
+        .replace('__SELECTED__', '$true' if selected else '$false')
     )
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
     try:
@@ -323,7 +334,16 @@ def tray_exit(pid, before_selection=None):
 def click_tray_icon(pid, *, right):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
-    chevron = next((p for title in ('Show hidden icons', '显示隐藏的图标') if (p := point(title, taskbar))), None)
+    overflow_class = 'TopLevelWindowForOverflowXamlIsland'
+    caret_names = ('Show hidden icons', '显示隐藏的图标')
+
+    def root_hit(coords):
+        return user.GetAncestor(user.WindowFromPoint(w.POINT(*coords)), 2)
+
+    # Explorer can expose its XAML notification button from the desktop UIA
+    # root without making it a descendant of the taskbar's HWND element.
+    chevron = next((p for scope in (taskbar, None) for title in caret_names
+                    if (p := point(title, scope)) and root_hit(p) == taskbar), None)
 
     def locate():
         bounds = tray_rect(pid)
@@ -333,16 +353,16 @@ def click_tray_icon(pid, *, right):
         if chevron and left <= chevron[0] < right and top <= chevron[1] < bottom:
             return None
         midpoint = ((left + right) // 2, (top + bottom) // 2)
-        hit = user.GetAncestor(user.WindowFromPoint(w.POINT(*midpoint)), 2)
-        overflow = user.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
+        hit = root_hit(midpoint)
+        overflow = user.FindWindowW(overflow_class, None)
         if hit and hit in (taskbar, overflow):
             return midpoint, bounds, hit
         return None
 
     # Explorer can report the last flyout rectangle while the flyout is closed.
-    if not locate() and chevron:
-        hit = user.WindowFromPoint(w.POINT(*chevron))
-        assert user.GetAncestor(hit, 2) == taskbar, 'Notification-area chevron is covered'
+    overflow = user.FindWindowW(overflow_class, None)
+    if not locate() and chevron and not (overflow and user.IsWindowVisible(overflow)):
+        assert root_hit(chevron) == taskbar, 'Notification-area chevron is covered'
         click(*chevron)
 
     def click_when_settled():
@@ -364,7 +384,16 @@ def click_tray_icon(pid, *, right):
             time.sleep(0.03)
         return coords, bounds, target
 
-    return wait_for(click_when_settled, 'M1 tray item is not interactable', timeout=13)
+    try:
+        return wait_for(click_when_settled, 'M1 tray item is not interactable', timeout=13)
+    except AssertionError as error:
+        overflow = user.FindWindowW(overflow_class, None)
+        bounds = tray_rect(pid)
+        midpoint = ((bounds[0]+bounds[2])//2, (bounds[1]+bounds[3])//2) if bounds else None
+        hit = root_hit(midpoint) if midpoint else None
+        owner = 'taskbar' if hit == taskbar else 'overflow' if hit == overflow else 'other'
+        raise AssertionError(f'{error}; rect={bounds}, hit={owner}, chevron={chevron}, '
+                             f'overflow_visible={bool(overflow and user.IsWindowVisible(overflow))}') from error
 
 
 def select_tray_item(pid, item, before_selection=None):
