@@ -20,6 +20,8 @@ Parallels CLI 返回 `PrlJob_GetResult: Invalid argument` 后重新检查 Window
 
 在互斥保护下首次复跑，A 组到可见 HWND 为 7.527 秒，WebView2 可交互上界 32.982 秒，第一轮之后未取得「当前对话」控件。C 组启动了已归属的桌宠进程，但未在原界限内获得桌宠 HWND，故未进入交流部分。Mac 同时观测 10 个逻辑 CPU、1/5/15 分钟运行队列均值约 14.52/11.87/8.46。该批与此前约 2–3 秒的实测分列，未修改原断言或超时。窗口探针 (local evidence archive) · C 组启动探针 (local evidence archive)
 
+同一环境下尝试复用 PowerShell UIA 进程，两次独立协议试次均在首个查询超时，连无效 HWND 的否定测试也未及时返回。实验代码已撤回，保留原 UIA 路径。
+
 加锁后高负载 A 组 20 次，16 次正常退出，3 次编辑框未及时出现，1 次实际选择退出后 15 秒仍未结束，按持有的测试身份清理。跟踪中的 140 个进程实例均有终止证据。高负载 A 组 (local evidence archive)
 
 ## 构建

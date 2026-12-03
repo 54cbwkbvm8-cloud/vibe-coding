@@ -11,6 +11,7 @@
 - `feat/modern-stack-migration` 从 `baseline/modern-stack-m0` 起步。上节的 Python/Qt、net40 和 PyInstaller 条件用于维护可回滚旧版。新壳使用 Tauri 2、Rust、React/TypeScript、Vite、Tailwind、shadcn/ui 与 Motion；既有 Python 业务优先复用，WinForms 桌宠按独立阶段迁往 .NET 10 LTS。
 - 只执行用户当前指定的 M 阶段。验收后更新 [进度](docs/PROGRESS.md)、[决定](docs/DECISIONS.md)、[迁移计划](docs/MIGRATION_PLAN.md) 与独立证据，停在阶段边界。旧版、新版和 WebView 测试使用不同 profile。
 - 原生 Windows 验收、浏览器界面测试、独立 Win32 探针、Rust 互操作和 AMD64 PE 构建分别记录。新系统依赖或权限集中申请后安装。未取得 Cargo.lock 和实际 Windows 二进制时，将 Tauri 原生原型标为 WIP。
+- 在 Windows 当前用户会话串行运行原生 GUI 探针。新版窗口、性能、稳定性和旧 P7 成品入口共用会话锁。`prlctl exec` 异常后通过来宾进程身份确认探针及本轮应用宿主是否还存活，再排后续测试。只清理有本轮所有权证据的进程。
 
 ## 架构与外观
 
