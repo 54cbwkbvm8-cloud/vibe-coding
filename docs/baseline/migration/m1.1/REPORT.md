@@ -20,7 +20,7 @@ Windows x64 0.2.1 测试 ZIP 的 SHA-256 为 `adb1edce4b9210b9b0a56f6c3cc7f528cc
 
 ## 测量与安全
 
-[性能采样方法](PERFORMANCE.md)定义启动、CPU、工作集、私有驻留与提交内存。C 组首轮用于检查方法与身份，样本数不足以替代正式矩阵。四条 RustSec 未维护记录的最短引入路径在依赖证据 (local evidence archive)。M1 已验证四条记录均不进入 Windows AMD64 Release 树，M1.1 重新解析相同 Windows AMD64 Release 树确认仍为 0 个入树。目前不为清除目标平台以外的警告改变现有依赖选择。测试机只有一个现有登录会话，保留自定义 200% 设置。
+[性能采样方法](PERFORMANCE.md)定义启动、CPU、工作集、私有驻留与提交内存。A/B/C 分别取得真实窗口可见及隐藏各一分钟的资源数据，另取得 C 组一小时后台样本。可见、隐藏和交互区间分开。各组启动已分别统计 WebView 配置及工作负载就绪时间。四条 RustSec 未维护记录的最短引入路径在依赖证据 (local evidence archive)。M1 已验证四条记录均不进入 Windows AMD64 Release 树，M1.1 重新解析相同 Windows AMD64 Release 树确认仍为 0 个入树。目前不为清除目标平台以外的警告改变现有依赖选择。测试机只有一个现有登录会话，保留自定义 200% 设置。
 
 ## 当前回归
 
