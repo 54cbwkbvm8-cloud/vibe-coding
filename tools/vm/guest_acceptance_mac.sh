@@ -19,5 +19,9 @@ case "$1" in
     collect) args=(-Action Collect -Destination "\\\\Mac\\Home\\${windows_relative}\\vendor\\m12\\collected") ;;
     *) printf '%s\n' 'Unknown guest acceptance action.' >&2; exit 2 ;;
 esac
-prlctl exec "${NAIWA_VM_NAME:-Windows 11}" --current-user powershell.exe -NoProfile -NonInteractive \
-    -ExecutionPolicy Bypass -File "$script" "${args[@]}" -RunId "$2"
+transport=(prlctl exec "${NAIWA_VM_NAME:-Windows 11}" --current-user powershell.exe
+    -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script" "${args[@]}" -RunId "$2")
+if [[ $1 == start ]]; then
+    exec python3 "$repo/tools/vm/guest_dispatch_mac.py" "$2" "${transport[@]}"
+fi
+exec "${transport[@]}"
