@@ -86,6 +86,12 @@ def app_window(pid):
     return next(iter(app_windows(pid)), None)
 
 
+def record_hotkey_windows(pid, watched, phase):
+    print(json.dumps({'event': 'legacy_hotkey_state', 'phase': phase, 'watched': watched,
+                      'windows': [{'hwnd': hwnd, 'visible': bool(user32.IsWindowVisible(hwnd))}
+                                  for hwnd in app_windows(pid)]}), flush=True)
+
+
 def automation_matches(names, env, pid=0, *, invoke=False):
     # Query only fixed UI labels in the test app or the Windows notification area.
     values = ','.join(f"'{name}'" for name in names)
@@ -377,10 +383,17 @@ def main():
 
         hwnd = wait_for(lambda: app_window(app.pid), 'packaged assistant window missing')
         initial = bool(user32.IsWindowVisible(hwnd))
+        record_hotkey_windows(app.pid, hwnd, 'before_toggle')
         send_keys(0x11, 0x12, 0x51)
-        wait_for(lambda: bool(user32.IsWindowVisible(hwnd)) != initial, 'registered global hotkey did not toggle')
+        try:
+            wait_for(lambda: bool(user32.IsWindowVisible(hwnd)) != initial, 'registered global hotkey did not toggle')
+        finally:
+            record_hotkey_windows(app.pid, hwnd, 'after_toggle')
         send_keys(0x11, 0x12, 0x51)
-        wait_for(lambda: bool(user32.IsWindowVisible(hwnd)) == initial, 'global hotkey did not restore visibility')
+        try:
+            wait_for(lambda: bool(user32.IsWindowVisible(hwnd)) == initial, 'global hotkey did not restore visibility')
+        finally:
+            record_hotkey_windows(app.pid, hwnd, 'after_restore')
         duplicate = subprocess.Popen([exe], env=env, cwd=bundle)
         wait_for(lambda: log_has(app_log, 'duplicate_instance_blocked'), 'single-instance guard did not activate')
         dialog = wait_for(lambda: app_window(duplicate.pid), 'single-instance dialog missing')

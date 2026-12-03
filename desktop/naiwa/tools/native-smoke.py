@@ -470,6 +470,27 @@ def click_tray_icon(pid, *, right):
                              f'overflow_visible={bool(overflow and user.IsWindowVisible(overflow))}') from error
 
 
+class MenuBarInfo(ctypes.Structure):
+    _fields_ = [('size', w.DWORD), ('bounds', w.RECT), ('menu', w.HMENU),
+                ('submenu', w.HWND), ('flags', w.DWORD)]
+
+
+def menu_row(popup, index, name):
+    user.GetMenuBarInfo.argtypes = (w.HWND, w.LONG, w.LONG, ctypes.POINTER(MenuBarInfo))
+    user.GetMenuStringW.argtypes = (w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT)
+    info = MenuBarInfo(size=ctypes.sizeof(MenuBarInfo))
+    # OBJID_CLIENT selects the displayed popup. GetMenuBarInfo indexes items from 1.
+    if not user.GetMenuBarInfo(popup, -4, index + 1, ctypes.byref(info)) or not info.menu:
+        return None
+    label = ctypes.create_unicode_buffer(128)
+    if not user.GetMenuStringW(info.menu, index, label, len(label), 0x400) or label.value != name:
+        return None
+    row = info.bounds
+    if row.right <= row.left or row.bottom <= row.top:
+        return None
+    return (row.left + row.right) // 2, (row.top + row.bottom) // 2
+
+
 def select_tray_item(pid, item, before_selection=None):
     if item not in (0, 1, 2):
         raise ValueError('Unknown native tray menu item')
@@ -500,31 +521,30 @@ def select_tray_item(pid, item, before_selection=None):
                 f'{error}; click={coords}, initial_rect={original_bounds}, '
                 f'current_rect={current_icon}, exact_label={labelled}'
             ) from error
-    # The owned menu has three fixed entries. Verify window ownership even
-    # when the current Windows accessibility provider exposes no menu items.
-    left, top, right, bottom = rect(popup)
     names = ('显示窗口', '隐藏窗口', '退出奶蛙')
-    semantic = point(names[item], popup)
-    if semantic and left < semantic[0] < right and top < semantic[1] < bottom:
-        x, y = semantic
-        locator = 'accessible_menu_name'
-    else:
-        x = (left + right) // 2
-        y = top + (bottom - top) * (2 * item + 1) // 6
-        locator = 'owned_fixed_menu'
+    coords = menu_row(popup, item, names[item])
+    locator = 'win32_menu_label' if coords else 'accessible_menu_name'
+    if not coords:
+        coords = point(names[item], popup)
+    assert coords, 'Owned tray item label is unavailable'
 
     def menu_row_ready():
-        if not user.IsWindowVisible(popup):
+        if not user.IsWindowVisible(popup) or hwnd_pid(popup) != pid:
             return False
-        hit = user.WindowFromPoint(w.POINT(x, y))
+        hit = user.WindowFromPoint(w.POINT(*coords))
         return hit == popup or user.GetAncestor(hit, 2) == popup
 
     wait_for(menu_row_ready, 'Owned tray menu row is not clickable', timeout=5)
+    assert user.SetCursorPos(*coords), 'Could not move to owned tray menu item'
+    pointer = w.POINT()
+    assert user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == coords and menu_row_ready(), (
+        'Owned tray menu row lost pointer hit before dispatch')
     if before_selection is not None:
         before_selection()
     print(json.dumps({'event': 'tray_menu_selection', 'item': names[item], 'locator': locator,
                       'popup_hwnd': popup, 'popup_pid': hwnd_pid(popup)}), flush=True)
-    click(x, y)
+    user.mouse_event(2, 0, 0, 0, 0)
+    user.mouse_event(4, 0, 0, 0, 0)
 
 
 def pet_bubble_window(pet):
