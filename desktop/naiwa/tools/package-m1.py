@@ -1,4 +1,4 @@
-"""Make an isolated M1 portable build archive after all PE checks pass."""
+"""Package an isolated Windows AMD64 test build after all PE checks pass."""
 from __future__ import annotations
 
 import argparse
@@ -13,14 +13,14 @@ spec = spec_from_file_location('audit_pe', Path(__file__).with_name('audit-pe.py
 audit = module_from_spec(spec)
 spec.loader.exec_module(audit)
 
-README = """# 奶蛙 M1 Windows x64 测试构建
+README = """# 奶蛙 {phase} Windows x64 测试构建
 
 双击 `naiwa-modern.exe`。运行目标为 Windows 10/11 x64，需已安装 WebView2 Runtime。
 应用中的问题使用合成内容。聊天通过附带的 Python 测试进程返回固定流式分片。
 设置可操作 Windows 置顶、紧凑窗口、快捷键和桌宠测试动作。首次使用桌宠可点击「启动桌宠」。
 Ctrl+Alt+F10 显示或隐藏窗口，通知区「退出奶蛙」结束应用。
 
-工程处于 M1 验证阶段。本包仅用于测试。验收结果和范围以同时交付的 M1 报告为准。
+本包仅用于 {phase} 测试。验收结果和范围以同时交付的 {phase} 报告为准。
 `SHA256SUMS.txt` 校验包内文件。旁边的 `.sha256` 文件校验 ZIP。
 """
 
@@ -35,10 +35,11 @@ def main():
     parser.add_argument('stage', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--date', type=date.fromisoformat, required=True)
+    parser.add_argument('--phase', choices=('M1', 'M1.1'), default='M1')
     parser.add_argument('--forbid-account', action='append', default=[], help='Account-name marker that must not occur inside shipped binaries.')
     args = parser.parse_args()
     stage = args.stage.resolve()
-    root = '奶蛙-M1-Windows-x64'
+    root = f'奶蛙-{args.phase}-Windows-x64'
     exe_name = 'naiwa-modern.exe'
     fixtures = ('sidecars/python/m1-python.exe', 'sidecars/pet/奶蛙桌宠.exe')
     for expected in (exe_name, *fixtures):
@@ -63,14 +64,14 @@ def main():
         records.append(f'{digest(file)}  {relative}')
 
     args.output.mkdir(parents=True, exist_ok=True)
-    package = args.output / f'奶蛙-M1-Windows-x64-测试构建-{args.date}.zip'
+    package = args.output / f'{root}-测试构建-{args.date}.zip'
     checksum = package.with_suffix('.zip.sha256')
     if checksum.exists():
         raise FileExistsError(checksum)
     with zipfile.ZipFile(package, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file, relative in files:
             archive.write(file, arcname=f'{root}/{relative}')
-        archive.writestr(f'{root}/README.md', README)
+        archive.writestr(f'{root}/README.md', README.format(phase=args.phase))
         archive.writestr(f'{root}/SHA256SUMS.txt', '\n'.join(records) + '\n')
     with zipfile.ZipFile(package) as archive:
         assert archive.testzip() is None
