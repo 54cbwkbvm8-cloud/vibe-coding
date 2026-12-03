@@ -2,6 +2,12 @@
 
 更新：2026-12-03。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
+## M1.2 来宾独立验收与封板 · WIP
+
+- 继续 `feat/modern-stack-migration`，保留 M1.1 的 0.2.1 及 `4716f2b` 和 M0 回退标签。独立运行器 `8aaddc5` 将源码快照、绑定身份、心跳与结束标记留在 Windows 来宾。
+- 已验证退出 Mac 端控制连接后能按原 ID 查到活跃探针和持久终态。Windows 合成运行器 6 项通过，Mac 记录和判定 6 项通过。首次断线后的原生用例完成焦点、最大化/八向缩放和双 Sidecar，整批关闭断言未到达。
+- 下一步按同一运行器试次复核旧托盘、连续窗口和退出矩阵，测试环境与产品结果分开。M2 尚未启动。见 [M1.2 验收报告](baseline/migration/m1.2/REPORT.md)。
+
 ## M1.1 基础架构稳定性与验收 · WIP
 
 - 分支 `feat/modern-stack-migration`，承接 `9971b5b`。回滚标签 `baseline/modern-stack-m0` 指向 `5e0aea0`。原有两份未跟踪 VM 脚本保留。

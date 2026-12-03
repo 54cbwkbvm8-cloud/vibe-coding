@@ -1,0 +1,19 @@
+# Windows 来宾验收运行器
+
+每次使用新的 32 位小写十六进制运行 ID。Mac 命令 `tools/vm/guest_acceptance_mac.sh start <id> <suite>` 只提交启动；在控制端报错或断开后，用原 ID 执行 `status`。来宾中每个 ID 有独立源码快照、可查询进程身份、状态、约三秒心跳、详细本地日志和终态记录。带 PID 的提交回执来自 Windows 启动器，运行身份以状态中的实际 Python PID、创建 FILETIME 和 SessionId 为准。只有终态记录才能用于验收。可用 `collect` 复制最小证据，原始日志和截图保留在来宾的隔离目录。`stop` 核对来宾会话及运行身份，于探针检查点协作停止。心跳过期只作观测，PID 不存在或创建时间不符时显示中断，不伪造终态。
+
+预检记录输入桌面、前景身份、已运行的目标窗口、弹出菜单、DPI、来宾 CPU、可用内存和磁盘。主机负载与 Parallels 连通状态从 Mac 同时记录。主机负载变化影响可比性，单独的高负载读数不足以推定失败根因。
+
+运行器用用户会话级互斥序列化运行，旧版及新版真实 GUI 探针还使用 M1.1 的共同输入互斥。二者分别保护运行器生命周期及实际输入。重复 ID 保留第一次记录；拒绝结果不会覆盖已经存在的运行。验证阶段覆盖进程崩溃、有序停止、竞争启动和创建时间不符。[Windows 命名互斥](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw) · [进程时间](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes)
+
+## 结果分级
+
+- PASS。对应产品操作断言及完整结束证据齐备。
+- PRODUCT_FAIL。需要同一产品状态或受控对照独立证明。自动化没有定位到控件时不使用此类。
+- HARNESS_FAIL。控制器自身异常，或另有证据证实探针的定位、路由、处理错误。
+- ENVIRONMENT_BLOCKED。有逐项预检或控制连接证据支持。Parallels 状态丢失并不决定来宾产品结果。
+- UNVERIFIED。失败但根因还没有独立证明、中断、主动停止或缺少结束证据。
+
+30 分钟检查按同一次交互试次计时。窗口验收要求 20 个不同轮次和 3 组固定种子组合。探针退出码和一条成功汇总无法替代持续与轮次证据。
+
+断线重连及合成 Windows 集成证据 (local evidence archive)
