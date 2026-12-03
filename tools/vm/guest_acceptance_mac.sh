@@ -19,6 +19,7 @@ case "$1" in
     collect) args=(-Action Collect -Destination "\\\\Mac\\Home\\${windows_relative}\\vendor\\m12\\collected") ;;
     *) printf '%s\n' 'Unknown guest acceptance action.' >&2; exit 2 ;;
 esac
+if [[ $1 == start && ${NAIWA_M12_CANDIDATE:-0} == 1 ]]; then args+=(-Candidate); fi
 transport=(prlctl exec "${NAIWA_VM_NAME:-Windows 11}" --current-user powershell.exe
     -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$script" "${args[@]}" -RunId "$2")
 if [[ $1 == start ]]; then

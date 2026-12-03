@@ -280,7 +280,7 @@ def run_suite(root, args, journal):
             with image_path.open('rb') as exe:
                 image = hashlib.file_digest(exe, 'sha256').hexdigest()
             journal.update(bundle_sha256=image)
-            if image != BASELINE_EXE_SHA256:
+            if image != args.image_sha256:
                 journal.update(blockers=['baseline_bundle_hash_mismatch'])
                 return 'environment_blocked', None, False
     journal.update(state='running', step='starting_probe')
@@ -351,7 +351,10 @@ def main():
     parser.add_argument('--suite', choices=SCENARIOS, default='pulse')
     parser.add_argument('--modern', type=Path)
     parser.add_argument('--legacy', type=Path)
+    parser.add_argument('--image-sha256', default=BASELINE_EXE_SHA256)
     args = parser.parse_args()
+    if not re.fullmatch(r'[a-f0-9]{64}', args.image_sha256):
+        parser.error('Expected a lowercase SHA-256 image digest')
     root = run_path(args.root.resolve(), args.id)
     if args.action == 'run':
         try:

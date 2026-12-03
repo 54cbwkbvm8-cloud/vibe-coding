@@ -35,7 +35,7 @@ def main():
     parser.add_argument('stage', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--date', type=date.fromisoformat, required=True)
-    parser.add_argument('--phase', choices=('M1', 'M1.1'), default='M1')
+    parser.add_argument('--phase', choices=('M1', 'M1.1', 'M1.2'), default='M1')
     parser.add_argument('--forbid-account', action='append', default=[], help='Account-name marker that must not occur inside shipped binaries.')
     args = parser.parse_args()
     stage = args.stage.resolve()

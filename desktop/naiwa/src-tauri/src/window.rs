@@ -9,6 +9,19 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_mutations_are_rejected_after_shutdown_begins() {
+        let shutdown = Shutdown::default();
+        assert!(allow_window_mutation(&shutdown).is_ok());
+        assert!(shutdown.begin());
+        assert!(matches!(allow_window_mutation(&shutdown), Err(Error::Cancelled)));
+    }
+}
+
 #[derive(Default)]
 pub struct Policies {
     passive: AtomicBool,
@@ -51,6 +64,7 @@ pub fn window_policy(
     enabled: bool,
 ) -> Result<(), Error> {
     let app = window.app_handle();
+    allow_window_mutation(&app.state::<Shutdown>())?;
     match operation {
         Operation::Topmost => window.set_always_on_top(enabled).map_err(|_| Error::Io),
         Operation::Compact => {
@@ -74,6 +88,14 @@ pub fn window_policy(
     }
 }
 
+fn allow_window_mutation(shutdown: &Shutdown) -> Result<(), Error> {
+    if shutdown.started() {
+        Err(Error::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
 fn set_passive(window: &WebviewWindow, passive: bool) -> Result<(), Error> {
     // Let the window runtime own both focusability and visibility. Native
     // ShowWindow calls would leave Tao's VISIBLE flag stale until a style change.
@@ -86,7 +108,7 @@ fn set_passive(window: &WebviewWindow, passive: bool) -> Result<(), Error> {
 }
 
 pub fn show(app: &AppHandle, explicit: bool) {
-    if app.state::<Shutdown>().started() {
+    if allow_window_mutation(&app.state::<Shutdown>()).is_err() {
         return;
     }
     let Some(window) = app.get_webview_window("main") else {
@@ -113,7 +135,9 @@ fn configure_shortcut(app: &AppHandle, on: bool) -> Result<(), Error> {
     let action = if on {
         app.global_shortcut()
             .on_shortcut(shortcut, |app, _, event| {
-                if event.state() != ShortcutState::Pressed {
+                if event.state() != ShortcutState::Pressed
+                    || allow_window_mutation(&app.state::<Shutdown>()).is_err()
+                {
                     return;
                 }
                 let Some(window) = app.get_webview_window("main") else {
@@ -142,8 +166,10 @@ pub fn setup(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
-            remember(&copied);
-            let _ = copied.hide();
+            if allow_window_mutation(&copied.state::<Shutdown>()).is_ok() {
+                remember(&copied);
+                let _ = copied.hide();
+            }
         }
     });
     let show_item = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
@@ -161,7 +187,7 @@ pub fn setup(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show(app, true),
-            "hide" => {
+            "hide" if allow_window_mutation(&app.state::<Shutdown>()).is_ok() => {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }

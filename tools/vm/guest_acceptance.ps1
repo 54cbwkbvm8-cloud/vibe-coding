@@ -3,7 +3,8 @@
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
     [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
-    [string]$Destination
+    [string]$Destination,
+    [switch]$Candidate
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -61,8 +62,13 @@ foreach ($name in $files) {
 }
 $options=@($runner,'run',$runs,$RunId,'--suite',$Suite)
 if ($Suite -ne 'pulse' -and $Suite -ne 'legacy') {
-    $modern=(Get-Content -LiteralPath (Join-Path $Workspace 'm1\verified-m11-location.txt') -Raw).Trim()
-    $options+=@('--modern',$modern)
+    if ($Candidate) {
+        $record=Get-Content -LiteralPath (Join-Path $Workspace 'm12-candidate\verified-bundle.json') -Raw | ConvertFrom-Json
+        $options+=@('--modern',$record.bundle,'--image-sha256',$record.image_sha256)
+    } else {
+        $modern=(Get-Content -LiteralPath (Join-Path $Workspace 'm1\verified-m11-location.txt') -Raw).Trim()
+        $options+=@('--modern',$modern)
+    }
 }
 if ($Suite -eq 'legacy') {
     $legacy=@(Get-ChildItem -LiteralPath (Join-Path $Workspace 'm11-legacy\source\app\dist') -Recurse -File -Filter '奶蛙的荣光.exe')
