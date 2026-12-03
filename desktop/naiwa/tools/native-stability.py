@@ -312,18 +312,24 @@ def run(exe, output, args, sample):
                     assert code != 0, 'Termination did not record a fault'
                     event('exit_mode', sample=sample, mode='crash-host', exit_code=code)
                 elif args.exit == 'during-stream':
-                    # Release selection is performed as soon as the stop control is exposed.
-                    # Fail if the owned worker had already finished when Quit was selected.
+                    # Resolve Explorer's slow accessibility lookups before starting
+                    # the short fixture. The tray still validates all actual hit targets.
+                    controls = smoke.tray_controls()
+
+                    def worker_active():
+                        return any(name == 'm1-python.exe' and perf.read_proc(pid)
+                                   for pid, name in perf.process_tree(process.pid).items())
+
                     smoke.click_named('输入你的问题', hwnd)
-                    smoke.unicode_input('M1.1 合成退出检查', hwnd)
+                    smoke.unicode_input('M1.2 合成退出检查', hwnd)
                     smoke.keys(0x0D, foreground=hwnd)
+                    smoke.wait_for(worker_active, 'Python worker did not start before tray exit')
 
                     def mark_stream_exit():
-                        assert any(name == 'm1-python.exe' and perf.read_proc(pid)
-                                   for pid, name in perf.process_tree(process.pid).items())
+                        assert worker_active(), 'Python worker finished before the actual tray click'
                         trace.mark_exit()
 
-                    smoke.tray_exit(process.pid, before_selection=mark_stream_exit)
+                    smoke.tray_exit(process.pid, before_selection=mark_stream_exit, controls=controls)
                     assert process.wait(timeout=15) == 0, 'Exit during stream returned nonzero'
                     event('exit_mode', sample=sample, mode='during-stream', exit_code=0)
                 else:

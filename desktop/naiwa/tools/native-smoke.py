@@ -375,10 +375,10 @@ def tray_rect(pid):
     return found[0] if found else None
 
 
-def tray_exit(pid, before_selection=None):
+def tray_exit(pid, before_selection=None, *, controls=None):
     # Exit is available directly from the tray. Closing the main window first
     # introduces a taskbar relayout and changes the interaction under test.
-    select_tray_item(pid, 2, before_selection)
+    select_tray_item(pid, 2, before_selection, controls=controls)
 
 
 def hwnd_pid(hwnd):
@@ -388,20 +388,24 @@ def hwnd_pid(hwnd):
     return owner.value
 
 
-def click_tray_icon(pid, *, right):
-    wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
+def root_hit(coords):
+    return user.GetAncestor(user.WindowFromPoint(w.POINT(*coords)), 2)
+
+
+def tray_controls():
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
-    overflow_class = 'TopLevelWindowForOverflowXamlIsland'
     caret_names = ('Show hidden icons', '显示隐藏的图标')
-
-    def root_hit(coords):
-        return user.GetAncestor(user.WindowFromPoint(w.POINT(*coords)), 2)
-
     # Explorer can expose its XAML notification button from the desktop UIA
     # root without making it a descendant of the taskbar's HWND element.
     chevron = next((p for scope in (taskbar, None) for title in caret_names
                     if (p := point(title, scope)) and root_hit(p) == taskbar), None)
-    taskbar_icon = point(TITLE, taskbar) if taskbar else None
+    return taskbar, chevron, point(TITLE, taskbar) if taskbar else None
+
+
+def click_tray_icon(pid, *, right, controls=None):
+    wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
+    taskbar, chevron, taskbar_icon = controls if controls is not None else tray_controls()
+    overflow_class = 'TopLevelWindowForOverflowXamlIsland'
 
     def locate():
         bounds = tray_rect(pid)
@@ -491,7 +495,7 @@ def menu_row(popup, index, name):
     return (row.left + row.right) // 2, (row.top + row.bottom) // 2
 
 
-def select_tray_item(pid, item, before_selection=None):
+def select_tray_item(pid, item, before_selection=None, *, controls=None):
     if item not in (0, 1, 2):
         raise ValueError('Unknown native tray menu item')
 
@@ -506,7 +510,7 @@ def select_tray_item(pid, item, before_selection=None):
         return None
 
     for attempt in range(2):
-        coords, original_bounds, target = click_tray_icon(pid, right=True)
+        coords, original_bounds, target = click_tray_icon(pid, right=True, controls=controls)
         try:
             popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
             break
