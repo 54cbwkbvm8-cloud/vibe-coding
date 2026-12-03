@@ -8,6 +8,7 @@ from ctypes import wintypes as w
 import json
 import os
 from pathlib import Path
+import runpy
 import struct
 import subprocess
 import sys
@@ -15,6 +16,8 @@ import time
 
 from PIL import Image, ImageChops, ImageGrab
 
+session_guard = Path(__file__).resolve().parents[3] / 'tools' / 'vm' / 'native_test_session.py'
+exclusive_native_desktop = runpy.run_path(str(session_guard))['exclusive_native_desktop']
 user = ctypes.WinDLL('user32', use_last_error=True)
 user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
 user.FindWindowW.restype = w.HWND
@@ -282,7 +285,9 @@ def invoke_named(name, hwnd):
              f'Owned accessibility action missing: {name}', timeout=12)
 
 
-def keys(*codes):
+def keys(*codes, foreground=None):
+    if foreground is not None:
+        assert user.GetForegroundWindow() == foreground, 'Owned input window lost foreground focus'
     for code in codes:
         user.keybd_event(code, 0, 0, 0)
     for code in reversed(codes):
@@ -313,7 +318,8 @@ def shortcut_unavailable():
     return ctypes.get_last_error() == 1409
 
 
-def unicode_input(text):
+def unicode_input(text, foreground):
+    assert user.GetForegroundWindow() == foreground, 'Owned input window lost foreground focus'
     raw = text.encode('utf-16-le')
     values = [Input(1, InputData(keyboard=Keyboard(0, code, flags))) for code in struct.unpack(f'<{len(raw)//2}H', raw) for flags in (4, 6)]
     array = (Input * len(values))(*values)
@@ -584,7 +590,7 @@ $form.Controls.Add($editor)
         keys(*HOTKEY)
         wait_for(lambda: user.IsWindowVisible(hwnd), 'Passive window did not appear')
         assert edit_has_focus(), 'Passive window moved focus away from the synthetic input'
-        unicode_input('M1.1')
+        unicode_input('M1.1', backdrop)
         if evidence:
             screenshot(hwnd, evidence / 'native-passive.png')
         wait_for(lambda: find('M1 synthetic focus typed', helper.pid), 'Other window did not receive input')
@@ -689,6 +695,7 @@ def minimum_size_check(hwnd):
     print('PASS native minimum size', dpi, actual, minimum, flush=True)
 
 
+@exclusive_native_desktop()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
@@ -810,8 +817,8 @@ def main():
         if screenshot(hwnd, output / 'native-chat-dark.png'):
             print('CAPTURE native-chat-dark.png', flush=True)
         click_named('输入你的问题', hwnd)
-        unicode_input('合成中文 🐸')
-        keys(0x0D)
+        unicode_input('合成中文 🐸', hwnd)
+        keys(0x0D, foreground=hwnd)
         sample_motion(hwnd, output, 'native-python-stream', 1.5)
         wait_for(lambda: point('分片通过 Rust 送达。', hwnd), 'Python text did not reach WebView2', timeout=25)
         print('PASS React → Rust → packaged x64 Python → Rust → React streaming', flush=True)

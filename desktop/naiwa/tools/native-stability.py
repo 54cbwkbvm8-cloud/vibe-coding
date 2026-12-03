@@ -76,12 +76,12 @@ def pet_start(hwnd, *, expected=None):
 def send(hwnd, stop=False):
     smoke.click_named('输入你的问题', hwnd)
     message = 'M1.1 合成问题 🐸'
-    smoke.unicode_input(message)
+    smoke.unicode_input(message, hwnd)
     # React replaces Send with Stop in the same composer slot. Locate the
     # slot before submitting so UI Automation startup cannot outlast the stream.
     stop_point = smoke.wait_for(lambda: smoke.point('发送', hwnd), 'Composer action missing') if stop else None
     start = time.perf_counter()
-    smoke.keys(0x0D)
+    smoke.keys(0x0D, foreground=hwnd)
     if stop_point is not None:
         hit = user.WindowFromPoint(smoke.w.POINT(*stop_point))
         assert user.GetAncestor(hit, 2) == hwnd
@@ -277,8 +277,8 @@ def run(exe, output, args, sample):
                     # Release selection is performed as soon as the stop control is exposed.
                     # Fail if the owned worker had already finished when Quit was selected.
                     smoke.click_named('输入你的问题', hwnd)
-                    smoke.unicode_input('M1.1 合成退出检查')
-                    smoke.keys(0x0D)
+                    smoke.unicode_input('M1.1 合成退出检查', hwnd)
+                    smoke.keys(0x0D, foreground=hwnd)
 
                     def mark_stream_exit():
                         assert any(name == 'm1-python.exe' and perf.read_proc(pid)
@@ -314,6 +314,7 @@ def run(exe, output, args, sample):
             process.terminate()
             process.wait(timeout=5)
 
+@smoke.exclusive_native_desktop()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)

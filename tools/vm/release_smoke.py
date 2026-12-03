@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 import time
 
+from native_test_session import exclusive_native_desktop
 
 user32 = ctypes.windll.user32
 user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
@@ -277,6 +278,7 @@ def log_has(path, message):
     return path.is_file() and message in path.read_text(encoding='utf-8-sig', errors='replace')
 
 
+@exclusive_native_desktop()
 def main():
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     parser = argparse.ArgumentParser(description=__doc__)

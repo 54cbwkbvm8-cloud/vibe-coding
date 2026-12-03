@@ -277,9 +277,9 @@ def source_window(exe, output, group, run):
             smoke.click_named('当前对话', hwnd)
         if group in ('B', 'C'):
             smoke.click_named('输入你的问题', hwnd)
-            smoke.unicode_input('M1 性能合成测试 🐸')
+            smoke.unicode_input('M1 性能合成测试 🐸', hwnd)
             begin = time.perf_counter()
-            smoke.keys(0x0D)
+            smoke.keys(0x0D, foreground=hwnd)
             smoke.wait_for(lambda: smoke.point('Python 离线演示', hwnd), 'Stream first heading was not exposed')
             row['stream_first_heading_upper_bound_seconds'] = round(time.perf_counter() - begin, 3)
             smoke.wait_for(lambda: smoke.point('分片通过 Rust 送达。', hwnd), 'Stream did not complete')
@@ -308,6 +308,7 @@ def source_window(exe, output, group, run):
             proc.wait(timeout=5)
 
 
+@smoke.exclusive_native_desktop()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
