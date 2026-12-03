@@ -28,7 +28,7 @@ rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --comp
 .\tools\build-windows.ps1 -Workspace $workspace
 ```
 
-`tools/stage-fixtures.ps1` 用锁定的 x64 Python 3.11.9/PyInstaller 6.22.3 生成合成夹具，从 P7 桌宠目录复制经过既有清单校验的素材。编译输出为 `stage/naiwa-modern.exe`，组件放在 `stage/sidecars/python` 和 `stage/sidecars/pet`。从有效 Windows 用户会话启动程序。全局快捷键为 Ctrl+Alt+F10，关闭按钮收起窗口，通知区菜单可退出测试程序。
+`tools/stage-fixtures.ps1` 用锁定的 x64 Python 3.11.9/PyInstaller 6.22.3 生成合成夹具，并从 P7 桌宠目录复制已核验的素材。用 `dotnet build -c Release -p:NaiwaBundledPet=true` 构建原 net40 桌宠项目，将输出 EXE 作为 `-BundledPetExe` 传给脚本。该构建关闭旧桌宠的测试命令及管道调试路由。普通桌宠工程构建仍可执行原自检和测试夹具。编译输出为 `stage/naiwa-modern.exe`，组件放在 `stage/sidecars/python` 和 `stage/sidecars/pet`。从有效 Windows 用户会话启动程序。全局快捷键为 Ctrl+Alt+F10，关闭按钮收起窗口，通知区菜单可退出测试程序。
 
 从 `desktop/naiwa` 运行 `python tools/package-m1.py <stage> <output> --phase M1.1 --date YYYY-MM-DD` 生成测试 ZIP。打包检查每个 EXE、DLL 和 PYD 的 AMD64 PE32+ 文件头，并生成载荷清单和外部 ZIP 校验文件。生成后应从中文路径解压，验明清单并从 Windows 实际用户会话运行。
 
