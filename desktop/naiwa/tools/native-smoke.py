@@ -534,17 +534,32 @@ def select_tray_item(pid, item, before_selection=None):
         hit = user.WindowFromPoint(w.POINT(*coords))
         return hit == popup or user.GetAncestor(hit, 2) == popup
 
-    wait_for(menu_row_ready, 'Owned tray menu row is not clickable', timeout=5)
-    assert user.SetCursorPos(*coords), 'Could not move to owned tray menu item'
     pointer = w.POINT()
-    assert user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == coords and menu_row_ready(), (
-        'Owned tray menu row lost pointer hit before dispatch')
-    if before_selection is not None:
-        before_selection()
-    print(json.dumps({'event': 'tray_menu_selection', 'item': names[item], 'locator': locator,
-                      'popup_hwnd': popup, 'popup_pid': hwnd_pid(popup)}), flush=True)
+
+    def pointer_matches():
+        return (user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == coords
+                and menu_row_ready())
+
+    def position_pointer():
+        return menu_row_ready() and user.SetCursorPos(*coords) and pointer_matches()
+
+    try:
+        wait_for(position_pointer, 'Owned tray menu row could not maintain pointer hit', timeout=5)
+        if before_selection is not None:
+            before_selection()
+        assert pointer_matches(), 'Owned tray menu row lost pointer hit before dispatch'
+    except AssertionError:
+        foreground = user.GetForegroundWindow()
+        hit = user.WindowFromPoint(pointer)
+        print(json.dumps({'event': 'tray_selection_blocked', 'item': names[item], 'locator': locator,
+                          'popup_hwnd': popup, 'popup_pid': hwnd_pid(popup), 'point': coords,
+                          'pointer': [pointer.x, pointer.y], 'hit_hwnd': hit, 'hit_pid': hwnd_pid(hit),
+                          'foreground_hwnd': foreground, 'foreground_pid': hwnd_pid(foreground)}), flush=True)
+        raise
     user.mouse_event(2, 0, 0, 0, 0)
     user.mouse_event(4, 0, 0, 0, 0)
+    print(json.dumps({'event': 'tray_menu_selection', 'item': names[item], 'locator': locator,
+                      'popup_hwnd': popup, 'popup_pid': pid}), flush=True)
 
 
 def pet_bubble_window(pet):
