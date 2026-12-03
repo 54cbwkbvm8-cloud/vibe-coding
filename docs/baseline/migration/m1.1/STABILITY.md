@@ -68,4 +68,4 @@
 
 末轮使用 Windows 真实 UIA 选项卡的选择动作，在会话锁下两分钟短测完成两轮，实际运行 167.080 秒并正常退出。正式长测完成 5 轮与一次重连，采样 400.760 秒，第 6 轮未取得「测试气泡」操作。该轮 27 条曾观察的进程身份均已终止。随后主机 10 个逻辑 CPU 上的负载均值升到约 42.34/34.06/22.83，另一个窗口命令在 Parallels 层因 `PrlJob_GetRetCode: Invalid argument` 中止。三项正式门槛仍分别统计。
 
-末轮短测 (local evidence archive) · 末轮交互 (local evidence archive)
+末轮短测 (local evidence archive) · 末轮交互 (local evidence archive) · 传输失败及来宾空闲复查 (local evidence archive)
