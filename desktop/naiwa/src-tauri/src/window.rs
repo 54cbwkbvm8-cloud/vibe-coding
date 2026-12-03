@@ -9,22 +9,6 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn window_mutations_are_rejected_after_shutdown_begins() {
-        let shutdown = Shutdown::default();
-        assert!(allow_window_mutation(&shutdown).is_ok());
-        assert!(shutdown.begin());
-        assert!(matches!(
-            allow_window_mutation(&shutdown),
-            Err(Error::Cancelled)
-        ));
-    }
-}
-
 #[derive(Default)]
 pub struct Policies {
     passive: AtomicBool,
@@ -315,4 +299,20 @@ fn resize(window: &WebviewWindow, width: f64, height: f64) -> tauri::Result<()> 
         ));
     }
     window.set_size(LogicalSize::new(width, height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_mutations_are_rejected_after_shutdown_begins() {
+        let shutdown = Shutdown::default();
+        assert!(allow_window_mutation(&shutdown).is_ok());
+        assert!(shutdown.begin());
+        assert!(matches!(
+            allow_window_mutation(&shutdown),
+            Err(Error::Cancelled)
+        ));
+    }
 }
