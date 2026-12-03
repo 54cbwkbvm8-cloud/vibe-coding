@@ -331,6 +331,12 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with pet_path.open('rb') as pet:
                 journal.update(bundle_pet_sha256=hashlib.file_digest(pet, 'sha256').hexdigest())
+            worker_path = bundle / 'sidecars' / 'python' / 'm1-python.exe'
+            if not worker_path.is_file():
+                journal.update(blockers=['candidate_worker_missing'])
+                return 'environment_blocked', None, False
+            with worker_path.open('rb') as worker:
+                journal.update(bundle_python_sha256=hashlib.file_digest(worker, 'sha256').hexdigest())
     journal.update(state='running', step='starting_probe')
     os.environ['NAIWA_ACCEPTANCE_STOP_FILE'] = str(root / 'stop.request')
     with (root / 'probe.log').open('w', encoding='utf-8', buffering=1) as file:
