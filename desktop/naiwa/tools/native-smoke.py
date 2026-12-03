@@ -681,6 +681,24 @@ def drag(x, y, dx, dy, *, title_window=None):
         user.mouse_event(4, 0, 0, 0, 0)
 
 
+
+def drag_title(hwnd, dx, dy):
+    left, top, right, _ = rect(hwnd)
+    x, y = (left + right) // 2, top + round(15 * user.GetDpiForWindow(hwnd) / 96)
+    if user.GetForegroundWindow() != hwnd:
+        print(json.dumps({'event': 'titlebar_activation', 'window': window_snapshot(hwnd)}), flush=True)
+        assert not user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE, 'Titlebar target remains passive'
+        assert user.GetAncestor(user.WindowFromPoint(w.POINT(x, y)), 2) == hwnd, 'Titlebar target is covered'
+        assert user.SetCursorPos(x, y), 'Could not move to the title bar'
+        pointer = w.POINT()
+        assert user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == (x, y)
+        assert user.GetAncestor(user.WindowFromPoint(pointer), 2) == hwnd, 'Titlebar target changed before activation'
+        user.mouse_event(2, 0, 0, 0, 0)
+        user.mouse_event(4, 0, 0, 0, 0)
+        wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Titlebar click did not activate the target HWND')
+    drag(x, y, dx, dy, title_window=hwnd)
+
+
 def resize_checks(hwnd):
     directions = (
         ('east', 1, 0), ('west', -1, 0), ('south', 0, 1), ('north', 0, -1),
@@ -746,7 +764,7 @@ def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18
     minimize_restore_checks(hwnd, restore_from_tray)
     wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Restored window did not acquire focus')
     left, top, right, bottom = rect(hwnd)
-    drag((left + right) // 2, top + 30, *drag_offset, title_window=hwnd)
+    drag_title(hwnd, *drag_offset)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
     resize_checks(hwnd)
 

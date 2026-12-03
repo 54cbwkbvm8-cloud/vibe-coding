@@ -199,8 +199,9 @@ def interact(hwnd, pet, rng, iteration):
     smoke.click_named('新建对话', hwnd)
     event('interaction_step', iteration=iteration, step='stream')
     send(hwnd, stop=iteration % 2 == 0)
-    left, top, right, bottom = smoke.rect(hwnd)
-    smoke.drag((left+right)//2, top+30, rng.choice((-16, 16)), rng.choice((-16, 16)), title_window=hwnd)
+    event('interaction_step', iteration=iteration, step='drag')
+    left, top, _, _ = smoke.rect(hwnd)
+    smoke.drag_title(hwnd, rng.choice((-16, 16)), rng.choice((-16, 16)))
     smoke.wait_for(lambda: smoke.rect(hwnd)[:2] != (left, top), 'Title drag failed during soak')
     left, top, right, bottom = smoke.rect(hwnd)
     direction = -16 if right-left > 1900 else 16
