@@ -29,6 +29,10 @@ flowchart LR
 
 Rust 的退出门闩先封锁新请求，再取消已登记的 Python 请求、请求桌宠顺序关闭，最后销毁本应用 WebView 并退出。固定的 Python/C# 子组件由各自的匿名 Job 持有，Windows 关闭宿主留下的最后句柄时处理已分配的子进程。Windows 背景的共享 WebView2 进程既不进 Job，也不依进程名终止。产物和 Windows 验收的所有权范围、预分配窗口及观测限制详见 [进程生命周期](baseline/migration/m1.1/LIFECYCLE.md)。
 
+## M1.2 验收架构
+
+Windows 来宾运行器在本机用户会话启动固定审核场景，保存运行 ID、实际 PID、创建 FILETIME、心跳、预检与终态。Mac 控制命令可重新附着到同一运行，旧 P7 与新版探针仍共享输入互斥。测试工具位于工程之外的独立运行目录，生产桌面应用不调用该运行器。详见[来宾验收](baseline/migration/m1.2/HARNESS.md)。
+
 ## 组件职责
 
 | 组件 | 职责和数据边界 |
