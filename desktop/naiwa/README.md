@@ -36,7 +36,7 @@ rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --comp
 
 ## M1.1 Windows 稳定性回归
 
-从隔离 Windows 用户会话运行 `tools/native-stability.py <bundle> <output> --group A|B|C`。正常退出矩阵逐组指定 `--runs 20 --fresh-runs 5`。窗口连续操作使用 A 组和 `--window-rounds 20`，固定随机种子写入每轮记录。C 组的两种长期用例分别使用 `--idle-minutes 60` 和 `--interactive-minutes 30`。同一用户会话只运行一套 UI 输入自动化。
+从隔离 Windows 用户会话运行 `tools/native-stability.py <bundle> <output> --group A|B|C`。正常退出矩阵逐组指定 `--runs 20 --fresh-runs 5`。窗口连续操作使用 A 组和 `--window-rounds 20`，固定随机种子写入每轮记录。C 组的两种长期用例分别使用 `--idle-minutes 60` 和 `--interactive-minutes 30`。新版三个原生入口和旧版成品探针共用 Windows 用户会话互斥。运行 `python tools/vm/test_native_test_session.py`（从仓库根目录）可检查重复入口和被终止后的锁释放。Parallels 主机 CLI 报错后先核对来宾探针存活，再重启测试队列。
 
 验收文件区分可访问输入、Python 分片和桌宠认证时间。进程追踪器只观测本次测试启动的进程树。运行过程中保持托盘、焦点和原桌宠 IPC 验收均有效。旧成品托盘循环通过 `tools/vm/release_smoke.py <bundle> <private-test-profile> --tray-cycles 30` 运行。
 

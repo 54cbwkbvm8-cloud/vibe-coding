@@ -14,6 +14,10 @@
 
 0.2.1 初轮 C 组在交互会话进行合成 Python 流和原桌宠可信认证，正常点击托盘退出。保留实际进程句柄，确认主程序、6 个 WebView2 后代、C#、Python 及其所属的 `conhost.exe` 全部已退出。Python 及控制台宿主在点击退出前即结束。另一次 C 组强制结束宿主时，桌宠在 54.6 毫秒内退出，最迟的 WebView2 后代约 1.632 秒。该试次的 Python 已正常结束，活跃 Python 的退出另通过 Rust 阻塞夹具验证。前述正常退出试次中，WebView2 最迟于退出请求后约 1.053 秒结束。M1 那次只留计数的旧异常无法追溯身份。12 月 3 日坐标修正后，A 组五次短对照中三次正常退出、两次未打开菜单。未打开菜单的试次经测试清理，单列记录。后续 A 组 20 次内有 15 次完成原生托盘退出，5 次探针未走完。15 次正常退出和 5 次诊断清理观察到的 140 条进程身份均已终止。A 组该批正常退出最迟观察到 446.194 毫秒。第二批 A 组 7/20 正常退出，另外 13 次均在 Explorer 图标识别或应用托盘菜单弹出前终止。两批分列。要求任务栏坐标匹配本应用通知图标名称后，A 组独立短测 5/5 正常退出。更新通知区定位后，B 组 20/20 正常完成，实际 Python 流均在退出前结束。180 条已观测进程记录全部终止，退出请求后的最长观察延迟为 327.223 毫秒。C 组 20 次启动均通过 Python 与桌宠握手，16 次正常托盘退出，4 次探针失败时未定位到可点击的通知区匹配。全部 200 条进程身份均已终止，正常请求后的最迟观察延迟为 906.183 毫秒。正常退出身份与时间戳 (local evidence archive) · 宿主异常终止 C 组 (local evidence archive) · [生命周期说明](LIFECYCLE.md) · A 组短对照 (local evidence archive) · A 组 20 次 (local evidence archive) · A 组第二批 (local evidence archive) · A 组严格图标身份短测 (local evidence archive) · B 组 20 次 (local evidence archive) · C 组 20 次 (local evidence archive)
 
+## GUI 自动化会话隔离
+
+Parallels CLI 返回 `PrlJob_GetResult: Invalid argument` 后重新检查 Windows Session 1，发现两个同一验收队列的实际探针进程。该轮另有一个脱离已退出探针的测试应用宿主。仅按本轮测试身份清理，复查两个计数均为 0。此时段未完成的启动和操作不列入产品回归通过。已加入用户会话级互斥和目标窗口前景检查。8 条实际 Windows 验证覆盖四个入口的并发拒绝及强制终止持有者后的释放。复现、清理及竞态验证 (local evidence archive) · [Windows 会话命名空间](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces)
+
 ## 构建
 
 Windows x64 0.2.1 测试 ZIP 的 SHA-256 为 `adb1edce4b9210b9b0a56f6c3cc7f528cc6c6c45d2ea5de72f735dab42a4837a`。在 Windows 中文工作目录解压，73 个载荷文件逐项核验通过。主程序 PE `0x8664`、GUI 子系统 2，SHA-256 `c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58`。PE 检查 (local evidence archive)
