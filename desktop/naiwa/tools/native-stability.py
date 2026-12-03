@@ -313,13 +313,22 @@ def run(exe, output, args, sample):
             except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 event('failed', sample=sample, group=args.group, error_type=type(error).__name__,
                       reason=failure_reason(error))
-                if hwnd:
-                    smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
-                if process.poll() is None:
-                    trace.mark_exit()
-                    process.terminate()
-                    process.wait(timeout=5)
-                event('failure_lifecycle', sample=sample, group=args.group, **trace.finish())
+                try:
+                    if hwnd:
+                        try:
+                            smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
+                        except (OSError, RuntimeError) as capture_error:
+                            event('failure_capture_error', sample=sample, group=args.group,
+                                  error_type=type(capture_error).__name__)
+                    if process.poll() is None:
+                        trace.mark_exit()
+                        process.terminate()
+                        process.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired) as cleanup_error:
+                    event('failure_cleanup_error', sample=sample, group=args.group,
+                          reason=failure_reason(cleanup_error))
+                finally:
+                    event('failure_lifecycle', sample=sample, group=args.group, **trace.finish())
                 raise
     finally:
         if process.poll() is None:
