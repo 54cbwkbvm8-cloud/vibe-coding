@@ -19,6 +19,18 @@ user = smoke.user
 def event(kind, **values):
     print(json.dumps({'event': kind, **values}, ensure_ascii=True), flush=True)
 
+
+def failure_reason(error):
+    # Windows exceptions can include the full bundle or profile path. Keep
+    # the measurable error detail without exporting its command arguments.
+    if isinstance(error, subprocess.TimeoutExpired):
+        return f'Test process did not finish within {error.timeout:g} seconds'
+    if isinstance(error, OSError):
+        code = getattr(error, 'winerror', None) or error.errno
+        return f'Windows test operation failed (code {code})'
+    return str(error)
+
+
 def hotkey_state(hwnd, visible):
     smoke.keys(*smoke.HOTKEY)
     smoke.wait_for(lambda: bool(user.IsWindowVisible(hwnd)) == visible, 'Unexpected hotkey visibility')
@@ -300,7 +312,7 @@ def run(exe, output, args, sample):
                 assert {item['component'] for item in evidence['observed']} >= expected, 'Missing process identity'
             except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 event('failed', sample=sample, group=args.group, error_type=type(error).__name__,
-                      reason=str(error))
+                      reason=failure_reason(error))
                 if hwnd:
                     smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
                 if process.poll() is None:
