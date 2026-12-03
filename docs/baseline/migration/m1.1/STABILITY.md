@@ -53,3 +53,7 @@
 工作集计数相加 1043.07→1032.61 MiB，私有驻留 598.18→573.13 MiB，私有提交 678.54→657.57 MiB，句柄 4319→4260，线程 191→174。过渡峰值包含桌宠重连及互动负载，不能当作稳定驻留值或单独作泄漏判断。
 
 全量事件、采样与退出身份 (local evidence archive) · 第 42 轮真实应用截图 (local evidence archive)
+
+引入 UIA 选中断言后的独立短测完成 4 轮，147.453 秒，正常退出通过。此为探针准入试次。相同版本与算法可在正式 30 分钟复跑中继续验证。
+
+选中态探针短测证据 (local evidence archive) · [Windows UIA SelectionItem](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.selectionitempattern.selectionitempatterninformation.isselected)
