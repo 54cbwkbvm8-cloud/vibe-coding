@@ -355,6 +355,7 @@ def click_tray_icon(pid, *, right):
     # root without making it a descendant of the taskbar's HWND element.
     chevron = next((p for scope in (taskbar, None) for title in caret_names
                     if (p := point(title, scope)) and root_hit(p) == taskbar), None)
+    taskbar_icon = point(TITLE, taskbar) if taskbar else None
 
     def locate():
         bounds = tray_rect(pid)
@@ -366,8 +367,11 @@ def click_tray_icon(pid, *, right):
         midpoint = ((left + right) // 2, (top + bottom) // 2)
         hit = root_hit(midpoint)
         overflow = user.FindWindowW(overflow_class, None)
-        if hit and hit in (taskbar, overflow):
+        if hit and hit == overflow:
             return midpoint, bounds, hit
+        if (hit and hit == taskbar and taskbar_icon and root_hit(taskbar_icon) == taskbar
+                and left < taskbar_icon[0] < right and top < taskbar_icon[1] < bottom):
+            return taskbar_icon, bounds, hit
         return None
 
     # Explorer can report the last flyout rectangle while the flyout is closed.
