@@ -579,11 +579,11 @@ def minimize_restore_checks(hwnd, restore_from_tray=None):
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
 
 
-def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
+def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20)):
     maximize_restore_checks(hwnd, evidence)
     minimize_restore_checks(hwnd, restore_from_tray)
     left, top, right, bottom = rect(hwnd)
-    drag((left + right) // 2, top + 30, 18, 20)
+    drag((left + right) // 2, top + 30, *drag_offset)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
     resize_checks(hwnd)
 

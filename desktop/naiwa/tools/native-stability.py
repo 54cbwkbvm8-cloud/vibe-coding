@@ -230,7 +230,9 @@ def run(exe, output, args, sample):
                         hotkey_state(hwnd, True)
                         open_settings(hwnd)
                         smoke.activation_checks(hwnd)
-                        smoke.geometry_checks(hwnd, restore_from_tray=process.pid)
+                        direction = 1 if iteration % 2 else -1
+                        smoke.geometry_checks(hwnd, restore_from_tray=process.pid,
+                                              drag_offset=(18*direction, 20*direction))
                         compact_checks(hwnd)
                         smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd))
