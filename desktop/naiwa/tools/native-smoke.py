@@ -95,9 +95,7 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
  }
  if(__SELECTED__){
    $selection=$null
-   $isSelected=$node.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$selection) -and $selection.Current.IsSelected
-   $aria=$node.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::AriaPropertiesProperty,$true)
-   if($isSelected -or ($aria -is [string] -and $aria -match '(?:^|;)selected=true(?:;|$)')){
+   if($node.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$selection) -and $selection.Current.IsSelected){
      Write-Output '0|0'
      return
    }
