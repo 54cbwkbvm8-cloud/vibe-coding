@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from guest_acceptance import Journal, ProbeLog, classify, run_path, tracked_identity
+from guest_acceptance import Journal, ProbeLog, classify, mirror_progress, run_path, tracked_identity
 
 
 class GuestAcceptanceTests(unittest.TestCase):
@@ -40,6 +40,21 @@ class GuestAcceptanceTests(unittest.TestCase):
             journal.finish(state='completed', classification='PASS')
             self.assertEqual(json.loads((root / 'result.json').read_text())['classification'], 'PASS')
             self.assertEqual(json.loads((root / 'status.json').read_text())['state'], 'completed')
+
+    def test_mirror_copies_only_guest_journals(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / ('b' * 32)
+            root.mkdir()
+            target = Path(tmp) / 'host' / root.name
+            journal = Journal(root, {'id': root.name, 'state': 'running'})
+            (root / 'probe.log').write_text('guest-only detailed diagnostics')
+            self.assertFalse(mirror_progress(root, target))
+            self.assertEqual(json.loads((target / 'status.json').read_text())['state'], 'running')
+            self.assertFalse((target / 'result.json').exists())
+            self.assertFalse((target / 'probe.log').exists())
+            journal.finish(state='completed', classification='PASS')
+            self.assertTrue(mirror_progress(root, target))
+            self.assertEqual((target / 'result.json').read_text(), (root / 'result.json').read_text())
 
     def test_summary_cannot_replace_window_or_soak_evidence(self):
         with TemporaryDirectory() as tmp:

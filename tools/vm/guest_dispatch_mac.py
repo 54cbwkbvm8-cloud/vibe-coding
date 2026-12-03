@@ -1,6 +1,8 @@
 """Wait for a dispatch receipt, then release the Mac Parallels client."""
+from datetime import datetime, timezone
 import json
 import os
+from pathlib import Path
 import selectors
 import subprocess
 import sys
@@ -46,8 +48,32 @@ def dispatch(run_id, command, timeout=60):
         process.stdout.close()
 
 
+def mirror_status(root):
+    # Host sees durable records only and cannot verify a Windows PID here.
+    for name in ('result.json', 'status.json'):
+        try:
+            record = json.loads((root / name).read_text(encoding='utf-8'))
+            if record.get('id') != root.name:
+                return {'id': root.name, 'state': 'mirror_invalid'}
+            if name == 'result.json':
+                return record if record.get('finished') else {'id': root.name, 'state': 'mirror_invalid'}
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(record['heartbeat'])).total_seconds()
+        except FileNotFoundError:
+            continue
+        except (AttributeError, KeyError, OSError, TypeError, ValueError):
+            return {'id': root.name, 'state': 'mirror_invalid'}
+        if record.get('finished'):
+            record.update(state='mirror_finishing', classification='UNVERIFIED')
+        record.update(owner='unverified', heartbeat_age_seconds=round(age, 2), heartbeat_stale=age > 20)
+        return record
+    return {'id': root.name, 'state': 'mirror_pending'}
+
+
 def main():
     run_id, *command = sys.argv[1:]
+    if run_id == 'mirror-status':
+        print(json.dumps(mirror_status(Path(command[0]))))
+        return 0
     result = dispatch(run_id, command)
     print(json.dumps(result))
     return {'dispatched': 0, 'launch_refused': 2, 'transport_unknown': 3}[result['state']]

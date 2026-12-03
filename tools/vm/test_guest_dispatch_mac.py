@@ -1,12 +1,31 @@
 """Test the host transport without touching a virtual machine."""
+import json
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from guest_dispatch_mac import dispatch
+from guest_dispatch_mac import dispatch, mirror_status
 
 
 class DispatchTests(unittest.TestCase):
+    def test_mirror_never_treats_live_status_as_a_terminal_result(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / ('b' * 32)
+            root.mkdir()
+            self.assertEqual(mirror_status(root)['state'], 'mirror_pending')
+            record = {'id': root.name, 'state': 'completed', 'finished': '2026-12-03T00:00:00+00:00',
+                      'heartbeat': '2026-12-03T00:00:00+00:00', 'classification': 'PASS'}
+            (root / 'status.json').write_text(json.dumps(record))
+            self.assertEqual(mirror_status(root)['state'], 'mirror_finishing')
+            (root / 'result.json').write_text(json.dumps({**record, 'id': 'wrong'}))
+            self.assertEqual(mirror_status(root)['state'], 'mirror_invalid')
+            (root / 'result.json').write_text(json.dumps({**record, 'finished': None}))
+            self.assertEqual(mirror_status(root)['state'], 'mirror_invalid')
+            (root / 'result.json').write_text(json.dumps(record))
+            self.assertEqual(mirror_status(root)['classification'], 'PASS')
+
     def test_receipt_releases_host_client_while_it_is_running(self):
         key = 'a' * 32
         # Print JSON and then emulate a transport that never returns on its own.

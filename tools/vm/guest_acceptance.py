@@ -80,6 +80,20 @@ def atomic_json(path, value):
             time.sleep(0.025)
 
 
+def mirror_progress(source, target):
+    """Copy structured state after it is durable on the guest volume."""
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ('status.json', 'result.json'):
+        try:
+            record = json.loads((source / name).read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return False
+        if record.get('id') != source.name:
+            raise ValueError('Source journal identity mismatch')
+        atomic_json(target / name, record)
+    return True
+
+
 class Journal:
     def __init__(self, root, initial):
         self.root = root
@@ -333,6 +347,27 @@ def execute(root, args):
 
         worker = Thread(target=heartbeat, daemon=True)
         worker.start()
+        published = Event()
+
+        def mirror():
+            target = run_path(args.mirror, root.name)
+            while True:
+                try:
+                    if mirror_progress(root, target):
+                        return
+                except OSError:
+                    # A disconnected host share cannot stop guest tests.
+                    pass
+                if published.wait(3):
+                    try:
+                        mirror_progress(root, target)
+                    except OSError:
+                        pass
+                    return
+
+        relay = Thread(target=mirror, daemon=True) if args.mirror else None
+        if relay:
+            relay.start()
         try:
             state, code, verified = run_suite(root, args, journal)
         except KeyboardInterrupt:
@@ -345,6 +380,9 @@ def execute(root, args):
             worker.join()
         label = classify(state, code, verified)
         journal.finish(state=state, returncode=code, classification=label, verified=verified)
+        published.set()
+        if relay:
+            relay.join(timeout=2)
         return int(label != 'PASS')
 
 
@@ -356,6 +394,7 @@ def main():
     parser.add_argument('--suite', choices=SCENARIOS, default='pulse')
     parser.add_argument('--modern', type=Path)
     parser.add_argument('--legacy', type=Path)
+    parser.add_argument('--mirror', type=Path)
     parser.add_argument('--image-sha256', default=BASELINE_EXE_SHA256)
     args = parser.parse_args()
     if not re.fullmatch(r'[a-f0-9]{64}', args.image_sha256):

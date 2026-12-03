@@ -4,7 +4,8 @@
     [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
-    [switch]$Candidate
+    [switch]$Candidate,
+    [switch]$Mirror
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -61,6 +62,9 @@ foreach ($name in $files) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination $copy
 }
 $options=@($runner,'run',$runs,$RunId,'--suite',$Suite)
+if ($Mirror) {
+    $options+=@('--mirror',(Join-Path $source 'vendor\m12\mirrored'))
+}
 if ($Suite -ne 'pulse' -and $Suite -ne 'legacy') {
     if ($Candidate) {
         $record=Get-Content -LiteralPath (Join-Path $Workspace 'm12-candidate\verified-bundle.json') -Raw | ConvertFrom-Json
