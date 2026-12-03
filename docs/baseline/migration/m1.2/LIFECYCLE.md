@@ -8,4 +8,6 @@
 
 B 组在异步镜像下 20/20 次合法托盘退出，180 个自有进程全部结束。每轮先完成一次 Python 模拟流，再执行托盘退出。已经在退出请求前结束的单轮 Python 进程保留在树证据，未计入退出后耗时。主进程退出耗时中位 119.66 ms、最长 200.43 ms；WebView2 中位 185.81 ms、最长 448.70 ms。
 
-候选 B 组原始事件 (local evidence archive) · 候选 A 组原始事件 (local evidence archive) · [M1.1 进程基线](../m1.1/LIFECYCLE.md) · [来宾运行器](HARNESS.md)
+C 组在异步镜像下 20/20 次合法托盘退出，200 个自有进程全部结束。每轮测得实际桌宠可信握手和 Python 模拟流。退出请求至主进程结束的中位耗时为 739.80 ms，桌宠为 489.69 ms，WebView2 为 920.86 ms。任一轮最后一个已观察组件退出的最长耗时为 1,544.955 ms。
+
+候选 C 组原始事件 (local evidence archive) · 候选 B 组原始事件 (local evidence archive) · 候选 A 组原始事件 (local evidence archive) · [M1.1 进程基线](../m1.1/LIFECYCLE.md) · [来宾运行器](HARNESS.md)
