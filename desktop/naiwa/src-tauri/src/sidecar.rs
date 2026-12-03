@@ -275,8 +275,8 @@ mod tests {
     #[tokio::test]
     async fn real_python_timeout_cancel_crash_and_restart() {
         let path = std::fs::canonicalize(
-            std::env::var_os("NAIWA_M1_PYTHON_FIXTURE")
-                .expect("set packaged fixture path in Windows suite"),
+            std::env::var_os("NAIWA_M1_PYTHON_DIAGNOSTIC")
+                .expect("set the separate diagnostic fixture path"),
         )
         .unwrap();
         let service = Sidecar::default();
@@ -315,7 +315,8 @@ mod tests {
 
     #[tokio::test]
     async fn shutdown_reaps_a_real_busy_fixture() {
-        let path = std::env::var_os("NAIWA_M1_PYTHON_FIXTURE").expect("set packaged fixture path");
+        let path = std::env::var_os("NAIWA_M1_PYTHON_DIAGNOSTIC")
+            .expect("set the separate diagnostic fixture path");
         let service = Sidecar::default();
         let running = service.stream_at(
             Path::new(&path),

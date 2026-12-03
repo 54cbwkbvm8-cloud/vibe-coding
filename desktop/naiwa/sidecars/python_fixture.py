@@ -37,7 +37,7 @@ def send(target, value):
     target.flush()
 
 
-def run(source, sink, *, diagnostic=None):
+def accept_request(source, sink):
     send(sink, {'v': 1, 'kind': 'hello'})
     request = receive(source)
     if (not isinstance(request, dict) or set(request) != {'v','id','text'}
@@ -45,14 +45,10 @@ def run(source, sink, *, diagnostic=None):
             or not 1 <= request['id'] <= 2**32-1 or not isinstance(request['text'], str)
             or not 0 < len(request['text'].encode('utf-8')) <= 2000):
         raise ValueError('schema')
-    request_id = request['id']
-    if diagnostic == '--crash-test':
-        return 3
-    if diagnostic == '--stall-test':
-        time.sleep(20)
-    if diagnostic == '--oversize-test':
-        sink.write(struct.pack('>I', LIMIT+1)); sink.flush()
-        return 4
+    return request['id']
+
+
+def reply(sink, request_id):
     for seq, part in enumerate(('### Python 离线演示\n\n', '已收到合成问题。', '\n\n分片通过 Rust 送达。')):
         time.sleep(0.18)
         send(sink, {'v':1,'id':request_id,'kind':'chunk','seq':seq,'text':part})
@@ -61,11 +57,11 @@ def run(source, sink, *, diagnostic=None):
 
 
 def main():
-    flags = sys.argv[1:]
-    if flags not in ([], ['--crash-test'], ['--stall-test'], ['--oversize-test']):
+    if len(sys.argv) != 1:
         return 2
     try:
-        return run(sys.stdin.buffer, sys.stdout.buffer, diagnostic=flags[0] if flags else None)
+        source, sink = sys.stdin.buffer, sys.stdout.buffer
+        return reply(sink, accept_request(source, sink))
     except (ValueError, OSError, UnicodeError):
         return 2
 

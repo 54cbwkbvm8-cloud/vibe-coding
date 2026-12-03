@@ -61,7 +61,8 @@ mod tests {
 
     #[tokio::test]
     async fn closing_job_terminates_the_owned_fixture() {
-        let path = std::env::var_os("NAIWA_M1_PYTHON_FIXTURE").expect("set packaged fixture path");
+        let path = std::env::var_os("NAIWA_M1_PYTHON_DIAGNOSTIC")
+            .expect("set the separate diagnostic fixture path");
         let mut command = Command::new(path);
         command
             .arg("--stall-test")

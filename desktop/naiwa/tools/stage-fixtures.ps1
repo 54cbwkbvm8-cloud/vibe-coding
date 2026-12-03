@@ -2,10 +2,12 @@
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$Python,
     [Parameter(Mandatory)][string]$LegacyPet,
-    [Parameter(Mandatory)][string]$BundledPetExe
+    [Parameter(Mandatory)][string]$BundledPetExe,
+    [switch]$BuildDiagnostics
 )
 $ErrorActionPreference = 'Stop'
-$source = Join-Path (Split-Path -Parent $PSScriptRoot) 'sidecars\python_fixture.py'
+$project = Split-Path -Parent $PSScriptRoot
+$source = Join-Path $project 'sidecars\python_fixture.py'
 $work = Join-Path $Workspace 'pyinstaller'
 $stage = Join-Path $Workspace 'stage\sidecars'
 $pythonStage = Join-Path $stage 'python'
@@ -17,6 +19,11 @@ try {
     $ErrorActionPreference = 'Continue'
     & $Python -m PyInstaller --noconfirm --onedir --console --name m1-python --distpath $work --workpath (Join-Path $work 'build') $source
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit $LASTEXITCODE" }
+    if ($BuildDiagnostics) {
+        $diagnostic = Join-Path $project 'tests\python_diagnostic_fixture.py'
+        & $Python -m PyInstaller --noconfirm --onedir --console --name m1-python-diagnostic --distpath $work --workpath (Join-Path $work 'build') --paths (Split-Path $source -Parent) $diagnostic
+        if ($LASTEXITCODE -ne 0) { throw "Diagnostic fixture build failed with exit $LASTEXITCODE" }
+    }
 } finally {
     $ErrorActionPreference = 'Stop'
     Pop-Location
