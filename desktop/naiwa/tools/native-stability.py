@@ -118,6 +118,40 @@ def idle_soak(root, hwnd, pet, seconds):
     smoke.invoke_named('当前对话', hwnd)
     event('soak_complete', scenario='idle', elapsed_seconds=round(time.perf_counter()-began, 3))
 
+
+def compact_checks(hwnd):
+    open_settings(hwnd)
+    smoke.click_named('紧凑窗口', hwnd)
+    compact = user.GetDpiForWindow(hwnd) * 500 / 96
+    smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
+                   'Compact window is too wide')
+    smoke.click_named('紧凑窗口', hwnd)
+    smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
+                   'Window did not leave compact mode')
+
+
+def window_combinations(hwnd, pid, seed):
+    def toggle_hotkey():
+        hotkey_state(hwnd, False)
+        hotkey_state(hwnd, True)
+
+    operations = [
+        ('shortcut', toggle_hotkey),
+        ('maximize_restore', lambda: smoke.maximize_restore_checks(hwnd)),
+        ('minimize_restore', lambda: smoke.minimize_restore_checks(hwnd, pid)),
+        ('compact', lambda: compact_checks(hwnd)),
+    ]
+    rng = random.Random(seed)
+    for combination in range(1, 4):
+        rng.shuffle(operations)
+        for name, action in operations:
+            event('window_combination_step', combination=combination, operation=name, seed=seed,
+                  bounds=smoke.rect(hwnd))
+            action()
+            assert smoke.find(pid=pid) == hwnd and user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd)
+        event('window_combination_pass', combination=combination, bounds=smoke.rect(hwnd))
+
+
 def interact(hwnd, pet, rng, iteration):
     event('interaction_step', iteration=iteration, step='wake')
     hotkey_state(hwnd, False)
@@ -197,16 +231,10 @@ def run(exe, output, args, sample):
                         open_settings(hwnd)
                         smoke.activation_checks(hwnd)
                         smoke.geometry_checks(hwnd, restore_from_tray=process.pid)
-                        open_settings(hwnd)
-                        smoke.click_named('紧凑窗口', hwnd)
-                        compact = user.GetDpiForWindow(hwnd) * 500 / 96
-                        smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
-                                       'Compact window is too wide')
-                        smoke.click_named('紧凑窗口', hwnd)
-                        smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
-                                       'Window did not leave compact mode')
+                        compact_checks(hwnd)
                         smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd))
+                    window_combinations(hwnd, process.pid, args.seed)
                 if args.idle_minutes:
                     idle_soak(process.pid, hwnd, pet, args.idle_minutes*60)
                 if args.interactive_minutes:

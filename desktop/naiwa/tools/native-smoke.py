@@ -438,7 +438,8 @@ def pet_bubble_window(pet):
 
 def activation_checks(hwnd, evidence=None):
     click_named('唤出时不抢焦点', hwnd)
-    assert user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE
+    wait_for(lambda: user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE,
+             'Native passive window style was not enabled')
     keys(*HOTKEY)
     wait_for(lambda: not user.IsWindowVisible(hwnd), 'Passive window did not hide')
     title = 'M1 synthetic focus fixture'
@@ -549,7 +550,7 @@ def resize_checks(hwnd):
         print('PASS resize', name, before, rect(hwnd), flush=True)
 
 
-def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
+def maximize_restore_checks(hwnd, evidence=None):
     click_named('最大化或还原', hwnd)
     wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
     def restore_point():
@@ -566,6 +567,9 @@ def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
     if evidence:
         wait_for(restore_point, 'Title control did not settle after restoring the HWND')
         screenshot(hwnd, evidence / 'native-restored.png')
+
+
+def minimize_restore_checks(hwnd, restore_from_tray=None):
     click_named('最小化', hwnd)
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
     if restore_from_tray is None:
@@ -573,6 +577,11 @@ def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
     else:
         click_tray_icon(restore_from_tray, right=False)
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
+
+
+def geometry_checks(hwnd, restore_from_tray=None, evidence=None):
+    maximize_restore_checks(hwnd, evidence)
+    minimize_restore_checks(hwnd, restore_from_tray)
     left, top, right, bottom = rect(hwnd)
     drag((left + right) // 2, top + 30, 18, 20)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
@@ -702,6 +711,14 @@ def main():
         wait_for(lambda: point('打开对话框', hwnd), 'Gallery not accessible')
         if screenshot(hwnd, output / 'native-gallery-dark.png'):
             print('CAPTURE native-gallery-dark.png', flush=True)
+        click_named('打开对话框', hwnd)
+        wait_for(lambda: point('组件确认', hwnd), 'Native dialog did not open')
+        if screenshot(hwnd, output / 'native-dialog-dark.png'):
+            print('CAPTURE native-dialog-dark.png', flush=True)
+        keys(0x1B)
+        wait_for(lambda: not point('组件确认', hwnd), 'Native dialog did not close with Escape')
+        wait_for(lambda: point('打开对话框', hwnd), 'Dialog trigger did not become available again')
+        print('PASS WebView2 dialog opened in the owned native window and closed by Escape', flush=True)
         click_named('当前对话', hwnd)
         wait_for(lambda: point('输入你的问题', hwnd), 'Dark editor not accessible')
         if screenshot(hwnd, output / 'native-chat-dark.png'):
