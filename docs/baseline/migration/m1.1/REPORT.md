@@ -24,6 +24,8 @@ Parallels CLI 返回 `PrlJob_GetResult: Invalid argument` 后重新检查 Window
 
 加锁后高负载 A 组 20 次，16 次正常退出，3 次编辑框未及时出现，1 次实际选择退出后 15 秒仍未结束，按持有的测试身份清理。跟踪中的 140 个进程实例均有终止证据。高负载 A 组 (local evidence archive)
 
+高负载 C 组 2/20 正常退出。18 次中止主要发生在编辑框、设置、桌宠窗口或可信状态就绪之前。一次在可见的本应用托盘图标上完成点击后仍未出现菜单。观测到两个有身份的 WebView2 后代在一次诊断退出的观察窗末仍保持运行，后续精确身份检查均已退出。该批的旧 P7 专项在托盘之前的桌宠认证处超时，能确认的旧版完整回归仍是此前的七项通过。高负载 C 组 (local evidence archive) · 高负载 P7 专项 (local evidence archive) · [生命周期](LIFECYCLE.md)
+
 ## 构建
 
 Windows x64 0.2.1 测试 ZIP 的 SHA-256 为 `adb1edce4b9210b9b0a56f6c3cc7f528cc6c6c45d2ea5de72f735dab42a4837a`。在 Windows 中文工作目录解压，73 个载荷文件逐项核验通过。主程序 PE `0x8664`、GUI 子系统 2，SHA-256 `c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58`。PE 检查 (local evidence archive)

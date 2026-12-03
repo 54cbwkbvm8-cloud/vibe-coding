@@ -7,3 +7,9 @@
 - 原 M1 残留仅记录数量，原试次的身份无法补建。后续以本轮具体进程身份和时间戳划分正常关闭延迟及实际残留。
 
 [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [Rust Windows CommandExt](https://doc.rust-lang.org/std/os/windows/process/trait.CommandExt.html)
+
+## 高负载后续追踪
+
+C 组加锁后的高负载矩阵实际启动 20 次，2 次完成正常退出，18 次中止。其中第 5 次在桌宠窗口未出现后由测试退出。观察窗口结束时，WebView2 PID 3228 和它的子进程 PID 2312 仍在运行，创建时间见原始记录。两条归属都由实际父 PID 与创建时间建立。随后按精确身份复查，两条已退出，未观测到仍存活的同名原实例。实际退出时点未知，未执行按名称或按 PID 结束 WebView2。第 6 次缺少失败收尾的进程快照。已修改测试工具，让截图或诊断清理失败时仍输出进程快照；该保护需要在后续故障复跑确认。此次情况与此前 M1 的匿名残留是两次独立事件。
+
+C 组高负载与进程快照 (local evidence archive) · 精确身份复查 (local evidence archive)
