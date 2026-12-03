@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Transport only. The run record and all GUI execution live in the guest.
+set -euo pipefail
+if [[ $# -lt 2 || $# -gt 3 || ! $2 =~ ^[a-f0-9]{32}$ ]]; then
+    printf '%s\n' 'Usage: guest_acceptance_mac.sh start|status|stop|collect RUN_ID [suite]' >&2
+    exit 2
+fi
+repo=$(cd "$(dirname "$0")/../.." && pwd -P)
+case "$repo/" in
+    "$HOME/"*) relative=${repo#"$HOME/"} ;;
+    *) printf '%s\n' 'The guest transport requires a repository inside the shared Mac home.' >&2; exit 2 ;;
+esac
+windows_relative=${relative//\//\\}
+script="\\\\Mac\\Home\\${windows_relative}\\tools\\vm\\guest_acceptance.ps1"
+case "$1" in
+    start) args=(-Action Start -Suite "${3:-pulse}") ;;
+    status) args=(-Action Status) ;;
+    stop) args=(-Action Stop) ;;
+    collect) args=(-Action Collect -Destination "\\\\Mac\\Home\\${windows_relative}\\vendor\\m12\\collected") ;;
+    *) printf '%s\n' 'Unknown guest acceptance action.' >&2; exit 2 ;;
+esac
+prlctl exec "${NAIWA_VM_NAME:-Windows 11}" --current-user powershell.exe -NoProfile -NonInteractive \
+    -ExecutionPolicy Bypass -File "$script" "${args[@]}" -RunId "$2"

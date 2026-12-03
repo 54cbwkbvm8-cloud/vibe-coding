@@ -17,7 +17,9 @@ import time
 from PIL import Image, ImageChops, ImageGrab
 
 session_guard = Path(__file__).resolve().parents[3] / 'tools' / 'vm' / 'native_test_session.py'
-exclusive_native_desktop = runpy.run_path(str(session_guard))['exclusive_native_desktop']
+session_tools = runpy.run_path(str(session_guard))
+exclusive_native_desktop = session_tools['exclusive_native_desktop']
+checkpoint = session_tools['checkpoint']
 user = ctypes.WinDLL('user32', use_last_error=True)
 user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
 user.FindWindowW.restype = w.HWND
@@ -132,6 +134,7 @@ if($fallback){Write-Output $fallback}
 def wait_for(predicate, label, timeout=20):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
+        checkpoint()
         value = predicate()
         if value:
             return value
@@ -153,6 +156,14 @@ def rect(hwnd):
     bounds = w.RECT()
     assert user.GetWindowRect(hwnd, ctypes.byref(bounds))
     return (bounds.left, bounds.top, bounds.right, bounds.bottom)
+
+
+def window_snapshot(hwnd):
+    foreground = user.GetForegroundWindow()
+    return {'hwnd': hwnd, 'pid': hwnd_pid(hwnd), 'foreground_hwnd': foreground,
+            'foreground_pid': hwnd_pid(foreground), 'visible': bool(user.IsWindowVisible(hwnd)),
+            'minimized': bool(user.IsIconic(hwnd)), 'maximized': bool(user.IsZoomed(hwnd)),
+            'no_activate': bool(user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE)}
 
 
 def screenshot(hwnd, output, outer_frame=False):
@@ -492,8 +503,15 @@ def select_tray_item(pid, item, before_selection=None):
     # The owned menu has three fixed entries. Verify window ownership even
     # when the current Windows accessibility provider exposes no menu items.
     left, top, right, bottom = rect(popup)
-    x = (left + right) // 2
-    y = top + (bottom - top) * (2 * item + 1) // 6
+    names = ('显示窗口', '隐藏窗口', '退出奶蛙')
+    semantic = point(names[item], popup)
+    if semantic and left < semantic[0] < right and top < semantic[1] < bottom:
+        x, y = semantic
+        locator = 'accessible_menu_name'
+    else:
+        x = (left + right) // 2
+        y = top + (bottom - top) * (2 * item + 1) // 6
+        locator = 'owned_fixed_menu'
 
     def menu_row_ready():
         if not user.IsWindowVisible(popup):
@@ -504,6 +522,8 @@ def select_tray_item(pid, item, before_selection=None):
     wait_for(menu_row_ready, 'Owned tray menu row is not clickable', timeout=5)
     if before_selection is not None:
         before_selection()
+    print(json.dumps({'event': 'tray_menu_selection', 'item': names[item], 'locator': locator,
+                      'popup_hwnd': popup, 'popup_pid': hwnd_pid(popup)}), flush=True)
     click(x, y)
 
 
@@ -667,7 +687,9 @@ def minimize_restore_checks(hwnd, restore_from_tray=None):
     if restore_from_tray is None:
         keys(*HOTKEY)
     else:
-        click_tray_icon(restore_from_tray, right=False)
+        cursor, bounds, target = click_tray_icon(restore_from_tray, right=False)
+        print(json.dumps({'event': 'tray_restore_dispatched', 'point': cursor, 'icon_rect': bounds,
+                          'shell_pid': hwnd_pid(target), 'window': window_snapshot(hwnd)}), flush=True)
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
 
 

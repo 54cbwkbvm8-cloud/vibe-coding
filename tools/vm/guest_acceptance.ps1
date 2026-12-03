@@ -1,0 +1,79 @@
+﻿param(
+    [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
+    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
+    [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c')][string]$Suite='pulse',
+    [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
+    [string]$Destination
+)
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$base=Join-Path $Workspace 'm12-acceptance'
+$runs=Join-Path $base 'runs'
+$staged=Join-Path $base ('source\'+$RunId)
+$run=Join-Path $runs $RunId
+$py=Join-Path $Workspace 'p7-release\build-venv\Scripts\python.exe'
+$runner=Join-Path $staged 'tools\vm\guest_acceptance.py'
+$env:PYTHONPATH=Join-Path $Workspace 'm1\native-test-deps'
+$env:PYTHONUTF8='1'
+$env:PYTHONDONTWRITEBYTECODE='1'
+if ($Action -eq 'Collect') {
+    if (!$Destination -or !(Test-Path -LiteralPath (Join-Path $run 'result.json'))) {
+        throw 'Collection requires a destination and a terminal result'
+    }
+    $target=Join-Path $Destination $RunId
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+    foreach ($record in @('result.json','status.json','events.jsonl')) {
+        $item=Join-Path $run $record
+        if (Test-Path -LiteralPath $item) { Copy-Item -LiteralPath $item -Destination $target }
+    }
+    return
+}
+if ($Action -ne 'Start') {
+    if (!(Test-Path -LiteralPath $runner)) {
+        @{id=$RunId;state='not_registered'} | ConvertTo-Json -Compress
+        return
+    }
+    $out=Join-Path $staged 'launcher.out'
+    if ($Action -eq 'Status' -and !(Test-Path -LiteralPath $run) -and (Test-Path -LiteralPath $out)) {
+        $sent=Get-Content -LiteralPath $out -TotalCount 1
+        if ($sent -match '"state": "launch_refused"') { $sent; return }
+    }
+    & $py $runner ($Action.ToLowerInvariant()) $runs $RunId
+    exit $LASTEXITCODE
+}
+if (Test-Path -LiteralPath $staged) {
+    @{id=$RunId;state='launch_refused';reason='existing_source_reservation'} | ConvertTo-Json -Compress
+    exit 2
+}
+$source=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+New-Item -ItemType Directory -Path $runs,(Split-Path $staged -Parent) -Force | Out-Null
+New-Item -ItemType Directory -Path $staged -ErrorAction Stop | Out-Null
+$files=@(
+    'tools\vm\guest_acceptance.py','tools\vm\guest_windows.py',
+    'tools\vm\native_test_session.py','tools\vm\release_smoke.py',
+    'desktop\naiwa\tools\native-smoke.py','desktop\naiwa\tools\native-perf.py',
+    'desktop\naiwa\tools\native-stability.py'
+)
+foreach ($name in $files) {
+    $copy=Join-Path $staged $name
+    New-Item -ItemType Directory -Path (Split-Path $copy -Parent) -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $source $name) -Destination $copy
+}
+$options=@($runner,'run',$runs,$RunId,'--suite',$Suite)
+if ($Suite -ne 'pulse' -and $Suite -ne 'legacy') {
+    $modern=(Get-Content -LiteralPath (Join-Path $Workspace 'm1\verified-m11-location.txt') -Raw).Trim()
+    $options+=@('--modern',$modern)
+}
+if ($Suite -eq 'legacy') {
+    $legacy=@(Get-ChildItem -LiteralPath (Join-Path $Workspace 'm11-legacy\source\app\dist') -Recurse -File -Filter '奶蛙的荣光.exe')
+    if ($legacy.Count -ne 1) { throw 'Expected one isolated legacy bundle' }
+    $options+=@('--legacy',$legacy[0].Directory.FullName)
+}
+$quoted=$options | ForEach-Object {
+    if ($_ -match '["\r\n]') { throw 'Invalid local launcher argument' }
+    '"' + $_ + '"'
+}
+$launch=Start-Process -FilePath $py -ArgumentList $quoted -WindowStyle Hidden -PassThru `
+    -WorkingDirectory $staged -RedirectStandardOutput (Join-Path $staged 'launcher.out') `
+    -RedirectStandardError (Join-Path $staged 'launcher.err')
+@{id=$RunId;state='dispatched';pid=$launch.Id} | ConvertTo-Json -Compress

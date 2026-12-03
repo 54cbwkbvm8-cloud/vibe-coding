@@ -255,7 +255,7 @@ def run(exe, output, args, sample):
                     rng = random.Random(args.seed)
                     for iteration in range(1, args.window_rounds+1):
                         event('window_round_start', iteration=iteration, dpi=user.GetDpiForWindow(hwnd),
-                              bounds=smoke.rect(hwnd), seed=args.seed)
+                              bounds=smoke.rect(hwnd), seed=args.seed, window=smoke.window_snapshot(hwnd))
                         hotkey_state(hwnd, False)
                         hotkey_state(hwnd, True)
                         open_settings(hwnd)
@@ -265,7 +265,8 @@ def run(exe, output, args, sample):
                                               drag_offset=(18*direction, 20*direction))
                         compact_checks(hwnd)
                         smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
-                        event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd))
+                        event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd),
+                              window=smoke.window_snapshot(hwnd))
                     window_combinations(hwnd, process.pid, args.seed)
                 if args.idle_minutes:
                     idle_soak(process.pid, hwnd, pet, args.idle_minutes*60)
@@ -312,7 +313,7 @@ def run(exe, output, args, sample):
                 assert {item['component'] for item in evidence['observed']} >= expected, 'Missing process identity'
             except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 event('failed', sample=sample, group=args.group, error_type=type(error).__name__,
-                      reason=failure_reason(error))
+                      reason=failure_reason(error), window=smoke.window_snapshot(hwnd) if hwnd else None)
                 try:
                     if hwnd:
                         try:

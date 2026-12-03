@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from native_test_session import exclusive_native_desktop
+from native_test_session import checkpoint, exclusive_native_desktop
 
 user32 = ctypes.windll.user32
 user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
@@ -39,6 +39,7 @@ class NotifyIconIdentifier(ctypes.Structure):
 def wait_for(check, description, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        checkpoint()
         value = check()
         if value:
             return value
@@ -163,6 +164,24 @@ def window_class(hwnd):
     return name.value
 
 
+def owned_popups(pid):
+    matches = []
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @callback
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            name = window_class(hwnd)
+            if name.startswith('Qt') and 'Popup' in name:
+                matches.append(hwnd)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return matches
+
+
 def activate_tray_item(env, label, pid, pet_handle):
     caret = ('Show hidden icons', '显示隐藏的图标')
     entries = automation_matches(caret, env)
@@ -243,7 +262,11 @@ def activate_tray_item(env, label, pid, pet_handle):
             time.sleep(0.04)
         return True
 
+    assert not owned_popups(pid), 'Previous Qt popup still covers the notification area'
     wait_for(click_when_settled, 'owned tray icon moved or is covered')
+    visible = wait_for(lambda: owned_popups(pid), 'Right click did not open an owned Qt popup')
+    print(json.dumps({'event': 'legacy_tray_popup', 'popup_count': len(visible),
+                      'target_action': label, 'pid': pid}), flush=True)
 
     def menu_action():
         coords = automation_matches((label,), env, pid).get(label)
@@ -265,7 +288,8 @@ def activate_tray_item(env, label, pid, pet_handle):
         user32.GetWindowThreadProcessId(foreground, ctypes.byref(owner))
         role = 'assistant' if owner.value == pid else 'explorer' if owner.value == shell_pid.value else 'other'
         raise AssertionError(
-            f'{error}; click={point}, icon_rect={icon_bounds}, exact_label={labelled}, foreground={role}'
+            f'{error}; click={point}, icon_rect={icon_bounds}, exact_label={labelled}, '
+            f'foreground={role}, owned_popups={len(owned_popups(pid))}'
         ) from error
     invoked = automation_matches((label,), env, pid, invoke=True)
     if (0, 0) not in invoked.values():

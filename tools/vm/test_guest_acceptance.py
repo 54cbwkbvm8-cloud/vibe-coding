@@ -1,0 +1,65 @@
+"""Platform-independent regression tests for guest acceptance records."""
+import json
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from guest_acceptance import Journal, ProbeLog, classify, run_path, tracked_identity
+
+
+class GuestAcceptanceTests(unittest.TestCase):
+    def test_id_cannot_select_other_folders(self):
+        for value in ('../profile', 'a' * 31, 'A' * 32, 'a' * 32 + '/profile'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                run_path(Path('runs'), value)
+        self.assertEqual(run_path(Path('runs'), 'a' * 32), Path('runs') / ('a' * 32))
+
+    def test_classification_requires_evidence(self):
+        self.assertEqual(classify('completed', 0, True), 'PASS')
+        self.assertEqual(classify('completed', 0, False), 'UNVERIFIED')
+        self.assertEqual(classify('completed', 1, True), 'UNVERIFIED')
+        self.assertEqual(classify('environment_blocked', None, False), 'ENVIRONMENT_BLOCKED')
+        self.assertEqual(classify('runner_error', None, False), 'HARNESS_FAIL')
+        self.assertEqual(classify('stopped', None, True), 'UNVERIFIED')
+
+    def test_status_refuses_reused_pid_and_unknown_identity(self):
+        self.assertEqual(tracked_identity(800, 17, ('present', 17)), 'alive')
+        self.assertEqual(tracked_identity(800, 17, ('present', 18)), 'pid_reused')
+        self.assertEqual(tracked_identity(800, 17, ('absent', None)), 'gone')
+        self.assertEqual(tracked_identity(800, 17, ('unknown', None)), 'unknown')
+
+    def test_interrupted_journal_has_no_completion_marker(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            journal = Journal(root, {'id': 'b' * 32, 'state': 'starting'})
+            journal.update(state='running', step='window_round_start')
+            state = json.loads((root / 'status.json').read_text())
+            self.assertEqual(state['step'], 'window_round_start')
+            self.assertFalse((root / 'result.json').exists())
+            journal.finish(state='completed', classification='PASS')
+            self.assertEqual(json.loads((root / 'result.json').read_text())['classification'], 'PASS')
+            self.assertEqual(json.loads((root / 'status.json').read_text())['state'], 'completed')
+
+    def test_summary_cannot_replace_window_or_soak_evidence(self):
+        with TemporaryDirectory() as tmp:
+            log = ProbeLog(StringIO(), Journal(Path(tmp), {'id': 'b' * 32}))
+            log.process('{"event":"run_summary","requested":1,"passed":1,"failed":0}')
+            self.assertFalse(log.verified('windows'))
+            log.process('{"event":"soak_complete","scenario":"interaction","elapsed_seconds":1799}')
+            self.assertFalse(log.verified('interaction'))
+            log.process('{"event":"soak_complete","scenario":"interaction","elapsed_seconds":1800}')
+            self.assertTrue(log.verified('interaction'))
+
+    def test_transferable_failure_event_removes_absolute_path(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+            log.process(json.dumps({'event': 'failed', 'sample': 1, 'reason': 'E:/unsafe/private.txt'}))
+            exported = (root / 'events.jsonl').read_text()
+            self.assertNotIn('private.txt', exported)
+            self.assertEqual(json.loads(exported)['sample'], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
