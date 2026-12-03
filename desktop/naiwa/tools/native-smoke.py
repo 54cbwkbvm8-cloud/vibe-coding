@@ -329,6 +329,13 @@ def tray_exit(pid, before_selection=None):
     select_tray_item(pid, 2, before_selection)
 
 
+def hwnd_pid(hwnd):
+    owner = w.DWORD()
+    if hwnd:
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+    return owner.value
+
+
 def click_tray_icon(pid, *, right):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar = user.FindWindowW('Shell_TrayWnd', None)
@@ -389,8 +396,14 @@ def click_tray_icon(pid, *, right):
         bounds = tray_rect(pid)
         midpoint = ((bounds[0]+bounds[2])//2, (bounds[1]+bounds[3])//2) if bounds else None
         hit = root_hit(midpoint) if midpoint else None
-        owner = 'taskbar' if hit == taskbar else 'overflow' if hit == overflow else 'other'
-        raise AssertionError(f'{error}; rect={bounds}, hit={owner}, chevron={chevron}, '
+        owner = hwnd_pid(hit)
+        known_owners = {hwnd_pid(taskbar): 'Explorer', pid: 'Tauri'}
+        pet = find('NaiwaDesktop.Source.v1')
+        if pet:
+            known_owners[hwnd_pid(pet)] = 'C# pet'
+        component = known_owners.get(owner, 'other process') if owner else 'no window'
+        placement = 'taskbar' if hit and hit == taskbar else 'overflow' if hit and hit == overflow else 'other'
+        raise AssertionError(f'{error}; rect={bounds}, hit={placement}, component={component}, chevron={chevron}, '
                              f'overflow_visible={bool(overflow and user.IsWindowVisible(overflow))}') from error
 
 
