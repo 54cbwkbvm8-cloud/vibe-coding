@@ -20,6 +20,8 @@ Parallels CLI 返回 `PrlJob_GetResult: Invalid argument` 后重新检查 Window
 
 在互斥保护下首次复跑，A 组到可见 HWND 为 7.527 秒，WebView2 可交互上界 32.982 秒，第一轮之后未取得「当前对话」控件。C 组启动了已归属的桌宠进程，但未在原界限内获得桌宠 HWND，故未进入交流部分。Mac 同时观测 10 个逻辑 CPU、1/5/15 分钟运行队列均值约 14.52/11.87/8.46。该批与此前约 2–3 秒的实测分列，未修改原断言或超时。窗口探针 (local evidence archive) · C 组启动探针 (local evidence archive)
 
+加锁后高负载 A 组 20 次，16 次正常退出，3 次编辑框未及时出现，1 次实际选择退出后 15 秒仍未结束，按持有的测试身份清理。跟踪中的 140 个进程实例均有终止证据。高负载 A 组 (local evidence archive)
+
 ## 构建
 
 Windows x64 0.2.1 测试 ZIP 的 SHA-256 为 `adb1edce4b9210b9b0a56f6c3cc7f528cc6c6c45d2ea5de72f735dab42a4837a`。在 Windows 中文工作目录解压，73 个载荷文件逐项核验通过。主程序 PE `0x8664`、GUI 子系统 2，SHA-256 `c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58`。PE 检查 (local evidence archive)
