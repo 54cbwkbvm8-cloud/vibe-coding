@@ -2,6 +2,11 @@
 
 每次使用新的 32 位小写十六进制运行 ID。Mac 命令 `tools/vm/guest_acceptance_mac.sh start <id> <suite>` 只提交启动；在控制端报错或断开后，用原 ID 执行 `status`。来宾中每个 ID 有独立源码快照、可查询进程身份、状态、约三秒心跳、详细本地日志和终态记录。带 PID 的提交回执来自 Windows 启动器，运行身份以状态中的实际 Python PID、创建 FILETIME 和 SessionId 为准。只有终态记录才能用于验收。可用 `collect` 复制最小证据，原始日志和截图保留在来宾的隔离目录。`stop` 核对来宾会话及运行身份，于探针检查点协作停止。心跳过期只作观测，PID 不存在或创建时间不符时显示中断，不伪造终态。
 
+
+Windows 来宾先提交本地状态，再由独立后台线程同步两份结构化记录到项目共享目录。Mac 的 `status` 可以直接读镜像，不会启动来宾命令。镜像中断不会阻挡来宾执行。镜像心跳停止时使用 `live-status` 核验同一个 ID，主机镜像本身不认定 Windows 进程存活，也不将缺少终态文件的运行记为通过。`collect` 仍以 Windows 已落盘的终态为准。
+
+在 0.2.2 持续交互第 5 轮，拖动前的前景 PID 10068 已由独立进程查询核实为 Parallels `prl_cc`。之前连续窗口第 9 轮的前景 PID 7532 已核实为 Explorer。这些证据说明两次探针中断时目标窗口未取得预期前景。记录不能推出具体哪条宿主命令触发焦点变化。
+
 预检记录输入桌面、前景身份、已运行的目标窗口、弹出菜单、DPI、来宾 CPU、可用内存和磁盘。主机负载与 Parallels 连通状态从 Mac 同时记录。主机负载变化影响可比性，单独的高负载读数不足以推定失败根因。
 
 运行器用用户会话级互斥序列化运行，旧版及新版真实 GUI 探针还使用 M1.1 的共同输入互斥。二者分别保护运行器生命周期及实际输入。重复 ID 保留第一次记录；拒绝结果不会覆盖已经存在的运行。验证阶段覆盖进程崩溃、有序停止、竞争启动和创建时间不符。[Windows 命名互斥](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw) · [进程时间](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes)
