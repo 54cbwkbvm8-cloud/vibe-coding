@@ -233,6 +233,27 @@ def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=Fal
     return tuple(map(int, line.split('|'))) if line else None
 
 
+def open_keyboard_overflow(taskbar):
+    owner = hwnd_pid(taskbar)
+    if not owner:
+        return False
+    # Win+B is the Windows shortcut for the notification area. Enter only
+    # after the focused control is confirmed to be Explorer's overflow button.
+    keys(0x5B, 0x42)
+    script = f'''
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$node=[Windows.Automation.AutomationElement]::FocusedElement
+if($node.Current.ProcessId -eq {owner} -and $node.Current.Name -in @('Show hidden icons','显示隐藏的图标')){{'owned'}}
+'''
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    response = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+                              check=True, capture_output=True, timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+    if response.stdout.strip() != b'owned':
+        return False
+    keys(0x0D)
+    return True
+
+
 def click(x, y, right=False):
     assert user.SetCursorPos(x, y)
     time.sleep(0.045)
@@ -376,9 +397,11 @@ def click_tray_icon(pid, *, right):
 
     # Explorer can report the last flyout rectangle while the flyout is closed.
     overflow = user.FindWindowW(overflow_class, None)
-    if not locate() and chevron and not (overflow and user.IsWindowVisible(overflow)):
-        assert root_hit(chevron) == taskbar, 'Notification-area chevron is covered'
-        click(*chevron)
+    if not locate() and not (overflow and user.IsWindowVisible(overflow)):
+        if chevron and root_hit(chevron) == taskbar:
+            click(*chevron)
+        elif open_keyboard_overflow(taskbar):
+            print(json.dumps({'event': 'tray_overflow_keyboard'}), flush=True)
 
     def click_when_settled():
         initial = locate()
