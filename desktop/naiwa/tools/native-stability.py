@@ -33,6 +33,11 @@ def open_settings(hwnd, scroll_to_pet=False):
     smoke.wait_for(settings_visible, 'Settings did not replace the chat page')
     if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
         return
+    # Focusing the known control scrolls its own WebView2 container without
+    # relying on which content happens to be under the physical pointer.
+    if smoke.point('启动桌宠', hwnd, focus=True) == (0, 0):
+        smoke.wait_for(lambda: smoke.point('启动桌宠', hwnd), 'Focused pet controls did not scroll into view')
+        return
     left, top, right, bottom = smoke.rect(hwnd)
     point = (right - max(40, (right-left)//8), (top+bottom)//2)
     hit = user.WindowFromPoint(smoke.w.POINT(*point))
