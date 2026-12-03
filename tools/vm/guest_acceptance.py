@@ -23,6 +23,8 @@ BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream'}
+INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
+                       'scroll_chat', 'tray_restore', 'pet_reconnect'}
 SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',
@@ -255,6 +257,9 @@ class ProbeLog:
             value = data.get(key)
             if type(value) in (int, float):
                 evidence[key] = value
+        action = data.get('step')
+        if name == 'interaction_step' and isinstance(action, str) and action in INTERACTION_ACTIONS:
+            evidence['action'] = action
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data

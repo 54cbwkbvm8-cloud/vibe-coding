@@ -95,6 +95,17 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"soak_complete","scenario":"interaction","elapsed_seconds":1800}')
             self.assertTrue(log.verified('interaction'))
 
+    def test_live_progress_includes_only_known_interaction_actions(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            journal = Journal(root, {'id': 'b' * 32})
+            log = ProbeLog(StringIO(), journal)
+            log.process('{"event":"interaction_step","step":"scroll_chat","iteration":5}')
+            log.process('{"event":"interaction_step","step":"C:/private","iteration":5}')
+            recent = json.loads((root / 'status.json').read_text())['recent']
+            self.assertEqual(recent[0]['action'], 'scroll_chat')
+            self.assertNotIn('action', recent[1])
+
     def test_transferable_failure_event_removes_absolute_path(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
