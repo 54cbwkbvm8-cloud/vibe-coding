@@ -20,12 +20,15 @@ from native_test_session import checkpoint, exclusive_native_desktop
 RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
-SCENARIOS = ('pulse', 'smoke', 'legacy', 'windows', 'interaction', 'exit-a', 'exit-b', 'exit-c')
+EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
+EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream'}
+SCENARIOS = ('pulse', 'smoke', 'legacy', 'windows', 'interaction', *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
-    'lifecycle', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection', 'tray_selection_blocked',
+    'lifecycle', 'exit_mode', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
+    'tray_selection_blocked', 'failure_capture',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
 }
 
@@ -183,6 +186,8 @@ def planned_suite(root, suite, modern, legacy):
         args += ['A', '--window-rounds', '20']
     elif suite == 'interaction':
         args += ['C', '--interactive-minutes', '30']
+    elif suite in EXCEPTIONAL_EXITS:
+        args += ['C', '--exit', EXCEPTIONAL_EXITS[suite]]
     else:
         args += [suite[-1].upper(), '--runs', '20', '--fresh-runs', '5']
     return tools / 'native-stability.py', args
@@ -199,6 +204,8 @@ class ProbeLog:
         self.iterations = set()
         self.combinations = set()
         self.soak_seconds = 0
+        self.exit_mode = None
+        self.exit_clean = False
 
     def write_event(self, data):
         with (self.journal.root / 'events.jsonl').open('a', encoding='utf-8') as evidence:
@@ -249,6 +256,13 @@ class ProbeLog:
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
+        elif name == 'exit_mode':
+            self.exit_mode = data.get('mode')
+        elif name == 'lifecycle':
+            observed = data.get('observed', ())
+            self.exit_clean = (data.get('sampling_errors') == []
+                               and all(item['state'] == 'exited' for item in observed)
+                               and {item['component'] for item in observed} >= {'tauri', 'webview2', 'python', 'pet'})
         elif name == 'window_round_pass':
             self.iterations.add(data.get('iteration'))
         elif name == 'window_combination_pass':
@@ -268,7 +282,9 @@ class ProbeLog:
         if suite == 'interaction' and self.soak_seconds < 1800:
             return False
         summary = self.last_summary
-        count = 20 if suite.startswith('exit-') else 1
+        if suite in EXCEPTIONAL_EXITS and (self.exit_mode != EXCEPTIONAL_EXITS[suite] or not self.exit_clean):
+            return False
+        count = 20 if suite in EXIT_MATRICES else 1
         return bool(summary and summary.get('requested') == count and summary.get('passed') == count
                     and summary.get('failed') == 0)
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from guest_acceptance import Journal, ProbeLog, classify, mirror_progress, run_path, tracked_identity
+from guest_acceptance import Journal, ProbeLog, classify, mirror_progress, planned_suite, run_path, tracked_identity
 
 
 class GuestAcceptanceTests(unittest.TestCase):
@@ -55,6 +55,25 @@ class GuestAcceptanceTests(unittest.TestCase):
             journal.finish(state='completed', classification='PASS')
             self.assertTrue(mirror_progress(root, target))
             self.assertEqual((target / 'result.json').read_text(), (root / 'result.json').read_text())
+
+    def test_exceptional_exit_scenarios_are_single_fixed_probes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            modern = root / 'candidate'
+            for suite, action in (('exit-crash', 'crash-host'), ('exit-stream', 'during-stream')):
+                with self.subTest(suite=suite):
+                    _, options = planned_suite(root, suite, modern, None)
+                    self.assertEqual(options, [modern, root / 'captures', '--group', 'C', '--exit', action])
+                    log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+                    log.process('{"event":"run_summary","requested":1,"passed":1,"failed":0}')
+                    self.assertFalse(log.verified(suite))
+                    log.process(json.dumps({'event': 'exit_mode', 'mode': action}))
+                    self.assertFalse(log.verified(suite))
+                    log.process(json.dumps({'event': 'lifecycle', 'sampling_errors': [],
+                                            'observed': [{'component': component, 'state': 'exited'}
+                                                         for component in ('tauri', 'webview2', 'python', 'pet')]}))
+                    self.assertTrue(log.verified(suite))
+                    self.assertFalse(log.verified('exit-c'))
 
     def test_summary_cannot_replace_window_or_soak_evidence(self):
         with TemporaryDirectory() as tmp:

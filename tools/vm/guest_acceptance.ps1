@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','windows','interaction','exit-a','exit-b','exit-c','exit-crash','exit-stream')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,

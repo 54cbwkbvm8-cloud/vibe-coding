@@ -308,7 +308,9 @@ def run(exe, output, args, sample):
                 if args.exit == 'crash-host':
                     trace.mark_exit()
                     process.terminate()
-                    assert process.wait(timeout=15) != 0, 'Termination did not record a fault'
+                    code = process.wait(timeout=15)
+                    assert code != 0, 'Termination did not record a fault'
+                    event('exit_mode', sample=sample, mode='crash-host', exit_code=code)
                 elif args.exit == 'during-stream':
                     # Release selection is performed as soon as the stop control is exposed.
                     # Fail if the owned worker had already finished when Quit was selected.
@@ -323,6 +325,7 @@ def run(exe, output, args, sample):
 
                     smoke.tray_exit(process.pid, before_selection=mark_stream_exit)
                     assert process.wait(timeout=15) == 0, 'Exit during stream returned nonzero'
+                    event('exit_mode', sample=sample, mode='during-stream', exit_code=0)
                 else:
                     smoke.tray_exit(process.pid, before_selection=trace.mark_exit)
                     assert process.wait(timeout=15) == 0, 'Application normal tray exit returned nonzero'
@@ -340,7 +343,8 @@ def run(exe, output, args, sample):
                 try:
                     if hwnd:
                         try:
-                            smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
+                            saved = smoke.screenshot(hwnd, output / f'failed-{sample:02}.png')
+                            event('failure_capture', sample=sample, group=args.group, saved=saved)
                         except (OSError, RuntimeError) as capture_error:
                             event('failure_capture_error', sample=sample, group=args.group,
                                   error_type=type(capture_error).__name__)
