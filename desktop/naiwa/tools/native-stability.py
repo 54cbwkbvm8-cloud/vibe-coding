@@ -182,6 +182,23 @@ def window_combinations(hwnd, pid, seed):
         event('window_combination_pass', combination=combination, bounds=smoke.rect(hwnd))
 
 
+def scroll_chat(hwnd):
+    for _ in range(4):
+        if not smoke.point('对话', hwnd):
+            break
+        send(hwnd)
+    assert not smoke.point('对话', hwnd), 'Fixture replies did not overflow the chat viewport'
+    point = smoke.wait_for(lambda: smoke.point('分片通过 Rust 送达。', hwnd),
+                           'Latest synthetic reply is not visible for scrolling')
+    assert user.SetCursorPos(*point), 'Could not move to the chat viewport'
+    cursor = smoke.w.POINT()
+    assert user.GetCursorPos(smoke.ctypes.byref(cursor)) and (cursor.x, cursor.y) == point
+    assert user.GetAncestor(user.WindowFromPoint(cursor), 2) == hwnd, 'Chat scroll target is covered'
+    user.mouse_event(0x0800, 0, 0, 1200, 0)
+    smoke.wait_for(lambda: smoke.point('对话', hwnd), 'Chat heading did not return after scrolling')
+
+
+
 def interact(hwnd, pet, rng, iteration):
     event('interaction_step', iteration=iteration, step='wake')
     hotkey_state(hwnd, False)
@@ -196,6 +213,7 @@ def interact(hwnd, pet, rng, iteration):
         smoke.invoke_named('切换显隐', hwnd)
         smoke.wait_for(lambda: bool(user.IsWindowVisible(pet)) == expected, 'Unexpected pet visibility')
     smoke.click_named('测试气泡', hwnd)
+    smoke.wait_for(lambda: smoke.pet_bubble_window(pet), 'Owned synthetic pet bubble is not visible')
     smoke.click_named('新建对话', hwnd)
     event('interaction_step', iteration=iteration, step='stream')
     send(hwnd, stop=iteration % 2 == 0)
@@ -208,6 +226,10 @@ def interact(hwnd, pet, rng, iteration):
     smoke.drag(right-4, (top+bottom)//2, direction, 0)
     smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - right) * direction > 0, 'East edge did not resize during soak')
     if iteration % 5 == 0:
+        event('interaction_step', iteration=iteration, step='scroll_chat')
+        scroll_chat(hwnd)
+        event('interaction_step', iteration=iteration, step='tray_restore')
+        smoke.minimize_restore_checks(hwnd, smoke.hwnd_pid(hwnd))
         event('interaction_step', iteration=iteration, step='pet_reconnect')
         pet_start(hwnd, expected=pet)
         smoke.invoke_named('停止桌宠', hwnd)
