@@ -9,3 +9,5 @@
 同字节 M1.1 安全复核 (local evidence archive)
 
 净化随包构建及独立 PE 核验 (local evidence archive) · 随包桌宠 AMD64 Rust 互操作复测 (local evidence archive)
+
+Python 合成工作进程保留用户可见的固定流式演示。超时、崩溃和超长响应开关移动到独立故障夹具。两条构建使用同一握手及正常分片实现。源码断言已验证随包入口拒绝三种开关。重新冻结两个进程后，仍需在 Windows 核验 ZIP 内 EXE 的拒绝结果，并分别用普通与故障进程运行 Rust。
