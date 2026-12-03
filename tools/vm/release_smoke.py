@@ -23,6 +23,7 @@ user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
 user32.GetAncestor.restype = wintypes.HWND
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 user32.keybd_event.argtypes = (wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t)
 user32.SetProcessDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
@@ -154,11 +155,19 @@ def window_at(position):
     return user32.GetAncestor(hit, 2) if hit else None
 
 
+def window_class(hwnd):
+    name = ctypes.create_unicode_buffer(120)
+    if hwnd:
+        user32.GetClassNameW(hwnd, name, len(name))
+    return name.value
+
+
 def activate_tray_item(env, label, pid, pet_handle):
     caret = ('Show hidden icons', '显示隐藏的图标')
     entries = automation_matches(caret, env)
     button = next((entries[name] for name in caret if name in entries), None)
     taskbar = user32.FindWindowW('Shell_TrayWnd', None)
+    overflow_class = 'TopLevelWindowForOverflowXamlIsland'
 
     def is_overflow(rect):
         return (button is not None and rect.left <= button[0] < rect.right
@@ -172,15 +181,30 @@ def activate_tray_item(env, label, pid, pet_handle):
             return None
         point = ((bounds.left + bounds.right) // 2, (bounds.top + bounds.bottom) // 2)
         hit = window_at(point)
-        overflow = user32.FindWindowW('TopLevelWindowForOverflowXamlIsland', None)
-        return point if hit and hit in (taskbar, overflow) else None
+        return point if hit and (hit == taskbar or window_class(hit) == overflow_class) else None
 
-    if not interactable_icon() and button is not None:
+    overflow = user32.FindWindowW(overflow_class, None)
+    if (not interactable_icon() and button is not None
+            and not (overflow and user32.IsWindowVisible(overflow))):
         # Explorer may keep reporting an icon's last overflow rectangle even
         # after dismissing the flyout. Check the actual hit before opening it.
         assert window_at(button) == taskbar, 'notification-area chevron is covered'
         click(*button)
-    point = wait_for(interactable_icon, 'packaged tray icon is covered or still in closed overflow')
+    try:
+        point = wait_for(interactable_icon, 'packaged tray icon is covered or still in closed overflow')
+    except AssertionError as error:
+        bounds = pet_tray_rect(pet_handle)
+        overflow = user32.FindWindowW(overflow_class, None)
+        icon_rect = None
+        hit_class = None
+        if bounds:
+            icon_rect = bounds.left, bounds.top, bounds.right, bounds.bottom
+            hit_class = window_class(window_at(((bounds.left + bounds.right) // 2,
+                                                (bounds.top + bounds.bottom) // 2)))
+            if hit_class not in ('Shell_TrayWnd', overflow_class):
+                hit_class = 'other'
+        raise AssertionError(f'{error}; icon_rect={icon_rect}, hit={hit_class}, '
+                             f'chevron={button}, overflow_visible={bool(overflow and user32.IsWindowVisible(overflow))}') from error
     shell_window = window_at(point)
     shell_pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(shell_window, ctypes.byref(shell_pid))
