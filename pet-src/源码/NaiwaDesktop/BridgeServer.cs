@@ -59,7 +59,9 @@ internal sealed class BridgeServer : IDisposable
 	private long captureLastMs;
 	private Timer captureTimer;
 	private readonly int captureWatchdogMs;
+#if !NAIWA_BUNDLED_PET
 	private readonly bool testHooks;
+#endif
 
 	internal static bool AnyStarted { get; private set; }
 
@@ -82,7 +84,9 @@ internal sealed class BridgeServer : IDisposable
 		this.token = token;
 		this.tokenCreatedAt = tokenCreatedAt;
 		this.captureWatchdogMs = captureWatchdogMs < 100 ? 100 : captureWatchdogMs;
+#if !NAIWA_BUNDLED_PET
 		this.testHooks = testHooks;
+#endif
 	}
 
 	internal void AttachHost(IPetHost value)
@@ -439,6 +443,7 @@ internal sealed class BridgeServer : IDisposable
 				}
 				Send(stream, BridgeMessage.Ack(message.Id, "bubble.hide"));
 				break;
+#if !NAIWA_BUNDLED_PET
 			case "bubble.query":
 				HandleBubbleQuery(stream, message);
 				break;
@@ -448,6 +453,7 @@ internal sealed class BridgeServer : IDisposable
 			case "bubble.dim":
 				HandleBubbleDim(stream, message);
 				break;
+#endif
 			case "capture.hide":
 				HandleCaptureHide(stream, message);
 				break;
@@ -690,6 +696,7 @@ internal sealed class BridgeServer : IDisposable
 		Send(stream, BridgeMessage.Ack(message.Id, "bubble.stream"));
 	}
 
+#if !NAIWA_BUNDLED_PET
 	private void HandleBubbleQuery(NamedPipeServerStream stream, BridgeMessage message)
 	{
 		if (!testHooks)
@@ -739,6 +746,8 @@ internal sealed class BridgeServer : IDisposable
 		}
 		Send(stream, BridgeMessage.Ack(message.Id, "bubble.dim"));
 	}
+
+#endif
 
 	private void HandleCaptureHide(NamedPipeServerStream stream, BridgeMessage message)
 	{

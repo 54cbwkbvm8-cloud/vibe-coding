@@ -16,6 +16,7 @@ internal static class Program
 		Native.SetProcessDPIAware();
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
+#if !NAIWA_BUNDLED_PET
 		if (Array.Exists(args, arg => arg == "--test-hooks" || arg == "--bridge-self-test" ||
 			arg == "--self-test" || arg == "--demo" || arg == "--menu-probe" || arg == "--drop-test"))
 		{
@@ -86,6 +87,7 @@ internal static class Program
 				return;
 			}
 		}
+#endif
 		bool bridge = false;
 		bool bridgeTokenStdin = false;
 		int parentPid = 0;
@@ -105,6 +107,7 @@ internal static class Program
 			{
 				int.TryParse(args[i + 1], out parentPid);
 			}
+#if !NAIWA_BUNDLED_PET
 			else if (args[i] == "--capture-watchdog-ms" && i + 1 < args.Length)
 			{
 				int.TryParse(args[i + 1], out captureWatchdogMs);
@@ -113,6 +116,7 @@ internal static class Program
 			{
 				testHooks = true;
 			}
+#endif
 		}
 		string token = null;
 		if (bridge && bridgeTokenStdin)

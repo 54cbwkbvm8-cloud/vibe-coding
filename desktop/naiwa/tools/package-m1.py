@@ -25,6 +25,13 @@ Ctrl+Alt+F10 显示或隐藏窗口，通知区「退出奶蛙」结束应用。
 """
 
 
+PET_TEST_MARKERS = (
+    '--test-hooks', '--token-probe', '--capture-watchdog-ms', '--bridge-self-test',
+    '--self-test', '--menu-probe', '--drop-test', '--demo', '--probe', '--quit', '--hungry',
+    'bubble.query', 'bubble.export', 'bubble.dim',
+)
+
+
 def digest(path):
     with path.open('rb') as file:
         return hashlib.file_digest(file, 'sha256').hexdigest()
@@ -53,6 +60,11 @@ def main():
             raise ValueError(f'Unexpected test package entry: {relative}')
         if file.suffix.lower() in {'.exe', '.dll', '.pyd'}:
             binary = file.read_bytes()
+            if args.phase == 'M1.2' and relative == fixtures[1]:
+                found = next((marker for marker in PET_TEST_MARKERS
+                              if any(marker.encode(encoding) in binary for encoding in ('utf-8', 'utf-16-le'))), None)
+                if found:
+                    raise ValueError(f'Desktop pet contains a test-only entry: {found}')
             for marker in args.forbid_account:
                 assert marker and all(marker.encode(encoding) not in binary for encoding in ('utf-8', 'utf-16-le')), f'Build account marker in {relative}'
             machine, subsystem, magic = audit.headers(file)

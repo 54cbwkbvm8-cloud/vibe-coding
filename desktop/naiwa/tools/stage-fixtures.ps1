@@ -1,7 +1,8 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$Python,
-    [Parameter(Mandatory)][string]$LegacyPet
+    [Parameter(Mandatory)][string]$LegacyPet,
+    [Parameter(Mandatory)][string]$BundledPetExe
 )
 $ErrorActionPreference = 'Stop'
 $source = Join-Path (Split-Path -Parent $PSScriptRoot) 'sidecars\python_fixture.py'
@@ -24,7 +25,7 @@ Copy-Item (Join-Path $work 'm1-python\*') $pythonStage -Recurse -Force
 # Use the same flat asset allowlist and expected hashes as the P7 packager.
 $repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $manifest = Get-Content -LiteralPath (Join-Path $repo 'app\build\pet-assets.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-Copy-Item -LiteralPath (Join-Path $LegacyPet '奶蛙桌宠.exe') -Destination $petStage -Force
+Copy-Item -LiteralPath $BundledPetExe -Destination (Join-Path $petStage '奶蛙桌宠.exe') -Force
 foreach ($asset in $manifest.PSObject.Properties) {
     $candidate = Join-Path $LegacyPet $asset.Name
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $candidate).Hash -ne $asset.Value) {
