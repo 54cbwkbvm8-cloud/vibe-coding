@@ -57,3 +57,7 @@
 引入 UIA 选中断言后的独立短测完成 4 轮，147.453 秒，正常退出通过。此为探针准入试次。相同版本与算法可在正式 30 分钟复跑中继续验证。
 
 选中态探针短测证据 (local evidence archive) · [Windows UIA SelectionItem](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.selectionitempattern.selectionitempatterninformation.isselected)
+
+主题选中态确认已纳入第二次正式试次。完成 28 轮及 5 次桌宠重连，采样合计 1146.648 秒。第 29 轮主题仍被正确选中，设置页出现在画面中，但模拟滚轮未将桌宠控件滚入视野。未达到 30 分钟，按观察到的身份清理，已追踪进程均终止。后续探针先通过指定设置控件的 UIA 焦点请求滚动，再实际确认控件可见。
+
+28 轮与滚动定位失败 (local evidence archive)
