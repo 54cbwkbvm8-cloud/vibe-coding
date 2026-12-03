@@ -5,9 +5,12 @@ import os
 import time
 
 
-def session_id():
+def session_id(pid=None):
     session = w.DWORD()
-    if not ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
+    if not ctypes.windll.kernel32.ProcessIdToSessionId(pid if pid is not None else os.getpid(),
+                                                      ctypes.byref(session)):
+        if pid is not None:
+            return None
         raise OSError('Cannot query Windows session')
     return session.value
 
@@ -35,7 +38,8 @@ def window_facts(user):
     user.GetForegroundWindow.restype = w.HWND
     user.IsWindowVisible.argtypes = (w.HWND,)
     user.GetWindowThreadProcessId.argtypes = (w.HWND, ctypes.POINTER(w.DWORD))
-    user.GetWindowTextW.argtypes = (w.HWND, w.LPWSTR, ctypes.c_int)
+    user.FindWindowW.argtypes = (w.LPCWSTR, w.LPCWSTR)
+    user.FindWindowW.restype = w.HWND
     user.GetClassNameW.argtypes = (w.HWND, w.LPWSTR, ctypes.c_int)
     user.GetDpiForSystem.restype = w.UINT
     user.SetProcessDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
@@ -44,22 +48,21 @@ def window_facts(user):
     pid = w.DWORD()
     if foreground:
         user.GetWindowThreadProcessId(foreground, ctypes.byref(pid))
-    target_windows = []
     menus = []
     target_labels = {
         '奶蛙的荣光': 'legacy', '奶蛙的荣光 M1': 'modern', 'NaiwaDesktop.Source.v1': 'pet',
     }
+    target_windows = [name for label, name in target_labels.items() if user.FindWindowW(None, label)]
+    front_class = ctypes.create_unicode_buffer(96)
+    if foreground:
+        user.GetClassNameW(foreground, front_class, len(front_class))
     callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     user.EnumWindows.argtypes = (callback, w.LPARAM)
 
     @callback
     def visit(hwnd, _):
-        text = ctypes.create_unicode_buffer(128)
-        user.GetWindowTextW(hwnd, text, len(text))
-        group = target_labels.get(text.value)
-        if group:
-            target_windows.append(group)
         if user.IsWindowVisible(hwnd):
+            text = ctypes.create_unicode_buffer(128)
             user.GetClassNameW(hwnd, text, len(text))
             if text.value == '#32768' or (text.value.startswith('Qt') and 'PopupSaveBits' in text.value):
                 menus.append(hwnd)
@@ -67,8 +70,40 @@ def window_facts(user):
 
     user.EnumWindows(visit, 0)
     return {'foreground_pid': pid.value, 'foreground_present': bool(foreground),
+            'foreground_modal_dialog': front_class.value == '#32770',
             'target_present': sorted(set(target_windows)), 'visible_menu_count': len(menus),
             'system_dpi': user.GetDpiForSystem()}
+
+
+class ProcessEntry(ctypes.Structure):
+    _fields_ = [('size', w.DWORD), ('usage', w.DWORD), ('pid', w.DWORD),
+                ('heap', ctypes.c_size_t), ('module', w.DWORD), ('threads', w.DWORD),
+                ('parent', w.DWORD), ('priority', w.LONG), ('flags', w.DWORD),
+                ('exe', w.WCHAR * 260)]
+
+
+def existing_product_processes(kernel, current_session):
+    known = {'naiwa-modern.exe': 'modern', '奶蛙的荣光.exe': 'legacy', '奶蛙桌宠.exe': 'pet'}
+    kernel.CreateToolhelp32Snapshot.argtypes = (w.DWORD, w.DWORD)
+    kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
+    kernel.Process32FirstW.argtypes = (w.HANDLE, ctypes.POINTER(ProcessEntry))
+    kernel.Process32NextW.argtypes = (w.HANDLE, ctypes.POINTER(ProcessEntry))
+    kernel.CloseHandle.argtypes = (w.HANDLE,)
+    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        return None
+    try:
+        entry = ProcessEntry(size=ctypes.sizeof(ProcessEntry))
+        exists = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        groups = set()
+        while exists:
+            group = known.get(entry.exe.lower())
+            if group and session_id(entry.pid) == current_session:
+                groups.add(group)
+            exists = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        return sorted(groups)
+    finally:
+        kernel.CloseHandle(snapshot)
 
 
 class MemoryStatus(ctypes.Structure):
@@ -100,15 +135,18 @@ def inspect_desktop():
     facts = window_facts(user)
     facts.update(session_id=session_id(), default_input_desktop=input_desktop_default(user),
                  guest_cpu_percent=system_load(kernel))
+    facts['product_processes'] = existing_product_processes(kernel, facts['session_id'])
     memory = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
     facts['free_memory_mib'] = memory.avail // 1048576 if kernel.GlobalMemoryStatusEx(ctypes.byref(memory)) else None
     blockers = []
     if not facts['session_id'] or not facts['default_input_desktop'] or not facts['foreground_present']:
         blockers.append('interactive_input_desktop_unavailable')
-    if facts['target_present']:
-        blockers.append('existing_product_window')
+    if facts['target_present'] or facts['product_processes']:
+        blockers.append('existing_product_instance')
     if facts['visible_menu_count']:
         blockers.append('existing_visible_menu')
+    if facts['foreground_modal_dialog']:
+        blockers.append('foreground_modal_dialog')
     if facts['free_memory_mib'] is not None and facts['free_memory_mib'] < 256:
         blockers.append('insufficient_memory')
     return facts, blockers

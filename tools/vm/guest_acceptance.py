@@ -149,6 +149,11 @@ def desktop_preflight(root):
     facts['free_disk_mib'] = shutil.disk_usage(root).free // 1048576
     if facts['free_disk_mib'] < 512:
         blockers.append('insufficient_disk')
+    try:
+        with exclusive_native_desktop():
+            pass
+    except RuntimeError:
+        blockers.append('existing_gui_probe')
     return facts, blockers
 
 
