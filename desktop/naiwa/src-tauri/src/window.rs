@@ -18,7 +18,10 @@ mod tests {
         let shutdown = Shutdown::default();
         assert!(allow_window_mutation(&shutdown).is_ok());
         assert!(shutdown.begin());
-        assert!(matches!(allow_window_mutation(&shutdown), Err(Error::Cancelled)));
+        assert!(matches!(
+            allow_window_mutation(&shutdown),
+            Err(Error::Cancelled)
+        ));
     }
 }
 

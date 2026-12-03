@@ -623,14 +623,22 @@ $form.Controls.Add($editor)
             helper.terminate()
             helper.wait(5)
 
-def drag(x, y, dx, dy):
+def drag(x, y, dx, dy, *, title_window=None):
     assert user.SetCursorPos(x, y)
     time.sleep(0.08)
+    if title_window:
+        pointer = w.POINT()
+        assert user.GetCursorPos(ctypes.byref(pointer)), 'Could not confirm titlebar pointer'
+        hit = user.WindowFromPoint(pointer)
+        assert user.GetAncestor(hit, 2) == title_window, 'Titlebar pointer hit a different window'
+        assert user.GetForegroundWindow() == title_window, 'Titlebar window has not regained foreground focus'
     user.mouse_event(2, 0, 0, 0, 0)
-    for step in range(1, 8):
-        user.SetCursorPos(x + dx * step // 7, y + dy * step // 7)
-        time.sleep(0.04)
-    user.mouse_event(4, 0, 0, 0, 0)
+    try:
+        for step in range(1, 8):
+            user.SetCursorPos(x + dx * step // 7, y + dy * step // 7)
+            time.sleep(0.04)
+    finally:
+        user.mouse_event(4, 0, 0, 0, 0)
 
 
 def resize_checks(hwnd):
@@ -696,8 +704,9 @@ def minimize_restore_checks(hwnd, restore_from_tray=None):
 def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20)):
     maximize_restore_checks(hwnd, evidence)
     minimize_restore_checks(hwnd, restore_from_tray)
+    wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Restored window did not acquire focus')
     left, top, right, bottom = rect(hwnd)
-    drag((left + right) // 2, top + 30, *drag_offset)
+    drag((left + right) // 2, top + 30, *drag_offset, title_window=hwnd)
     wait_for(lambda: rect(hwnd)[:2] != (left, top), 'Titlebar drag did not move HWND')
     resize_checks(hwnd)
 
