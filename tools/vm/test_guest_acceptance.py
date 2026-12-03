@@ -52,8 +52,10 @@ class GuestAcceptanceTests(unittest.TestCase):
             self.assertEqual(json.loads((target / 'status.json').read_text())['state'], 'running')
             self.assertFalse((target / 'result.json').exists())
             self.assertFalse((target / 'probe.log').exists())
+            (root / 'events.jsonl').write_text('{"event":"pulse"}\n')
             journal.finish(state='completed', classification='PASS')
             self.assertTrue(mirror_progress(root, target))
+            self.assertEqual((target / 'events.jsonl').read_text(), (root / 'events.jsonl').read_text())
             self.assertEqual((target / 'result.json').read_text(), (root / 'result.json').read_text())
 
     def test_single_legacy_cycle_cannot_pass_the_thirty_cycle_specialty(self):

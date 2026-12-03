@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from guest_dispatch_mac import dispatch, mirror_status
+from guest_dispatch_mac import collect_mirror, dispatch, mirror_status
 
 
 class DispatchTests(unittest.TestCase):
@@ -25,6 +25,12 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(mirror_status(root)['state'], 'mirror_invalid')
             (root / 'result.json').write_text(json.dumps(record))
             self.assertEqual(mirror_status(root)['classification'], 'PASS')
+            destination = Path(tmp) / 'archive'
+            self.assertEqual(collect_mirror(root, destination), 1)
+            (root / 'events.jsonl').write_text('{"event":"pulse"}\n')
+            self.assertEqual(collect_mirror(root, destination), 0)
+            self.assertEqual((destination / root.name / 'events.jsonl').read_text(),
+                             (root / 'events.jsonl').read_text())
 
     def test_receipt_releases_host_client_while_it_is_running(self):
         key = 'a' * 32

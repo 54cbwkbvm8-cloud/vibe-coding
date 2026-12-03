@@ -26,7 +26,13 @@ case "$1" in
         ;;
     live-status) args=(-Action Status) ;;
     stop) args=(-Action Stop) ;;
-    collect) args=(-Action Collect -Destination "\\\\Mac\\Home\\${windows_relative}\\vendor\\m12\\collected") ;;
+    collect)
+        if [[ -f $mirror/result.json ]] && python3 "$repo/tools/vm/guest_dispatch_mac.py" \
+            mirror-collect "$mirror" "$repo/vendor/m12/collected"; then
+            exit 0
+        fi
+        args=(-Action Collect -Destination "\\\\Mac\\Home\\${windows_relative}\\vendor\\m12\\collected")
+        ;;
     *) printf '%s\n' 'Unknown guest acceptance action.' >&2; exit 2 ;;
 esac
 if [[ $1 == start && ${NAIWA_M12_CANDIDATE:-0} == 1 ]]; then args+=(-Candidate); fi
