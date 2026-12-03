@@ -199,9 +199,15 @@ def activate_tray_item(env, label, pid, pet_handle):
         bounds = pet_tray_rect(pet_handle)
         if bounds is None or is_overflow(bounds):
             return None
-        point = ((bounds.left + bounds.right) // 2, (bounds.top + bounds.bottom) // 2)
-        hit = window_at(point)
-        return point if hit and (hit == taskbar or window_class(hit) == overflow_class) else None
+        width, height = bounds.right - bounds.left, bounds.bottom - bounds.top
+        # A tooltip or another overlay can cover the center of a valid icon.
+        # Every candidate remains inside the current shell-reported icon.
+        for x, y in ((2, 2), (1, 2), (3, 2), (2, 1), (2, 3)):
+            point = (bounds.left + width * x // 4, bounds.top + height * y // 4)
+            hit = window_at(point)
+            if hit and (hit == taskbar or window_class(hit) == overflow_class):
+                return point
+        return None
 
     overflow = user32.FindWindowW(overflow_class, None)
     if (not interactable_icon() and button is not None
