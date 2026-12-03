@@ -230,8 +230,12 @@ def activate_tray_item(env, label, pid, pet_handle):
             return False
         ctypes.windll.dwmapi.DwmFlush()
         cursor = wintypes.POINT()
-        if (not user32.GetCursorPos(ctypes.byref(cursor)) or (cursor.x, cursor.y) != chosen
-                or interactable_icon() != current or window_at(chosen) != current_shell):
+        current = interactable_icon()
+        latest = pet_tray_rect(pet_handle)
+        if not current or not latest or not user32.GetCursorPos(ctypes.byref(cursor)):
+            return False
+        if not (latest.left < cursor.x < latest.right and latest.top < cursor.y < latest.bottom
+                and window_at((cursor.x, cursor.y)) == window_at(current)):
             return False
         for event in (8, 16):
             user32.mouse_event(event, 0, 0, 0, 0)

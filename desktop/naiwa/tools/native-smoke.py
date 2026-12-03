@@ -374,20 +374,25 @@ def click_tray_icon(pid, *, right):
         initial = locate()
         if not initial:
             return None
-        coords, bounds, target = initial
+        coords, _, _ = initial
         # Shell XAML can move the registered icon while settling the taskbar.
         # Recheck the matching region after pointer movement before dispatch.
         if not user.SetCursorPos(*coords):
             return None
         ctypes.windll.dwmapi.DwmFlush()
         cursor = w.POINT()
-        if (not user.GetCursorPos(ctypes.byref(cursor)) or (cursor.x, cursor.y) != coords
-                or locate() != initial):
+        current = locate()
+        if not current or not user.GetCursorPos(ctypes.byref(cursor)):
+            return None
+        _, bounds, target = current
+        left, top, right_bound, bottom = bounds
+        actual = cursor.x, cursor.y
+        if not (left < cursor.x < right_bound and top < cursor.y < bottom and root_hit(actual) == target):
             return None
         for event in ((8, 16) if right else (2, 4)):
             user.mouse_event(event, 0, 0, 0, 0)
             time.sleep(0.03)
-        return coords, bounds, target
+        return actual, bounds, target
 
     try:
         return wait_for(click_when_settled, 'M1 tray item is not interactable', timeout=13)
