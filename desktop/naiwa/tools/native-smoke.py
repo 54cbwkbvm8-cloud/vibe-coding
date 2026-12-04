@@ -611,6 +611,7 @@ $editor.add_TextChanged({if($editor.Text -eq 'M1.1'){$form.Text='M1 synthetic fo
 $editor.add_MouseDown({$form.Text='M1 synthetic focus clicked'})
 $form.Controls.Add($editor)
 $form.add_Shown({
+    $form.Activate()
     $editor.Select()
     $form.BeginInvoke([Action]{$form.Text='M1 synthetic focus ready'}) | Out-Null
 })
@@ -652,20 +653,29 @@ $form.add_Shown({
         def edit_has_focus():
             return focused_control() == child and user.GetForegroundWindow() == backdrop
 
-        coords = wait_for(ready_input, 'Fixture input is covered')
-        assert user.SetCursorPos(*coords), 'Could not move to the fixture input'
-        pointer = w.POINT()
-        assert user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == coords
-        assert user.WindowFromPoint(pointer) == child, 'Pointer no longer hits the exact fixture edit control'
-        user.mouse_event(2, 0, 0, 0, 0)
-        user.mouse_event(4, 0, 0, 0, 0)
+        focus_method = 'fixture_opened'
         try:
-            wait_for(lambda: find('M1 synthetic focus clicked', helper.pid), 'Fixture edit did not receive pointer input')
-            wait_for(edit_has_focus, 'Synthetic edit received pointer input but did not acquire foreground focus')
+            if not edit_has_focus():
+                focus_method = 'fixture_activation'
+                user.SetForegroundWindow(backdrop)
+                if not edit_has_focus():
+                    focus_method = 'owned_pointer'
+                    coords = wait_for(ready_input, 'Fixture input is covered')
+                    assert user.SetCursorPos(*coords), 'Could not move to the fixture input'
+                    pointer = w.POINT()
+                    assert user.GetCursorPos(ctypes.byref(pointer)) and (pointer.x, pointer.y) == coords
+                    assert user.WindowFromPoint(pointer) == child, 'Pointer no longer hits the exact fixture edit control'
+                    user.mouse_event(2, 0, 0, 0, 0)
+                    user.mouse_event(4, 0, 0, 0, 0)
+                    wait_for(lambda: find('M1 synthetic focus clicked', helper.pid),
+                             'Fixture edit did not receive pointer input')
+            wait_for(edit_has_focus, 'Synthetic editor did not acquire foreground focus')
+            assert not user.IsWindowVisible(hwnd), 'Application became visible before the passive shortcut'
+            assert user.GetWindowLongPtrW(hwnd, -20) & NO_ACTIVATE, 'Application lost its passive policy while hidden'
         finally:
             print(json.dumps({'event': 'focus_fixture', 'fixture': backdrop, 'editor': child,
-                              'mouse_down': bool(find('M1 synthetic focus clicked', helper.pid)),
-                              'focused': focused_control(), 'foreground': user.GetForegroundWindow()}), flush=True)
+                              'method': focus_method, 'focused': focused_control(),
+                              'foreground': user.GetForegroundWindow(), 'window': window_snapshot(hwnd)}), flush=True)
         keys(*HOTKEY)
         wait_for(lambda: user.IsWindowVisible(hwnd), 'Passive window did not appear')
         assert edit_has_focus(), 'Passive window moved focus away from the synthetic input'
