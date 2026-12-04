@@ -72,10 +72,14 @@ class GuestAcceptanceTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             modern = root / 'candidate'
-            for suite, action in (('exit-crash', 'crash-host'), ('exit-stream', 'during-stream')):
+            for suite, action in (('exit-crash', 'crash-host'), ('exit-stream', 'during-stream'),
+                                  ('exit-stream-held', 'during-stream')):
                 with self.subTest(suite=suite):
                     _, options = planned_suite(root, suite, modern, None)
-                    self.assertEqual(options, [modern, root / 'captures', '--group', 'C', '--exit', action])
+                    expected = [modern, root / 'captures', '--group', 'C', '--exit', action]
+                    if suite == 'exit-stream-held':
+                        expected.append('--diagnostic-hold')
+                    self.assertEqual(options, expected)
                     log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
                     log.process('{"event":"run_summary","requested":1,"passed":1,"failed":0}')
                     self.assertFalse(log.verified(suite))

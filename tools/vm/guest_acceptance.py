@@ -22,7 +22,8 @@ RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
-EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream'}
+EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
+                     'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect'}
 SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
@@ -197,6 +198,8 @@ def planned_suite(root, suite, modern, legacy):
         args += ['C', '--interactive-minutes', '30']
     elif suite in EXCEPTIONAL_EXITS:
         args += ['C', '--exit', EXCEPTIONAL_EXITS[suite]]
+        if suite == 'exit-stream-held':
+            args.append('--diagnostic-hold')
     else:
         args += [suite[-1].upper(), '--runs', '20', '--fresh-runs', '5']
     return tools / 'native-stability.py', args
@@ -310,6 +313,18 @@ def run_pulse(log):
     return 0
 
 
+def diagnostic_bundle(root, normal, worker, journal):
+    runtime = root / 'diagnostic-bundle'
+    worker_dir = runtime / 'sidecars' / 'python'
+    shutil.copytree(worker.parent, worker_dir, ignore=shutil.ignore_patterns(worker.name))
+    shutil.copyfile(worker, worker_dir / 'm1-python.exe')
+    shutil.copytree(normal / 'sidecars' / 'pet', runtime / 'sidecars' / 'pet')
+    shutil.copyfile(normal / 'naiwa-modern.exe', runtime / 'naiwa-modern.exe')
+    with worker.open('rb') as executable:
+        journal.update(diagnostic_python_sha256=hashlib.file_digest(executable, 'sha256').hexdigest())
+    return runtime
+
+
 def run_suite(root, args, journal):
     if args.suite != 'pulse':
         facts, blockers = desktop_preflight(root)
@@ -343,6 +358,12 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with worker_path.open('rb') as worker:
                 journal.update(bundle_python_sha256=hashlib.file_digest(worker, 'sha256').hexdigest())
+    modern = args.modern
+    if args.suite == 'exit-stream-held':
+        if not args.diagnostic_worker or not args.diagnostic_worker.is_file():
+            journal.update(blockers=['diagnostic_worker_missing'])
+            return 'environment_blocked', None, False
+        modern = diagnostic_bundle(root, modern, args.diagnostic_worker, journal)
     journal.update(state='running', step='starting_probe')
     os.environ['NAIWA_ACCEPTANCE_STOP_FILE'] = str(root / 'stop.request')
     with (root / 'probe.log').open('w', encoding='utf-8', buffering=1) as file:
@@ -350,7 +371,7 @@ def run_suite(root, args, journal):
         if args.suite == 'pulse':
             code = run_pulse(log)
             return 'completed', code, code == 0
-        script, options = planned_suite(root, args.suite, args.modern, args.legacy)
+        script, options = planned_suite(root, args.suite, modern, args.legacy)
         original = sys.argv
         try:
             sys.argv = [str(script), *map(str, options)]
@@ -436,6 +457,7 @@ def main():
     parser.add_argument('--modern', type=Path)
     parser.add_argument('--legacy', type=Path)
     parser.add_argument('--mirror', type=Path)
+    parser.add_argument('--diagnostic-worker', type=Path)
     parser.add_argument('--image-sha256', default=BASELINE_EXE_SHA256)
     args = parser.parse_args()
     if not re.fullmatch(r'[a-f0-9]{64}', args.image_sha256):

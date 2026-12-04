@@ -244,7 +244,10 @@ def run(exe, output, args, sample):
     profile = output / 'profiles' / slot
     reused = (profile / 'webview').is_dir()
     started = time.perf_counter()
-    process = subprocess.Popen([exe], env=smoke.profile_env(profile), cwd=exe.parent)
+    env = smoke.profile_env(profile)
+    if args.diagnostic_hold:
+        env['NAIWA_M1_HOLD_TEST_STREAM'] = '1'
+    process = subprocess.Popen([exe], env=env, cwd=exe.parent)
     hwnd = None
     try:
         with perf.ProcessTrace(process.pid) as trace:
@@ -383,7 +386,10 @@ def main():
     parser.add_argument('--interactive-minutes', type=int, default=0)
     parser.add_argument('--seed', type=int, default=20261202)
     parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
+    parser.add_argument('--diagnostic-hold', action='store_true')
     args = parser.parse_args()
+    if args.diagnostic_hold and args.exit != 'during-stream':
+        parser.error('The independent hold fixture is only for active stream exit')
     if args.runs < 1 or min(args.window_rounds, args.sample_seconds, args.idle_minutes, args.interactive_minutes) < 0 or not 0 <= args.fresh_runs <= args.runs:
         parser.error('Invalid run count')
     if args.exit == 'during-stream' and args.group == 'A':

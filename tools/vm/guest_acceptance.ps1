@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','exit-a','exit-b','exit-c','exit-crash','exit-stream')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,
@@ -73,6 +73,10 @@ if ($Suite -notin @('pulse','legacy','legacy-basic')) {
         $modern=(Get-Content -LiteralPath (Join-Path $Workspace 'm1\verified-m11-location.txt') -Raw).Trim()
         $options+=@('--modern',$modern)
     }
+}
+if ($Suite -eq 'exit-stream-held') {
+    $diagnostic=Get-Content -LiteralPath (Join-Path $Workspace 'm12-candidate\python-held-diagnostic-path.txt') -Raw -Encoding UTF8
+    $options+=@('--diagnostic-worker',$diagnostic.Trim())
 }
 if ($Suite -in @('legacy','legacy-basic')) {
     $legacy=@(Get-ChildItem -LiteralPath (Join-Path $Workspace 'm11-legacy\source\app\dist') -Recurse -File -Filter '奶蛙的荣光.exe')
