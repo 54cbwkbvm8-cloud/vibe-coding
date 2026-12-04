@@ -1,5 +1,6 @@
 """Headless behavior of the original Provider over a real local HTTP socket."""
 from dataclasses import replace
+import logging
 import socket
 import ssl
 import unittest
@@ -22,6 +23,12 @@ def request(url, messages=None, timeout=1):
 
 
 class ProviderContract(unittest.TestCase):
+    def setUp(self):
+        logger = logging.getLogger("ai_quiz_overlay")
+        log_guard = patch.object(logger, "handlers", [logging.NullHandler()])
+        log_guard.start()
+        self.addCleanup(log_guard.stop)
+
     def stream(self, url, messages=None):
         return create_chat_provider("api").open_stream(request(url, messages))
 
