@@ -22,9 +22,9 @@ Windows 同一来宾 ID 持续交互 1,838.103 秒（30 分 38 秒），完成 3
 
 第一批终态 (local evidence archive) · 第一批过程 (local evidence archive) · 第一批失败画面 (local evidence archive)
 
-第二场也完成 19 轮，采样跨度 1,198.404 秒，第 20 轮找不到设置页参照。失败画面实际是“基础组件”，其示例组件与真实聊天共用“输入你的问题”名称。所有 63 个已建立身份的进程均退出。新版探针用各页面独有标题判断进入、退出，两个同名输入框仅在确认页面后检查。先从组件页做有意触发的专项，再进行持续交互。
+第二场也完成 19 轮，采样跨度 1,198.404 秒，第 20 轮找不到设置页参照。失败画面实际是“基础组件”，其示例组件与真实聊天共用“输入你的问题”名称。所有 63 个已建立身份的进程均退出。新版探针用各页面独有标题判断进入、退出，两个同名输入框仅在确认页面后检查。独立专项已通过。从实际组件页启动时明确看到同名输入框，随后按独有页标题打开设置，再进入真正的新聊天、收到 Python 模拟回复并退出。
 
-第二场终态 (local evidence archive) · 第二场过程 (local evidence archive) · 组件页同名输入框失败画面 (local evidence archive)
+第二场终态 (local evidence archive) · 第二场过程 (local evidence archive) · 组件页同名输入框失败画面 (local evidence archive) · 真实导航专项 (local evidence archive)
 
 ## 候选包启动样本
 
