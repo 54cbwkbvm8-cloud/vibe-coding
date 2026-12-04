@@ -57,13 +57,22 @@ def sse_data(response: httpx.Response) -> Iterator[bytes]:
 
 
 def connection_code(error: BaseException) -> str:
-    current: BaseException | None = error
-    while current is not None:
+    pending: list[BaseException] = [error]
+    seen: set[int] = set()
+    while pending and len(seen) < 16:
+        current = pending.pop()
+        identity = id(current)
+        if identity in seen:
+            continue
+        seen.add(identity)
         if isinstance(current, socket.gaierror):
             return "dns_error"
         if isinstance(current, ssl.SSLError):
             return "tls_error"
-        current = current.__cause__
+        # httpcore may retain the original transport exception as an
+        # argument after a re-raise suppresses the causal traceback.
+        related = (current.__cause__, current.__context__, *current.args)
+        pending.extend(item for item in related if isinstance(item, BaseException))
     return "connect_error"
 
 

@@ -6,6 +6,7 @@ import ssl
 import unittest
 from unittest.mock import patch
 
+import httpcore
 import httpx
 
 from ai_http_fixture import ANSWER, synthetic_http
@@ -90,6 +91,12 @@ class ProviderContract(unittest.TestCase):
             (httpx.ConnectError("synthetic certificate"), ssl.SSLError("synthetic"), "tls_error"),
             (httpx.ConnectError("synthetic connect"), OSError("synthetic"), "connect_error"),
             (httpx.ConnectTimeout("synthetic timeout"), None, "connect_timeout"),
+        )
+        examples += (
+            (httpx.ConnectError("synthetic certificate"), httpcore.ConnectError(
+                ssl.SSLCertVerificationError("synthetic")), "tls_error"),
+            (httpx.ConnectError("synthetic DNS"), httpcore.ConnectError(
+                socket.gaierror(-2, "synthetic")), "dns_error"),
         )
         client_factory = httpx.Client
         for error, cause, code in examples:
