@@ -86,7 +86,13 @@ def pet_start(hwnd, *, expected=None):
     return pet, round(time.perf_counter()-before, 3)
 
 def send(hwnd, stop=False):
-    smoke.click_named('输入你的问题', hwnd)
+    editor = '输入你的问题'
+    smoke.wait_for(lambda: smoke.point(editor, hwnd) and not smoke.point('Windows 窗口', hwnd),
+                   'Chat page was not active before sending')
+    if not smoke.point(editor, hwnd, focused=True):
+        smoke.click_named(editor, hwnd)
+    smoke.wait_for(lambda: user.GetForegroundWindow() == hwnd and smoke.point(editor, hwnd, focused=True),
+                   'The owned chat editor did not receive keyboard focus')
     message = 'M1.1 合成问题 🐸'
     smoke.unicode_input(message, hwnd)
     # React replaces Send with Stop in the same composer slot. Locate the
@@ -231,7 +237,10 @@ def interact(hwnd, pet, rng, iteration):
         smoke.wait_for(lambda: bool(user.IsWindowVisible(pet)) == expected, 'Unexpected pet visibility')
     smoke.click_named('测试气泡', hwnd)
     smoke.wait_for(lambda: smoke.pet_bubble_window(pet), 'Owned synthetic pet bubble is not visible')
-    smoke.click_named('新建对话', hwnd)
+    event('interaction_step', iteration=iteration, step='new_chat')
+    smoke.invoke_named('新建对话', hwnd)
+    smoke.wait_for(lambda: smoke.point('对话', hwnd) and not smoke.point('Windows 窗口', hwnd),
+                   'New chat did not replace settings in WebView2')
     event('interaction_step', iteration=iteration, step='stream')
     send(hwnd, stop=iteration % 2 == 0)
     event('interaction_step', iteration=iteration, step='drag')

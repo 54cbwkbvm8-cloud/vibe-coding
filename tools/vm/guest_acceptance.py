@@ -25,7 +25,7 @@ EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
-                       'scroll_chat', 'tray_restore', 'pet_reconnect'}
+                       'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
 SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',

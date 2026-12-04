@@ -82,6 +82,10 @@ $root=if(__HANDLE__){[Windows.Automation.AutomationElement]::FromHandle([IntPtr]
 $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'__NAME__')
 $fallback=$null
 foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+ if(__FOCUSED__){
+   if($node.Current.HasKeyboardFocus){'0|0'; return}
+   continue
+ }
  if($node.Current.IsOffscreen){
    if(__FOCUS__ -and $node.Current.IsKeyboardFocusable -and $node.Current.IsEnabled){
      $node.SetFocus()
@@ -234,7 +238,7 @@ def sample_motion(hwnd, output, name, seconds):
         print('CAPTURE', f'{name}.gif', 'distinct_frames', len(frames), flush=True)
 
 
-def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=False, select=False):
+def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=False, select=False, focused=False):
     script = (
         UIA.replace('__HANDLE__', str(hwnd or 0))
         .replace('__NAME__', name.replace("'", "''"))
@@ -242,6 +246,7 @@ def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=Fal
         .replace('__INVOKE__', '$true' if invoke else '$false')
         .replace('__SELECTED__', '$true' if selected else '$false')
         .replace('__FOCUS__', '$true' if focus else '$false')
+        .replace('__FOCUSED__', '$true' if focused else '$false')
         .replace('__SELECT__', '$true' if select else '$false')
     )
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
