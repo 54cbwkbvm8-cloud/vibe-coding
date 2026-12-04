@@ -1,0 +1,9 @@
+{
+  "image_sha256": "1a9531b558cebe31ea7cc94b79fcc37201b922c84df93b967c05c676f07d3c2f",
+  "version": "0.2.2",
+  "pet_sha256": "a6fbb90d614b809f3ea0dbbf0008aa93fda37fb6aa59dbfefa217670c42102d8",
+  "payloads": 73,
+  "python_sha256": "d66cbbe8432d40b2b8ca920000cabb32602b50fe73b5f6ba552e0202aeb9d392",
+  "zip_sha256": "11e1fc3a6c0b074ff3cd0a2bb0ccb2603e08f84dd9b3fe7c0606a296d65efd63",
+  "amd64_pe32plus": 52
+}
