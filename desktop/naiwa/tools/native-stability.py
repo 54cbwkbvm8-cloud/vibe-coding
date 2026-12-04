@@ -265,6 +265,22 @@ def interact(hwnd, pet, rng, iteration):
         event('pet_reconnected', iteration=iteration, trusted_upper_s=delay)
     return pet
 
+
+def exit_after_interaction(hwnd, pet, before_selection):
+    pid = smoke.hwnd_pid(hwnd)
+    try:
+        smoke.tray_exit(pid, before_selection=before_selection)
+    except smoke.OwnedPetCoversTray:
+        # Keep the owned sidecar running. A normal UI hide can clear the shell
+        # target when its window is physically covered by this run's pet.
+        event('tray_pet_occlusion', window=smoke.window_snapshot(hwnd))
+        pet_start(hwnd, expected=pet)
+        smoke.invoke_named('切换显隐', hwnd)
+        smoke.wait_for(lambda: not user.IsWindowVisible(pet), 'Owned pet did not clear the tray target')
+        assert smoke.find('NaiwaDesktop.Source.v1') == pet, 'Owned pet exited before tray quit'
+        event('tray_pet_hidden_for_quit')
+        smoke.tray_exit(pid, before_selection=before_selection)
+
 def run(exe, output, args, sample):
     slot = f'fresh-{min(sample, args.fresh_runs)}' if args.fresh_runs else 'reused'
     profile = output / 'profiles' / slot
@@ -366,7 +382,10 @@ def run(exe, output, args, sample):
                     assert process.wait(timeout=15) == 0, 'Exit during stream returned nonzero'
                     event('exit_mode', sample=sample, mode='during-stream', exit_code=0)
                 else:
-                    smoke.tray_exit(process.pid, before_selection=trace.mark_exit)
+                    if args.interactive_minutes:
+                        exit_after_interaction(hwnd, pet, trace.mark_exit)
+                    else:
+                        smoke.tray_exit(process.pid, before_selection=trace.mark_exit)
                     assert process.wait(timeout=15) == 0, 'Application normal tray exit returned nonzero'
                 evidence = trace.finish()
                 event('lifecycle', sample=sample, group=args.group, **evidence)

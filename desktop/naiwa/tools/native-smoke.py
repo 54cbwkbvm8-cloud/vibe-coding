@@ -444,6 +444,10 @@ foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name
 
 
 
+class OwnedPetCoversTray(AssertionError):
+    pass
+
+
 def click_tray_icon(pid, *, right, controls=None):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar, chevron, taskbar_icon = controls if controls is not None else tray_controls()
@@ -511,9 +515,10 @@ def click_tray_icon(pid, *, right, controls=None):
         if pet:
             known_owners[hwnd_pid(pet)] = 'C# pet'
             if (right and bounds and owner == hwnd_pid(pet) and overflow
-                    and user.IsWindowVisible(overflow) and hwnd_pid(overflow) == hwnd_pid(taskbar)
-                    and keyboard_tray_context(overflow, bounds)):
-                return midpoint, bounds, overflow
+                    and user.IsWindowVisible(overflow) and hwnd_pid(overflow) == hwnd_pid(taskbar)):
+                if keyboard_tray_context(overflow, bounds):
+                    return midpoint, bounds, overflow
+                raise OwnedPetCoversTray('Owned pet covers the registered tray icon') from error
         component = known_owners.get(owner, 'other process') if owner else 'no window'
         placement = 'taskbar' if hit and hit == taskbar else 'overflow' if hit and hit == overflow else 'other'
         raise AssertionError(f'{error}; rect={bounds}, hit={placement}, component={component}, chevron={chevron}, '
