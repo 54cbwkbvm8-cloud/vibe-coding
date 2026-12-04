@@ -115,7 +115,9 @@ def send(hwnd, stop=False):
     # Auto-scroll may place the start of a complete reply outside the viewport.
     # Verify it using real wheel input without assigning a first-fragment time.
     wheel_in_window(hwnd, visible[1])
-    smoke.wait_for(lambda: smoke.point(heading, hwnd), 'Initial fixture paragraph was not rendered')
+    paragraph = smoke.wait_for(lambda: smoke.point(heading, hwnd), 'Initial fixture paragraph was not rendered')
+    wheel_in_window(hwnd, paragraph, delta=-1200)
+    smoke.wait_for(lambda: smoke.point(tail, hwnd), 'Complete fixture reply is no longer reachable')
     event('reply_heading_after_scroll', window=smoke.window_snapshot(hwnd))
     return {'first_chunk_upper_s': None, 'complete_upper_s': round(observed-start, 3)}
 
@@ -194,12 +196,12 @@ def window_combinations(hwnd, pid, seed):
         event('window_combination_pass', combination=combination, bounds=smoke.rect(hwnd))
 
 
-def wheel_in_window(hwnd, point):
+def wheel_in_window(hwnd, point, *, delta=1200):
     assert user.SetCursorPos(*point), 'Could not move to the chat viewport'
     cursor = smoke.w.POINT()
     assert user.GetCursorPos(smoke.ctypes.byref(cursor)) and (cursor.x, cursor.y) == point
     assert smoke.root_hit((cursor.x, cursor.y)) == hwnd, 'Chat scroll target is covered'
-    user.mouse_event(0x0800, 0, 0, 1200, 0)
+    user.mouse_event(0x0800, 0, 0, delta, 0)
 
 
 def scroll_chat(hwnd):
