@@ -402,6 +402,43 @@ def tray_controls():
     return taskbar, chevron, point(TITLE, taskbar) if taskbar else None
 
 
+def keyboard_tray_context(shell, bounds):
+    shell_pid = hwnd_pid(shell)
+    if not shell_pid:
+        return False
+    left, top, right, bottom = bounds
+    script = f"""
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$root=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{shell})
+$name=[Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::NameProperty,'{TITLE}')
+foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name)){{
+    if($icon.Current.ProcessId -ne {shell_pid} -or $icon.Current.IsOffscreen -or
+       !$icon.Current.IsEnabled -or !$icon.Current.IsKeyboardFocusable){{continue}}
+    $r=$icon.Current.BoundingRectangle
+    $mid_x=$r.X+$r.Width/2; $mid_y=$r.Y+$r.Height/2
+    if($mid_x -lt {left} -or $mid_x -ge {right} -or $mid_y -lt {top} -or $mid_y -ge {bottom}){{continue}}
+    $icon.SetFocus()
+    $focused=[Windows.Automation.AutomationElement]::FocusedElement
+    if($focused -eq $icon -and $focused.Current.ProcessId -eq {shell_pid}){{'owned'; return}}
+}}
+"""
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    try:
+        response = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+                                  capture_output=True, timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return False
+    foreground = user.GetForegroundWindow()
+    if response.returncode or response.stdout.strip() != b'owned' or hwnd_pid(foreground) != shell_pid:
+        return False
+    keys(0x10, 0x79, foreground=foreground)
+    print(json.dumps({'event': 'tray_keyboard_context', 'shell_pid': shell_pid,
+                      'shell_hwnd': shell, 'icon_rect': bounds}), flush=True)
+    return True
+
+
+
 def click_tray_icon(pid, *, right, controls=None):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
     taskbar, chevron, taskbar_icon = controls if controls is not None else tray_controls()
@@ -468,6 +505,10 @@ def click_tray_icon(pid, *, right, controls=None):
         pet = find('NaiwaDesktop.Source.v1')
         if pet:
             known_owners[hwnd_pid(pet)] = 'C# pet'
+            if (right and bounds and owner == hwnd_pid(pet) and overflow
+                    and user.IsWindowVisible(overflow) and hwnd_pid(overflow) == hwnd_pid(taskbar)
+                    and keyboard_tray_context(overflow, bounds)):
+                return midpoint, bounds, overflow
         component = known_owners.get(owner, 'other process') if owner else 'no window'
         placement = 'taskbar' if hit and hit == taskbar else 'overflow' if hit and hit == overflow else 'other'
         raise AssertionError(f'{error}; rect={bounds}, hit={placement}, component={component}, chevron={chevron}, '

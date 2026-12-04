@@ -31,7 +31,7 @@ PROGRESS_EVENTS = {
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
     'lifecycle', 'exit_mode', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
-    'tray_selection_blocked', 'failure_capture',
+    'tray_selection_blocked', 'tray_keyboard_context', 'failure_capture',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
 }
 
