@@ -561,6 +561,9 @@ def select_tray_item(pid, item, before_selection=None, *, controls=None):
                 print(json.dumps({'event': 'tray_relocated', 'before': original_bounds,
                                   'after': current_icon}), flush=True)
                 continue
+            if attempt == 0 and current_icon == original_bounds and keyboard_tray_context(target, current_icon):
+                popup = wait_for(owned_menu, 'Owned tray popup did not open through the keyboard', timeout=8)
+                break
             labelled = point(TITLE, target)
             raise AssertionError(
                 f'{error}; click={coords}, initial_rect={original_bounds}, '
