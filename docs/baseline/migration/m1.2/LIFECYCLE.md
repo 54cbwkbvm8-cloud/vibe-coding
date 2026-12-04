@@ -38,3 +38,8 @@ A 组复测原始事件 (local evidence archive)
 独立持流专项通过。隔离副本使用最终包的同一 Tauri 主程序和 C# 桌宠。独立 Python 夹具先发送一个片段并保持请求活跃，WebView2 已显示片段，托盘真实点击前再次观测到 Python 活跃。应用正常退出，所观测进程全部结束。最终 ZIP 中的 Python 与夹具校验值不同。
 
 流活跃时退出的独立夹具证据 (local evidence archive)
+
+
+最终包 B 组复测 20/20。180 个已建立身份的进程全部结束。主程序退出中位 67.33 ms、最长 106.19 ms，WebView2 中位 108.58 ms、最长 292.667 ms。复测没有触发首轮失败所针对的键盘或可视滚动恢复路径，首轮按独立试次保留。
+
+最终包 B 复测 (local evidence archive) · 最终包完整原生冒烟 (local evidence archive)
