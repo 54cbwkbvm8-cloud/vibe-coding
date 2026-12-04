@@ -25,3 +25,5 @@ Windows 来宾先提交本地状态，再由独立后台线程同步结构化状
 
 
 遇到自有桌宠遮住图标或物理点击没有打开自有菜单时，探针可在核对 Explorer 进程、注册图标位置、精确无障碍名称与前景后，使用 Windows 上下文菜单快捷键。后续仍检查实际菜单 HWND、进程和按项文本。[Windows 键盘快捷键](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) · [UI Automation 焦点说明](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.setfocus?view=windowsdesktop-8.0)
+
+最终 Windows 来宾会话与互斥证据 (local evidence archive)

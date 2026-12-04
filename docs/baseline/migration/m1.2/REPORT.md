@@ -63,7 +63,7 @@ Tauri capability、CSP、URL 来源范围、Python IPC 校验、C# PID/SID 和�
 | TypeScript、ESLint、Vite | 通过 |
 | Vitest、Chromium | 11/11、5/5 |
 | Mac 来宾运行器与传输、Python 源码工作进程 | 13/13、2/2 |
-| Windows 来宾会话及身份互斥 | 先前 M1.2 Windows 合成探针 6/6 |
+| Windows 来宾会话及身份互斥 | 本期最新 Windows 互斥与身份探针 6/6，Session 1，已落盘退出码 0 |
 | P7、最终包全链原生冒烟 | 通过 |
 | 最终包窗口、异常终止、持流退出 | 通过 |
 | 最终包持续交互 | 正在实际复测 |
