@@ -82,6 +82,12 @@ $root=if(__HANDLE__){[Windows.Automation.AutomationElement]::FromHandle([IntPtr]
 $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'__NAME__')
 $fallback=$null
 foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+ if(__MATCH_VALUE__){
+   $value=$null
+   if($node.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$value) -and
+      $value.Current.Value -ceq '__VALUE__'){'0|0'; return}
+   continue
+ }
  if(__EXISTS__){'0|0'; return}
  if(__FOCUS_TARGET__){
    if($node.Current.IsEnabled -and $node.Current.IsKeyboardFocusable){
@@ -247,7 +253,7 @@ def sample_motion(hwnd, output, name, seconds):
 
 
 def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=False, select=False,
-          focused=False, exists=False, focus_target=False):
+          focused=False, exists=False, focus_target=False, value=None):
     script = (
         UIA.replace('__HANDLE__', str(hwnd or 0))
         .replace('__NAME__', name.replace("'", "''"))
@@ -257,6 +263,8 @@ def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=Fal
         .replace('__FOCUS__', '$true' if focus else '$false')
         .replace('__FOCUSED__', '$true' if focused else '$false')
         .replace('__EXISTS__', '$true' if exists else '$false')
+        .replace('__MATCH_VALUE__', '$true' if value is not None else '$false')
+        .replace('__VALUE__', (value or '').replace("'", "''"))
         .replace('__FOCUS_TARGET__', '$true' if focus_target else '$false')
         .replace('__SELECT__', '$true' if select else '$false')
     )

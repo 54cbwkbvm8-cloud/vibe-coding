@@ -1,6 +1,11 @@
 """Headless behavior of the original Provider over a real local HTTP socket."""
 from dataclasses import replace
+import socket
+import ssl
 import unittest
+from unittest.mock import patch
+
+import httpx
 
 from ai_http_fixture import ANSWER, synthetic_http
 from ai_quiz_overlay.config import AppConfig
@@ -68,3 +73,30 @@ class ProviderContract(unittest.TestCase):
     def test_finish_ignores_duplicate_provider_end(self):
         with synthetic_http("duplicate_done") as (url, _, _):
             self.assertEqual("".join(self.stream(url)), ANSWER)
+
+
+    def test_transport_errors_have_stable_codes_without_echoing_details(self):
+        from ai_quiz_overlay.services import deepseek_provider
+
+        examples = (
+            (httpx.ConnectError("synthetic DNS"), socket.gaierror(-2, "synthetic"), "dns_error"),
+            (httpx.ConnectError("synthetic certificate"), ssl.SSLError("synthetic"), "tls_error"),
+            (httpx.ConnectError("synthetic connect"), OSError("synthetic"), "connect_error"),
+            (httpx.ConnectTimeout("synthetic timeout"), None, "connect_timeout"),
+        )
+        client_factory = httpx.Client
+        for error, cause, code in examples:
+            with self.subTest(code=code):
+                def fail(_request, error=error, cause=cause):
+                    raise error from cause
+
+                def client(**options):
+                    self.assertFalse(options["trust_env"])
+                    self.assertFalse(options["follow_redirects"])
+                    return client_factory(transport=httpx.MockTransport(fail), **options)
+
+                with patch.object(deepseek_provider.httpx, "Client", client):
+                    with self.assertRaises(ProviderRequestError) as caught:
+                        list(self.stream("http://127.0.0.1:1"))
+                self.assertEqual(caught.exception.code, code)
+                self.assertNotIn("synthetic", str(caught.exception))

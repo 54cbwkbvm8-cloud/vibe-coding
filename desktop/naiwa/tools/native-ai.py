@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import nullcontext
+import ctypes
 import importlib.util
-import os
 from pathlib import Path
 import random
 import subprocess
@@ -32,6 +32,8 @@ FAILURES = {
 def scenario(payload):
     question = payload['messages'][-1]['content']
     label = question.split()[0]
+    if label == 'preview':
+        return 'native_preview'
     if label in ('stop', 'crash'):
         return 'between_chunks'
     return FAILURES.get(label, ('native', None))[0]
@@ -45,8 +47,9 @@ def wait_text(hwnd, name):
     smoke.wait_for(lambda: present(hwnd, name), f'Native AI control or text unavailable: {name}')
 
 
-def new_chat(hwnd):
-    stability.navigate(hwnd, '新建对话', lambda: stability.chat_active(hwnd) and not present(hwnd, SUCCESS),
+def new_chat(hwnd, previous=None):
+    stability.navigate(hwnd, '新建对话', lambda: (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
+                                and (previous is None or not present(hwnd, previous))),
                        'Previous answer was not cleared', invoke_even_if_arrived=True)
 
 
@@ -71,6 +74,7 @@ def enter_question(hwnd, text, stop):
         event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
         raise
     smoke.unicode_input(text, hwnd)
+    smoke.wait_for(lambda: smoke.point(editor, hwnd, value=text), 'Editor did not accept the full synthetic question')
     point = smoke.point('发送', hwnd) if stop else None
     start = time.perf_counter()
     smoke.keys(0x0D, foreground=hwnd)
@@ -78,7 +82,7 @@ def enter_question(hwnd, text, stop):
 
 
 def crash_and_recover(hwnd, owner, calls, output):
-    new_chat(hwnd)
+    new_chat(hwnd, 'answer 深色合成数据')
     count = len(calls)
     enter_question(hwnd, 'crash 合成子进程退出', False)
     smoke.wait_for(lambda: len(calls) == count + 1, 'Crash test did not reach the synthetic HTTP service')
@@ -87,7 +91,6 @@ def crash_and_recover(hwnd, owner, calls, output):
     assert len(children) == 1 and children[0][1], 'Could not bind the single owned worker'
     pid, identity = children[0]
     kernel = perf.kernel
-    import ctypes
     kernel.TerminateProcess.argtypes = (smoke.w.HANDLE, smoke.w.UINT)
     handle = kernel.OpenProcess(0x101001, False, pid)
     assert handle, 'Could not open the test-owned process'
@@ -123,7 +126,6 @@ def run(args):
         try:
             with perf.ProcessTrace(app.pid) as trace:
                 hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
-                baseline = (perf.tree_sample(app.pid), time.perf_counter(), perf.system_cpu())
                 wait_text(hwnd, 'AI 服务就绪')
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
@@ -132,7 +134,7 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     event('ai_production_boundary', credential_missing=True)
                 else:
-                    primary(args, hwnd, app.pid, calls, rng, baseline)
+                    primary(args, hwnd, app.pid, calls, rng)
                 if not args.production:
                     assert smoke.find('NaiwaDesktop.Source.v1'), 'Desktop pet unexpectedly stopped before exit'
                 elif args.pet:
@@ -159,7 +161,7 @@ def run(args):
                 app.wait(8)
 
 
-def primary(args, hwnd, pid, calls, rng, baseline):
+def primary(args, hwnd, pid, calls, rng):
     stability.open_settings(hwnd)
     stability.select_theme(hwnd, '浅色')
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for light theme')
@@ -176,7 +178,7 @@ def primary(args, hwnd, pid, calls, rng, baseline):
     event('ai_result', case='context', calls=len(calls))
     assert smoke.screenshot(hwnd, args.output / 'ai-context.png')
 
-    new_chat(hwnd)
+    new_chat(hwnd, 'answer 追问记住内容')
     started, point = enter_question(hwnd, 'stop 合成取消', True)
     smoke.wait_for(lambda: len(calls) == 3, 'Cancelled request never reached the HTTP server')
     hit = smoke.root_hit(point) if point else None
@@ -186,6 +188,8 @@ def primary(args, hwnd, pid, calls, rng, baseline):
     smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'Cancelled request did not restore the composer')
     event('ai_result', case='cancel', upper_seconds=round(time.perf_counter() - started, 3))
     assert not present(hwnd, SUCCESS)
+    assert not present(hwnd, FAILURES['timeout'][1]), 'Stop only ended after the Provider read timeout'
+    assert smoke.screenshot(hwnd, args.output / 'ai-stop.png')
     enter_question(hwnd, 'auth 合成错误', False)
     wait_text(hwnd, FAILURES['auth'][1])
     assert len(calls[-1]['messages']) == 2
@@ -194,30 +198,40 @@ def primary(args, hwnd, pid, calls, rng, baseline):
 
     pet, handshake = stability.pet_start(hwnd)
     event('ai_pet', connected=True, elapsed_seconds=handshake)
+    assert smoke.screenshot(hwnd, args.output / 'ai-pet-connected.png')
     smoke.invoke_named('切换显隐', hwnd)
     wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
     stability.select_theme(hwnd, '深色')
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not reopen')
-    new_chat(hwnd)
+    new_chat(hwnd, 'auth 合成错误')
     enter_question(hwnd, 'answer 深色合成数据', False)
     wait_text(hwnd, SUCCESS)
     assert smoke.screenshot(hwnd, args.output / 'ai-stream-dark.png')
 
     if not args.minutes:
         crash_and_recover(hwnd, pid, calls, args.output)
+        new_chat(hwnd, 'answer 服务恢复后首问')
+        enter_question(hwnd, 'preview 合成流式动效', False)
+        smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
+        wait_text(hwnd, SUCCESS)
 
     began = time.perf_counter()
     next_sample = began + 60
     total = 0
+    previous = 'answer 深色合成数据'
+    baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     while time.perf_counter() - began < args.minutes * 60:
-        new_chat(hwnd)
+        new_chat(hwnd, previous)
         label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
         count = len(calls)
-        started, _ = enter_question(hwnd, f'{label} 合成持续交互 {total}', False)
+        text = f'{label} 合成持续交互 {total}'
+        started, _ = enter_question(hwnd, text, False)
+        smoke.wait_for(lambda: len(calls) > count, 'Submitted question did not reach the synthetic HTTP service')
         wait_text(hwnd, SUCCESS if label == 'answer' else FAILURES[label][1])
         assert len(calls) == count + 1 and len(calls[-1]['messages']) == 2
         smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'An AI request left the composer busy')
         total += 1
+        previous = text
         now = time.perf_counter()
         event('ai_iteration', iteration=total, elapsed_seconds=round(now-began, 3),
               case=label, upper_seconds=round(now-started, 3))

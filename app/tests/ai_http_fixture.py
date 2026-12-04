@@ -50,10 +50,10 @@ def synthetic_http(mode="answer", *, isolate_profile=True):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.end_headers()
-                if scenario == "native":
+                if scenario in ("native", "native_preview"):
                     self.wfile.write(chunk("### 奶蛙合成流式验收 🐸\n\n"))
                     self.wfile.flush()
-                    time.sleep(.18)
+                    time.sleep(.68 if scenario == "native_preview" else .18)
                     self.wfile.write(chunk("正式 Provider 已接收网络回复。") + b"data: [DONE]\n\n")
                     return
                 if scenario == "empty":
