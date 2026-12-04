@@ -1,4 +1,6 @@
 <p align="center">
+
+> **开发预览 M1.2（0.2.2）**：融合版源码、开发时间线及本地开发说明见 [`naiwa/`](naiwa/README.md)，下载见 [M1.2 预发布](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/naiwa-fusion/v0.2.2-m1.2)。本页以下为原版 v1.0.0 的说明。
   <img src="docs/images/brand/readme-logo.png" alt="奶蛙的荣光" width="112">
 </p>
 

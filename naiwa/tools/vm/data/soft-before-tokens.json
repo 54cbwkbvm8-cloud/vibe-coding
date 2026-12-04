@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "color": {
+    "light": {
+      "bg": "#ECEAE6",
+      "surface": "#F9F7F3",
+      "surfaceAlt": "#FFFFFF",
+      "text": "#171512",
+      "textMuted": "#615D56",
+      "textDisabled": "#6A635B",
+      "border": "#DBD7D0",
+      "borderStrong": "#C0BBB3",
+      "accent": "#3A342E",
+      "accentText": "#F7F4EF",
+      "danger": "#B3261E",
+      "dangerText": "#FFFFFF",
+      "focus": "#8A7D6E",
+      "overlay": "#00000066",
+      "well": "#F0EDE7",
+      "borderSubtle": "#E7E3DC",
+      "hover": "#E2DBD2",
+      "pressed": "#D5CDC3",
+      "accentHover": "#2D2924",
+      "accentPressed": "#4A433B",
+      "control": "#ECE6DE",
+      "controlHover": "#E2DBD2",
+      "controlPressed": "#D5CDC3",
+      "controlDisabled": "#F3EFE9",
+      "controlBorder": "#C9C3BA",
+      "controlBorderHover": "#B3AA9E"
+    },
+    "dark": {
+      "bg": "#0F0E0D",
+      "surface": "#191817",
+      "surfaceAlt": "#232120",
+      "text": "#F4F1EB",
+      "textMuted": "#B8B1A7",
+      "textDisabled": "#918A80",
+      "border": "#35312D",
+      "borderStrong": "#4C4741",
+      "accent": "#E3DCD1",
+      "accentText": "#171512",
+      "danger": "#F2B8B5",
+      "dangerText": "#601410",
+      "focus": "#B8AC9C",
+      "overlay": "#000000A6",
+      "well": "#141312",
+      "borderSubtle": "#282521",
+      "hover": "#302D29",
+      "pressed": "#3A3631",
+      "accentHover": "#F0E9DE",
+      "accentPressed": "#CFC7BB",
+      "control": "#282522",
+      "controlHover": "#302D29",
+      "controlPressed": "#3A3631",
+      "controlDisabled": "#1E1C1A",
+      "controlBorder": "#575149",
+      "controlBorderHover": "#6B645B"
+    }
+  },
+  "font": {
+    "family": "Segoe UI Variable Text",
+    "fallback": "Microsoft YaHei UI",
+    "mono": "Cascadia Mono",
+    "size": {
+      "xs": 12,
+      "sm": 13,
+      "md": 14,
+      "lg": 16,
+      "xl": 20,
+      "xxl": 24,
+      "page": 22
+    },
+    "lineHeight": {
+      "xs": 18,
+      "sm": 20,
+      "md": 22,
+      "lg": 26,
+      "xl": 30,
+      "xxl": 34,
+      "page": 30
+    },
+    "monoFallback": "Consolas"
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32,
+    "page": 32,
+    "card": 20,
+    "row": 56,
+    "gap": 16
+  },
+  "radius": {
+    "base": 14,
+    "checkbox": 8
+  },
+  "stroke": {
+    "hairline": 1,
+    "focus": 2
+  },
+  "control": {
+    "minTarget": 32,
+    "height": 32,
+    "iconStroke": 1.5
+  },
+  "bubble": {
+    "light": {
+      "background": "#F9F7F3",
+      "ink": "#171512",
+      "line": "#DBD7D0",
+      "codeBackground": "#F0EDE7"
+    },
+    "dark": {
+      "background": "#191817",
+      "ink": "#F4F1EB",
+      "line": "#35312D",
+      "codeBackground": "#141312"
+    },
+    "sleepAlpha": 0.7
+  },
+  "type": {
+    "pageTitle": {
+      "size": 22,
+      "weight": 600,
+      "lineHeight": 30
+    },
+    "pageSubtitle": {
+      "size": 12,
+      "weight": 400,
+      "lineHeight": 18
+    },
+    "groupTitle": {
+      "size": 14,
+      "weight": 600,
+      "lineHeight": 22
+    },
+    "rowTitle": {
+      "size": 14,
+      "weight": 500,
+      "lineHeight": 22
+    },
+    "body": {
+      "size": 12,
+      "weight": 400,
+      "lineHeight": 18
+    },
+    "hint": {
+      "size": 12,
+      "weight": 400,
+      "lineHeight": 18
+    },
+    "message": {
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 24
+    }
+  },
+  "layout": {
+    "contentMaxWidth": 720,
+    "navWidth": 240,
+    "navItemGap": 8,
+    "rowMinHeight": 56,
+    "transcriptMaxWidth": 760,
+    "composerMaxWidth": 760
+  },
+  "shadow": {
+    "color": "#00000033",
+    "blur": 24,
+    "offsetY": 8
+  },
+  "motion": {
+    "instant": 0,
+    "fast": 120,
+    "base": 180,
+    "slow": 260
+  },
+  "bubbleFont": {
+    "family": "Microsoft YaHei UI",
+    "bodyPt": 10.5,
+    "headingPt": 12,
+    "codeFamily": "Cascadia Mono",
+    "codePt": 9,
+    "hintPt": 9
+  }
+}

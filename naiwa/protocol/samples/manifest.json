@@ -1,0 +1,72 @@
+{
+  "protocol": 1,
+  "valid": [
+    "ack",
+    "bubble_append",
+    "bubble_show",
+    "bubble_stream",
+    "bubble_theme",
+    "capture_hide",
+    "capture_restore",
+    "err",
+    "evt",
+    "hello",
+    "pet_open_menu",
+    "pet_toggle_visibility",
+    "ping"
+  ],
+  "invalid": [
+    {
+      "file": "bad_kind",
+      "code": "bad_kind"
+    },
+    {
+      "file": "deep_nesting",
+      "code": "depth_exceeded"
+    },
+    {
+      "file": "duplicate_key",
+      "code": "duplicate_key"
+    },
+    {
+      "file": "id_too_large",
+      "code": "bad_id"
+    },
+    {
+      "file": "long_string",
+      "code": "string_too_long"
+    },
+    {
+      "file": "missing_id",
+      "code": "missing_field"
+    },
+    {
+      "file": "missing_name",
+      "code": "missing_field"
+    },
+    {
+      "file": "missing_v",
+      "code": "missing_field"
+    },
+    {
+      "file": "number_overflow",
+      "code": "number_overflow"
+    },
+    {
+      "file": "payload_not_object",
+      "code": "bad_payload"
+    },
+    {
+      "file": "unknown_field",
+      "code": "unknown_field"
+    },
+    {
+      "file": "wrong_v",
+      "code": "bad_version"
+    },
+    {
+      "file": "zero_id",
+      "code": "bad_id"
+    }
+  ]
+}
