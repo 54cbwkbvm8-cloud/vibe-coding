@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Button, Switch } from '../components/ui/controls'
+import { Button, Input, Switch } from '../components/ui/controls'
 import { Tabs } from '../components/ui/surfaces'
-import { getWindowOptions, native, performPet, safeMessage, updateWindow, type PetAction, type PetStatus, type WindowAction } from '../desktop/api'
+import { getWindowOptions, native, performPet, safeMessage, saveAiKey, type AiStatus, updateWindow, type PetAction, type PetStatus, type WindowAction } from '../desktop/api'
 import { themes, type Theme } from '../design/theme'
 
 type SettingsProps = {
@@ -10,6 +10,8 @@ type SettingsProps = {
   reduced: boolean
   setReduced: (reduced: boolean) => void
   dark: boolean
+  aiStatus: AiStatus | null
+  onKeySaved: () => void
 }
 
 const availableThemes = themes.map(([value, label]) => ({ value, label }))
@@ -20,7 +22,7 @@ const windowRows = [
   ['shortcut', '全局快捷键', 'Ctrl + Alt + F10 显示或隐藏窗口'],
 ] as const
 
-export function Settings({ theme, setTheme, reduced, setReduced, dark }: SettingsProps) {
+export function Settings({ theme, setTheme, reduced, setReduced, dark, aiStatus, onKeySaved }: SettingsProps) {
   const [options, setOptions] = useState({ topmost: true, passive: false, compact: false, shortcut: true })
   const [working, setWorking] = useState(false)
   const [pet, setPet] = useState<PetStatus | null>(null)
@@ -64,6 +66,25 @@ export function Settings({ theme, setTheme, reduced, setReduced, dark }: Setting
       <Switch aria-labelledby="reduce-label" checked={reduced} onCheckedChange={setReduced} />
     </div>
     {native && <>
+      <h2>AI 服务</h2>
+      <form className="setting" onSubmit={event => {
+        event.preventDefault()
+        const field = event.currentTarget.elements.namedItem('api-key')
+        if (!(field instanceof HTMLInputElement)) return
+        const key = field.value.trim()
+        field.value = ''
+        if (!key) return
+        void saveAiKey(key).then(() => {
+          setNotice('API Key 已加密保存。')
+          onKeySaved()
+        }).catch(error => setNotice(safeMessage(error)))
+      }}>
+        <div><strong>DeepSeek API Key</strong><p className="muted">{aiStatus?.credential === 'configured' ? '已保存' : '未保存'}{aiStatus ? ` · ${aiStatus.model} · ${aiStatus.mode === 'quiz' ? '搜题' : '助手'}` : ''}</p></div>
+        <div className="flex gap-2">
+          <Input name="api-key" aria-label="DeepSeek API Key" type="password" autoComplete="off" maxLength={512} required />
+          <Button type="submit">保存 Key</Button>
+        </div>
+      </form>
       <h2>Windows 窗口</h2>
       {windowRows.map(([key, name, description]) =>
         <div className="setting" key={key}><div><strong id={`label-${key}`}>{name}</strong><p className="muted">{description}</p></div>

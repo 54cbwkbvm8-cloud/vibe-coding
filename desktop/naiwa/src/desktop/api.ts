@@ -2,7 +2,11 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 
 export const native = isTauri()
 export const maxInputBytes = 2000
-export type Chunk = { id: number; seq: number; text: string }
+export type Chunk = { id: number; session: number; seq: number; text: string }
+export type HistoryItem = { role: 'user' | 'assistant'; content: string }
+export type AiStatus = { credential: 'configured' | 'missing'; model: string; mode: 'quiz' | 'global_assistant'; streaming: boolean; images: boolean; timeout_seconds: number }
+type AiRequest = { id: number; session: number; text: string; history: HistoryItem[] }
+type Terminal = { status: 'completed' | 'cancelled' } | { status: 'timed_out' | 'failed'; code: string }
 export type WindowAction = 'topmost' | 'passive' | 'compact' | 'activate' | 'shortcut'
 export type PetAction = 'start' | 'status' | 'toggle' | 'bubble' | 'stop'
 export type PetStatus = { trusted: boolean; visible: boolean | null; state: string | null; visibility_event: boolean }
@@ -11,22 +15,31 @@ export const inputFits = (text: string) => new TextEncoder().encode(text.trim())
 
 const browserChunks = ['### 浏览器离线演示\n\n', '这段示例来自浏览器测试。', '\n\n`source: browser fixture`']
 
-export async function streamFixture(id: number, text: string, onChunk: (chunk: Chunk) => void, signal: AbortSignal) {
+export function getAiStatus() {
+  return invoke<AiStatus>('ai_status')
+}
+
+export function saveAiKey(key: string) {
+  return invoke<void>('ai_save_key', { key })
+}
+
+export async function streamAnswer(request: AiRequest, onChunk: (chunk: Chunk) => void, signal: AbortSignal): Promise<Terminal> {
+  const { id, session } = request
   if (!native) {
     for (const [seq, text] of browserChunks.entries()) {
       await new Promise(resolve => window.setTimeout(resolve, 130))
-      if (signal.aborted) return
-      onChunk({ id, seq, text })
+      if (signal.aborted) return { status: 'cancelled' }
+      onChunk({ id, session, seq, text })
     }
-    return
+    return { status: 'completed' }
   }
   const output = new Channel<Chunk>()
   output.onmessage = chunk => { if (!signal.aborted) onChunk(chunk) }
-  const cancel = () => { void invoke('fixture_cancel', { id }).catch(() => undefined) }
-  if (signal.aborted) return
+  const cancel = () => { void invoke('ai_cancel', { id, session }).catch(() => undefined) }
+  if (signal.aborted) return { status: 'cancelled' }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    await invoke('fixture_stream', { id, text, output })
+    return await invoke<Terminal>('ai_start', { request, output })
   } finally {
     signal.removeEventListener('abort', cancel)
   }
@@ -46,9 +59,29 @@ export function performPet(action: PetAction, dark: boolean) {
 
 export function safeMessage(error: unknown) {
   switch (error) {
-    case 'missing_component': return '测试构建缺少配套组件。'
-    case 'timeout': return '本地测试服务未及时响应。'
-    case 'exited': return '本地测试服务已退出，请重新启动。'
+    case 'missing_component': return '缺少 AI 服务或其他配套组件。'
+    case 'timeout': return '本地服务未及时响应。'
+    case 'connect_timeout': return '连接 DeepSeek 超时，请检查网络。'
+    case 'read_timeout': return '等待 DeepSeek 回复超时，请重试。'
+    case 'credential_missing': return '请先在设置中保存 DeepSeek API Key。'
+    case 'api_key_invalid': return 'DeepSeek 拒绝了 API Key，请检查设置。'
+    case 'insufficient_balance': return 'DeepSeek 账户余额不足。'
+    case 'permission_denied': return 'DeepSeek 拒绝了访问权限。'
+    case 'rate_limited': return '请求太频繁，请稍后重试。'
+    case 'unsupported_model': return '配置的模型不可用，请检查模型设置。'
+    case 'invalid_request': return 'DeepSeek 拒绝了请求参数，请检查模型配置。'
+    case 'tls_error': return '无法验证 DeepSeek 的安全连接。'
+    case 'dns_error': return '无法解析 DeepSeek 服务地址。'
+    case 'connect_error':
+    case 'network_error': return '无法连接 DeepSeek，请检查网络。'
+    case 'invalid_response': return 'DeepSeek 的流式回复无效或中断。'
+    case 'response_limit': return '回复超过安全长度限制。'
+    case 'server_error': return 'DeepSeek 服务暂时不可用，请稍后重试。'
+    case 'credential_error': return '无法读取已保存的 API Key，请在设置中重新输入。'
+    case 'ai_configuration':
+    case 'config_error':
+    case 'provider_unavailable': return '无法读取 AI 配置或当前接入方式不支持聊天。'
+    case 'exited': return 'AI 服务意外退出。下次发送会重新启动服务。'
     case 'busy': return '操作暂不可用，组件忙碌或快捷键已占用。'
     case 'identity': return '本地组件身份核验失败。'
     case 'cancelled': return '已停止生成。'

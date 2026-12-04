@@ -6,7 +6,7 @@ it('authorizes only the app window and its explicitly listed operations', () => 
   expect(config.app.security.capabilities).toEqual(['main-window'])
   expect(capabilities.windows).toEqual(['main'])
   expect([...capabilities.permissions].sort()).toEqual([
-    'allow-fixture-cancel', 'allow-fixture-stream', 'allow-pet-demo', 'allow-window-options',
+    'allow-ai-cancel', 'allow-ai-save-key', 'allow-ai-start', 'allow-ai-status', 'allow-pet-demo', 'allow-window-options',
     'allow-window-policy', 'core:window:allow-close', 'core:window:allow-is-maximized',
     'core:window:allow-minimize', 'core:window:allow-start-dragging',
     'core:window:allow-start-resize-dragging', 'core:window:allow-toggle-maximize',

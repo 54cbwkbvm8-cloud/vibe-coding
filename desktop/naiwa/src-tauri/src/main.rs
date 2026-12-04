@@ -1,5 +1,6 @@
 #![cfg_attr(all(not(debug_assertions), not(test)), windows_subsystem = "windows")]
 
+mod ai_sidecar;
 #[cfg(windows)]
 mod child_job;
 mod error;
@@ -12,8 +13,8 @@ mod sidecar;
 #[cfg(windows)]
 mod window;
 
+use ai_sidecar::{AiService, Chunk, Start, Status, Terminal};
 use error::Error;
-use sidecar::{Chunk, Sidecar};
 use tauri::{
     ipc::Channel,
     webview::{NewWindowResponse, WebviewWindowBuilder},
@@ -21,18 +22,27 @@ use tauri::{
 };
 
 #[tauri::command]
-async fn fixture_stream(
-    service: State<'_, Sidecar>,
-    id: u32,
-    text: String,
+async fn ai_start(
+    service: State<'_, AiService>,
+    request: Start,
     output: Channel<Chunk>,
-) -> Result<(), Error> {
-    service.stream(id, &text, output).await
+) -> Result<Terminal, Error> {
+    service.start(request, output).await
 }
 
 #[tauri::command]
-fn fixture_cancel(service: State<'_, Sidecar>, id: u32) {
-    service.cancel(id);
+fn ai_cancel(service: State<'_, AiService>, id: u32, session: u32) {
+    service.cancel(id, session);
+}
+
+#[tauri::command]
+async fn ai_status(service: State<'_, AiService>) -> Result<Status, Error> {
+    service.status().await
+}
+
+#[tauri::command]
+async fn ai_save_key(service: State<'_, AiService>, key: String) -> Result<(), Error> {
+    service.save_key(key).await
 }
 
 fn trusted_navigation(url: &tauri::Url) -> bool {
@@ -66,14 +76,14 @@ fn exit_application(app: &tauri::AppHandle) {
     if !app.state::<Shutdown>().begin() {
         return;
     }
-    app.state::<Sidecar>().shutdown();
+    app.state::<AiService>().shutdown();
     let app = app.clone();
     if let Some(window) = app.get_webview_window("main") {
         window::remember(&window);
         let _ = window.hide();
     }
     tauri::async_runtime::spawn(async move {
-        let service = app.state::<Sidecar>();
+        let service = app.state::<AiService>();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while !service.idle() {
                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
@@ -89,7 +99,7 @@ fn exit_application(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    let builder = tauri::Builder::default().manage(Sidecar::default());
+    let builder = tauri::Builder::default().manage(AiService::default());
     #[cfg(windows)]
     let builder = builder
         .manage(Shutdown::default())
@@ -100,14 +110,21 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            fixture_stream,
-            fixture_cancel,
+            ai_start,
+            ai_cancel,
+            ai_status,
+            ai_save_key,
             window::window_policy,
             window::window_options,
             pet::pet_demo
         ]);
     #[cfg(not(windows))]
-    let builder = builder.invoke_handler(tauri::generate_handler![fixture_stream, fixture_cancel]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        ai_start,
+        ai_cancel,
+        ai_status,
+        ai_save_key
+    ]);
 
     builder
         .setup(|app| {
@@ -136,7 +153,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("M1 native shell could not start");
+        .expect("Naiwa native shell could not start");
 }
 
 #[cfg(test)]

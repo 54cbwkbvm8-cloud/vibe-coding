@@ -4,9 +4,9 @@ import { lazy, Suspense, useEffect, useReducer, useRef, useState, type FormEvent
 import { ChatBubble, Composer } from '../components/chat'
 import { Icon } from '../components/icons'
 import { Button, IconButton } from '../components/ui/controls'
-import { inputFits, native, safeMessage, streamFixture, updateWindow } from '../desktop/api'
+import { getAiStatus, inputFits, native, safeMessage, streamAnswer, updateWindow, type AiStatus } from '../desktop/api'
 import { resolveTheme, setDesignTokens, type Theme } from '../design/theme'
-import { conversation, type Message } from '../state/conversation'
+import { contextFor, conversation, type Message } from '../state/conversation'
 import { Settings } from './settings'
 
 const sample: Message[] = [
@@ -30,11 +30,15 @@ export function App() {
   const shellMotion = useAnimationControls()
   const isClosing = useRef(false)
   const [page, setPage] = useState<Page>('chat')
-  const [{ messages, exchange }, dispatch] = useReducer(conversation, { messages: sample, exchange: null })
+  const [{ messages, exchange }, dispatch] = useReducer(conversation, { messages: native ? [] : sample, exchange: null })
   const [sidebar, setSidebar] = useState(true)
   const [draft, setDraft] = useState('')
   const [notice, setNotice] = useState('')
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
+  const [serviceLabel, setServiceLabel] = useState('正在检查 AI 服务…')
+  const [stopping, setStopping] = useState(false)
   const nextId = useRef(3)
+  const session = useRef(1)
   const active = useRef<{ id: number; controller: AbortController } | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
@@ -61,12 +65,22 @@ export function App() {
     if (busy && list.current) list.current.scrollTop = list.current.scrollHeight
   }, [messages, busy])
 
+  useEffect(() => {
+    if (!native) return
+    let mounted = true
+    void getAiStatus().then(status => {
+      if (!mounted) return
+      setAiStatus(status)
+      setServiceLabel(status.credential === 'missing' ? 'AI 服务就绪 · 待配置 API Key' : 'AI 服务就绪')
+    }).catch(error => { if (mounted) setServiceLabel(safeMessage(error)) })
+    return () => { mounted = false }
+  }, [])
+
   function stop() {
     const pending = active.current
     if (!pending) return
-    active.current = null
     pending.controller.abort()
-    dispatch({ type: 'finish', id: pending.id })
+    setStopping(true)
   }
 
   function send(event: FormEvent) {
@@ -79,19 +93,33 @@ export function App() {
     active.current = { id, controller }
     setDraft('')
     setNotice('')
-    dispatch({ type: 'start', userId, replyId: id, text })
-    void streamFixture(id, text, chunk => dispatch({ type: 'chunk', chunk }), controller.signal)
-      .catch(error => { if (!controller.signal.aborted) setNotice(safeMessage(error)) })
-      .finally(() => {
-        if (active.current?.id === id) {
-          active.current = null
-          dispatch({ type: 'finish', id })
-        }
-      })
+    const currentSession = session.current
+    dispatch({ type: 'start', userId, replyId: id, session: currentSession, text })
+    let complete = false
+    void streamAnswer({ id, session: currentSession, text, history: contextFor(messages) }, chunk => {
+      dispatch({ type: 'chunk', chunk })
+    }, controller.signal).then(result => {
+      if (session.current !== currentSession || controller.signal.aborted) return
+      if (result.status === 'completed') {
+        complete = true
+        setServiceLabel('AI 服务就绪')
+      }
+      if ('code' in result) setNotice(safeMessage(result.code))
+    }).catch(error => {
+      if (session.current !== currentSession || controller.signal.aborted) return
+      setNotice(safeMessage(error))
+      if (error === 'exited') setServiceLabel('AI 服务已退出 · 下次发送时恢复')
+    }).finally(() => {
+      if (active.current?.id !== id) return
+      active.current = null
+      setStopping(false)
+      dispatch({ type: 'finish', id, complete })
+    })
   }
 
   function newChat() {
     stop()
+    session.current += 1
     dispatch({ type: 'clear' })
     setDraft('')
     setNotice('')
@@ -144,17 +172,21 @@ export function App() {
               {page === 'chat' && <>
                 <div className="conversation" ref={list} aria-label="对话内容">
                   <div className="column flex flex-col gap-6">
-                    <div><h1>对话</h1><p className="muted">{native ? '本地 Python 测试服务 · 合成答案' : '浏览器验证 · 合成答案'}</p></div>
+                    <div><h1>对话</h1><p className="muted">{native ? serviceLabel : '浏览器验证 · 合成答案'}</p></div>
                     {messages.map(message => <ChatBubble key={message.id} message={message} />)}
                   </div>
                 </div>
                 <div className="composer-region">
                   {invalid && <p role="status" className="muted column">问题超过 2,000 字节，请缩短后发送。</p>}
-                  <Composer draft={draft} busy={busy} invalid={invalid} onDraft={setDraft} onSend={send} onStop={stop} editor={editor}
+                  <Composer draft={draft} busy={busy} stopping={stopping} invalid={invalid} onDraft={setDraft} onSend={send} onStop={stop} editor={editor}
                     onIntent={native ? () => { void updateWindow('activate', true).then(() => editor.current?.focus()).catch(() => undefined) } : undefined} />
                 </div>
               </>}
-              {page === 'settings' && <Settings theme={theme} setTheme={setTheme} reduced={lessMotion} setReduced={setLessMotion} dark={mode === 'dark'} />}
+              {page === 'settings' && <Settings theme={theme} setTheme={setTheme} reduced={lessMotion} setReduced={setLessMotion} dark={mode === 'dark'} aiStatus={aiStatus}
+                onKeySaved={() => {
+                  setServiceLabel('AI 服务就绪')
+                  void getAiStatus().then(setAiStatus).catch(error => setNotice(safeMessage(error)))
+                }} />}
               {page === 'gallery' && <Suspense fallback={<p className="muted">正在打开基础组件…</p>}><Gallery /></Suspense>}
             </motion.section>
           </AnimatePresence>

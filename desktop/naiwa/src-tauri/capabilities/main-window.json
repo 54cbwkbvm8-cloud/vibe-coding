@@ -1,6 +1,6 @@
 {
   "identifier": "main-window",
-  "description": "Bounded actions for the local M1 main window and its fixed test components.",
+  "description": "Bounded actions for the local main window and its managed components.",
   "windows": [
     "main"
   ],
@@ -11,8 +11,10 @@
     "core:window:allow-close",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
-    "allow-fixture-stream",
-    "allow-fixture-cancel",
+    "allow-ai-start",
+    "allow-ai-cancel",
+    "allow-ai-status",
+    "allow-ai-save-key",
     "allow-window-policy",
     "allow-window-options",
     "allow-pet-demo"
