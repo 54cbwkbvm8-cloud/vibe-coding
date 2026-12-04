@@ -144,8 +144,10 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
+                elif args.minutes:
+                    sustained(args, hwnd, app.pid, calls, rng)
                 else:
-                    primary(args, hwnd, app.pid, calls, rng)
+                    primary(args, hwnd, app.pid, calls)
                 if not args.production:
                     assert smoke.find('NaiwaDesktop.Source.v1'), 'Desktop pet unexpectedly stopped before exit'
                 elif args.pet:
@@ -171,7 +173,7 @@ def run(args):
                 app.wait(8)
 
 
-def primary(args, hwnd, pid, calls, rng):
+def primary(args, hwnd, pid, calls):
     stability.open_settings(hwnd)
     stability.select_theme(hwnd, '浅色')
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for light theme')
@@ -218,17 +220,24 @@ def primary(args, hwnd, pid, calls, rng):
     wait_text(hwnd, SUCCESS)
     assert smoke.screenshot(hwnd, args.output / 'ai-stream-dark.png')
 
-    if not args.minutes:
-        crash_and_recover(hwnd, pid, calls, args.output)
-        new_chat(hwnd, 'answer 服务恢复后首问')
-        enter_question(hwnd, 'preview 合成流式动效', False)
-        smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
-        wait_text(hwnd, SUCCESS)
+    crash_and_recover(hwnd, pid, calls, args.output)
+    new_chat(hwnd, 'answer 服务恢复后首问')
+    enter_question(hwnd, 'preview 合成流式动效', False)
+    smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
+    wait_text(hwnd, SUCCESS)
+
+
+def sustained(args, hwnd, pid, calls, rng):
+    pet, handshake = stability.pet_start(hwnd)
+    event('ai_pet', connected=True, elapsed_seconds=handshake)
+    smoke.invoke_named('切换显隐', hwnd)
+    wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not reopen')
 
     began = time.perf_counter()
     next_sample = began + 60
     total = 0
-    previous = 'answer 深色合成数据'
+    previous = None
     baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     while time.perf_counter() - began < args.minutes * 60:
         new_chat(hwnd, previous)

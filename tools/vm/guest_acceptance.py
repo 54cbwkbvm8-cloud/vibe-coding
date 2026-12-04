@@ -235,6 +235,7 @@ class ProbeLog:
         self.soak_seconds = 0
         self.exit_mode = None
         self.exit_clean = False
+        self.ai_iterations = {}
 
     def write_event(self, data):
         with (self.journal.root / 'events.jsonl').open('a', encoding='utf-8') as evidence:
@@ -296,7 +297,13 @@ class ProbeLog:
         elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary'):
             self.markers.add(name)
         elif name == 'ai_exit' and data.get('clean') is True:
-            self.markers.add(name)
+            observed = data.get('observed', ())
+            if all(item['state'] == 'exited' for item in observed) and {
+                item['component'] for item in observed
+            } >= {'tauri', 'webview2', 'python', 'pet'}:
+                self.markers.add(name)
+        elif name == 'ai_iteration':
+            self.ai_iterations[data.get('iteration')] = data.get('case')
         elif name == 'ai_soak':
             self.soak_seconds = data.get('elapsed_seconds', 0)
         elif name == 'exit_mode':
@@ -317,10 +324,15 @@ class ProbeLog:
     def verified(self, suite):
         if suite == 'ai-production':
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
-        if suite in ('ai-probe', 'ai-soak'):
-            required = {'ai_ready', 'ai_pet', 'ai_complete', 'ai_context', 'ai_cancel', 'ai_http_error', 'ai_exit'}
-            gate = 'ai_recovery' in self.markers if suite == 'ai-probe' else self.soak_seconds >= 1800
-            return self.markers >= required and gate
+        if suite == 'ai-probe':
+            required = {'ai_ready', 'ai_pet', 'ai_complete', 'ai_context', 'ai_cancel', 'ai_http_error',
+                        'ai_recovery', 'ai_exit'}
+            return self.markers >= required
+        if suite == 'ai-soak':
+            outcomes = set(self.ai_iterations.values())
+            return (self.markers >= {'ai_ready', 'ai_pet', 'ai_exit'} and self.soak_seconds >= 1800
+                    and len(self.ai_iterations) >= 30 and 'answer' in outcomes and len(outcomes) >= 2
+                    and set(self.ai_iterations) == set(range(1, len(self.ai_iterations) + 1)))
         if suite in LEGACY_CYCLES:
             return self.markers >= {'legacy_cycles_' + str(LEGACY_CYCLES[suite]), 'legacy_exit'}
         if suite == 'smoke':
