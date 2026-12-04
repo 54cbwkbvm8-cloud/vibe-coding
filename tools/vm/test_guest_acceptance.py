@@ -104,6 +104,22 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"soak_complete","scenario":"interaction","elapsed_seconds":1800}')
             self.assertTrue(log.verified('interaction'))
 
+    def test_ai_acceptance_requires_full_run_and_recovery_evidence(self):
+        with TemporaryDirectory() as tmp:
+            log = ProbeLog(StringIO(), Journal(Path(tmp), {'id': 'b' * 32}))
+            for kind in ('ai_ready', 'ai_pet', 'ai_exit'):
+                log.process(json.dumps({'event': kind, 'clean': True}))
+            for case in ('complete', 'context', 'cancel', 'http_error'):
+                log.process(json.dumps({'event': 'ai_result', 'case': case}))
+            log.process('{"event":"ai_soak","elapsed_seconds":1799}')
+            self.assertFalse(log.verified('ai-soak'))
+            self.assertFalse(log.verified('ai-probe'))
+            log.process('{"event":"ai_soak","elapsed_seconds":1800}')
+            self.assertTrue(log.verified('ai-soak'))
+            self.assertFalse(log.verified('ai-probe'))
+            log.process('{"event":"ai_result","case":"recovery"}')
+            self.assertTrue(log.verified('ai-probe'))
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

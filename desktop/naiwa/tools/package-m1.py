@@ -25,6 +25,21 @@ Ctrl+Alt+F10 显示或隐藏窗口，通知区「退出奶蛙」结束应用。
 """
 
 
+M2_README = """# 奶蛙 M2 Windows x64 测试构建
+
+解压后双击 `naiwa-modern.exe`。目标环境为 Windows 10/11 x64，需已安装 WebView2 Runtime。
+Python AI 服务随包提供。应用沿用旧版有效的 DeepSeek 模型、工作模式、超时和 DPAPI 密钥。
+可以在「设置 → AI 服务」主动输入新密钥。该操作会更新与旧版共享的 Windows DPAPI 密钥。
+使用 API 会产生请求费用。测试使用隔离配置及本地合成数据。
+
+主窗口支持文本问答、继续追问、停止生成和新建对话。桌宠基础操作位于「设置 → 桌宠联动」。
+Ctrl+Alt+F10 显示或隐藏窗口。从通知区选择「退出奶蛙」可退出程序。
+完整新版会话管理、附件、截图和语音入口将在后续阶段迁移。
+
+本包使用官方 DeepSeek HTTPS 地址。验收用的本地模拟 HTTP 服务有独立构建。
+`SHA256SUMS.txt` 校验包内文件。旁边的 `.sha256` 文件校验 ZIP。
+"""
+
 PET_TEST_MARKERS = (
     '--test-hooks', '--token-probe', '--capture-watchdog-ms', '--bridge-self-test',
     '--self-test', '--menu-probe', '--drop-test', '--demo', '--probe', '--quit', '--hungry',
@@ -42,13 +57,14 @@ def main():
     parser.add_argument('stage', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--date', type=date.fromisoformat, required=True)
-    parser.add_argument('--phase', choices=('M1', 'M1.1', 'M1.2'), default='M1')
+    parser.add_argument('--phase', choices=('M1', 'M1.1', 'M1.2', 'M2'), default='M1')
     parser.add_argument('--forbid-account', action='append', default=[], help='Account-name marker that must not occur inside shipped binaries.')
     args = parser.parse_args()
     stage = args.stage.resolve()
     root = f'奶蛙-{args.phase}-Windows-x64'
     exe_name = 'naiwa-modern.exe'
-    fixtures = ('sidecars/python/m1-python.exe', 'sidecars/pet/奶蛙桌宠.exe')
+    worker = 'naiwa-ai.exe' if args.phase == 'M2' else 'm1-python.exe'
+    fixtures = (f'sidecars/python/{worker}', 'sidecars/pet/奶蛙桌宠.exe')
     for expected in (exe_name, *fixtures):
         assert (stage / expected).is_file(), f'component missing: {expected}'
     files = [(file, file.relative_to(stage).as_posix()) for file in sorted(stage.rglob('*')) if file.is_file()]
@@ -56,11 +72,18 @@ def main():
     for file, relative in files:
         if relative != exe_name and not relative.startswith(('sidecars/python/', 'sidecars/pet/')):
             raise ValueError(f'Unexpected file: {relative}')
-        if file.is_symlink() or file.suffix.lower() in {'.log', '.ini', '.sqlite', '.pdb', '.ps1', '.pem'}:
+        suffix = file.suffix.lower()
+        trusted_ca = args.phase == 'M2' and relative == 'sidecars/python/_internal/certifi/cacert.pem'
+        if file.is_symlink() or (suffix in {'.log', '.ini', '.sqlite', '.pdb', '.ps1', '.pem'} and not trusted_ca):
             raise ValueError(f'Unexpected test package entry: {relative}')
+        if args.phase == 'M2' and relative.startswith('sidecars/python/'):
+            if relative != fixtures[0] and not relative.startswith('sidecars/python/_internal/'):
+                raise ValueError(f'Unexpected AI service file: {relative}')
+            if any(marker in relative.casefold() for marker in ('pyside', 'shiboken', 'qt6', 'fixture', 'config.json', 'api_key')):
+                raise ValueError(f'Non-release AI service file: {relative}')
         if file.suffix.lower() in {'.exe', '.dll', '.pyd'}:
             binary = file.read_bytes()
-            if args.phase == 'M1.2' and relative == fixtures[1]:
+            if args.phase in ('M1.2', 'M2') and relative == fixtures[1]:
                 found = next((marker for marker in PET_TEST_MARKERS
                               if any(marker.encode(encoding) in binary for encoding in ('utf-8', 'utf-16-le'))), None)
                 if found:
@@ -83,7 +106,7 @@ def main():
     with zipfile.ZipFile(package, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file, relative in files:
             archive.write(file, arcname=f'{root}/{relative}')
-        archive.writestr(f'{root}/README.md', README.format(phase=args.phase))
+        archive.writestr(f'{root}/README.md', M2_README if args.phase == 'M2' else README.format(phase=args.phase))
         archive.writestr(f'{root}/SHA256SUMS.txt', '\n'.join(records) + '\n')
     with zipfile.ZipFile(package) as archive:
         assert archive.testzip() is None

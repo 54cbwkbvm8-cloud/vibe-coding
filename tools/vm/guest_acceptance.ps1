@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held','ai-probe','ai-soak','ai-production')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,
@@ -54,7 +54,8 @@ $files=@(
     'tools\vm\guest_acceptance.py','tools\vm\guest_windows.py',
     'tools\vm\native_test_session.py','tools\vm\release_smoke.py',
     'desktop\naiwa\tools\native-smoke.py','desktop\naiwa\tools\native-perf.py',
-    'desktop\naiwa\tools\native-stability.py'
+    'desktop\naiwa\tools\native-stability.py',
+    'desktop\naiwa\tools\native-ai.py','app\tests\ai_http_fixture.py'
 )
 foreach ($name in $files) {
     $copy=Join-Path $staged $name
@@ -66,7 +67,11 @@ if ($Mirror) {
     $options+=@('--mirror',(Join-Path $source 'vendor\m12\mirrored'))
 }
 if ($Suite -notin @('pulse','legacy','legacy-basic')) {
-    if ($Candidate) {
+    if ($Suite -in @('ai-probe','ai-soak','ai-production')) {
+        $mode=if ($Suite -eq 'ai-production') {'production'} else {'acceptance'}
+        $record=Get-Content -LiteralPath (Join-Path $Workspace "m2-final\$mode-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        $options+=@('--modern',$record.bundle,'--image-sha256',$record.image_sha256)
+    } elseif ($Candidate) {
         $record=Get-Content -LiteralPath (Join-Path $Workspace 'm12-candidate\verified-bundle.json') -Raw | ConvertFrom-Json
         $options+=@('--modern',$record.bundle,'--image-sha256',$record.image_sha256)
     } else {

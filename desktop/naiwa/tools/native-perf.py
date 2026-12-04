@@ -161,7 +161,7 @@ class ProcessTrace:
                     continue
                 identity = {
                     'naiwa-modern.exe': 'tauri', 'msedgewebview2.exe': 'webview2',
-                    'm1-python.exe': 'python', '奶蛙桌宠.exe': 'pet',
+                    'm1-python.exe': 'python', 'naiwa-ai.exe': 'python', '奶蛙桌宠.exe': 'pet',
                     'naiwa-attachment-worker.exe': 'attachment', 'conhost.exe': 'owned_console_host',
                 }.get(name, 'unclassified_descendant')
                 self.entries[pid] = dict(handle=handle, pid=pid, parent_pid=parent, name=name,

@@ -1,0 +1,241 @@
+"""Run native WebView2 AI workflows against a synthetic HTTP server in an isolated profile."""
+from __future__ import annotations
+
+import argparse
+from contextlib import nullcontext
+import importlib.util
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import time
+
+spec = importlib.util.spec_from_file_location('stability', Path(__file__).with_name('native-stability.py'))
+stability = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stability)
+perf, smoke, event = stability.perf, stability.smoke, stability.event
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'app/tests'))
+from ai_http_fixture import synthetic_http
+
+SUCCESS = '正式 Provider 已接收网络回复。'
+CREDENTIAL = '请先在设置中保存 DeepSeek API Key。'
+FAILURES = {
+    'auth': (401, 'DeepSeek 拒绝了 API Key，请检查设置。'),
+    'limit': (429, '请求太频繁，请稍后重试。'),
+    'server': (503, 'DeepSeek 服务暂时不可用，请稍后重试。'),
+    'sse': ('malformed', 'DeepSeek 的流式回复无效或中断。'),
+    'timeout': ('first_wait', '等待 DeepSeek 回复超时，请重试。'),
+}
+
+
+def scenario(payload):
+    question = payload['messages'][-1]['content']
+    label = question.split()[0]
+    if label in ('stop', 'crash'):
+        return 'between_chunks'
+    return FAILURES.get(label, ('native', None))[0]
+
+
+def present(hwnd, name):
+    return smoke.point(name, hwnd, exists=True)
+
+
+def wait_text(hwnd, name):
+    smoke.wait_for(lambda: present(hwnd, name), f'Native AI control or text unavailable: {name}')
+
+
+def new_chat(hwnd):
+    stability.navigate(hwnd, '新建对话', lambda: stability.chat_active(hwnd) and not present(hwnd, SUCCESS),
+                       'Previous answer was not cleared', invoke_even_if_arrived=True)
+
+
+def enter_question(hwnd, text, stop):
+    editor = '输入你的问题'
+    def focused():
+        return smoke.user.GetForegroundWindow() == hwnd and smoke.point(editor, hwnd, focused=True)
+
+    if not focused():
+        coordinates = smoke.wait_for(lambda: smoke.point(editor, hwnd), 'Owned AI editor is not visible')
+        hit = smoke.root_hit(coordinates)
+        event('ai_focus', visible_hit_owned=hit == hwnd, window=smoke.window_snapshot(hwnd))
+        if hit == hwnd:
+            smoke.click(*coordinates)
+        if smoke.user.GetForegroundWindow() != hwnd:
+            smoke.user.SetForegroundWindow(hwnd)
+        if smoke.user.GetForegroundWindow() == hwnd and not focused():
+            smoke.point(editor, hwnd, focus_target=True)
+    try:
+        smoke.wait_for(focused, 'AI input did not acquire focus')
+    except AssertionError:
+        event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
+        raise
+    smoke.unicode_input(text, hwnd)
+    point = smoke.point('发送', hwnd) if stop else None
+    start = time.perf_counter()
+    smoke.keys(0x0D, foreground=hwnd)
+    return start, point
+
+
+def crash_and_recover(hwnd, owner, calls, output):
+    new_chat(hwnd)
+    count = len(calls)
+    enter_question(hwnd, 'crash 合成子进程退出', False)
+    smoke.wait_for(lambda: len(calls) == count + 1, 'Crash test did not reach the synthetic HTTP service')
+    children = [(pid, perf.read_proc(pid)) for pid, parent, name, _ in perf.tree_entries(owner)
+                if parent == owner and name == 'naiwa-ai.exe']
+    assert len(children) == 1 and children[0][1], 'Could not bind the single owned worker'
+    pid, identity = children[0]
+    kernel = perf.kernel
+    import ctypes
+    kernel.TerminateProcess.argtypes = (smoke.w.HANDLE, smoke.w.UINT)
+    handle = kernel.OpenProcess(0x101001, False, pid)
+    assert handle, 'Could not open the test-owned process'
+    try:
+        times = [smoke.w.FILETIME() for _ in range(4)]
+        assert kernel.GetProcessTimes(handle, *(ctypes.byref(value) for value in times))
+        assert perf.filetime(times[0]) == identity['created'], 'Owned worker PID was reused'
+        assert kernel.TerminateProcess(handle, 42), 'Could not inject the owned worker exit'
+    finally:
+        kernel.CloseHandle(handle)
+    wait_text(hwnd, 'AI 服务意外退出。下次发送会重新启动服务。')
+    assert smoke.screenshot(hwnd, output / 'ai-recover.png'), 'Could not capture recovery message'
+    enter_question(hwnd, 'answer 服务恢复后首问', False)
+    wait_text(hwnd, SUCCESS)
+    assert len(calls) == count + 2 and len(calls[-1]['messages']) == 2
+    event('ai_result', case='recovery', calls=len(calls), worker_pid=pid,
+          worker_creation_filetime=identity['created'])
+
+
+def run(args):
+    smoke.user.SetProcessDpiAwarenessContext(smoke.ctypes.c_void_p(-4))
+    rng = random.Random(20412)
+    args.output.mkdir(parents=True, exist_ok=True)
+    env = smoke.profile_env(args.output / 'profile')
+    endpoint = nullcontext((None, [], None)) if args.production else synthetic_http(scenario, isolate_profile=False)
+    with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
+        if origin:
+            env['NAIWA_M2_FIXTURE_ORIGIN'] = origin
+        born = time.perf_counter()
+        app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
+                               cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
+        hwnd = None
+        try:
+            with perf.ProcessTrace(app.pid) as trace:
+                hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
+                baseline = (perf.tree_sample(app.pid), time.perf_counter(), perf.system_cpu())
+                wait_text(hwnd, 'AI 服务就绪')
+                event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
+                      dpi=smoke.user.GetDpiForWindow(hwnd))
+                if args.production:
+                    enter_question(hwnd, '合成验收，无凭据', False)
+                    wait_text(hwnd, CREDENTIAL)
+                    event('ai_production_boundary', credential_missing=True)
+                else:
+                    primary(args, hwnd, app.pid, calls, rng, baseline)
+                if not args.production:
+                    assert smoke.find('NaiwaDesktop.Source.v1'), 'Desktop pet unexpectedly stopped before exit'
+                elif args.pet:
+                    stability.pet_start(hwnd)
+                    event('ai_pet', connected=True)
+                    smoke.invoke_named('切换显隐', hwnd)
+                trace.mark_exit()
+                try:
+                    smoke.tray_exit(app.pid, controls=smoke.tray_controls())
+                except smoke.OwnedPetCoversTray:
+                    raise AssertionError('Owned desktop pet covered the verified tray target')
+                assert app.wait(12) == 0, 'Native host did not exit normally'
+                evidence = trace.finish()
+                assert not trace.errors, 'Process instrumentation failed'
+                assert all(record['state'] == 'exited' for record in evidence['observed']), 'An owned process remained active'
+                event('ai_exit', **evidence, clean=True)
+        except Exception:
+            if hwnd:
+                smoke.screenshot(hwnd, args.output / 'ai-failure.png')
+            raise
+        finally:
+            if app.poll() is None:
+                app.terminate()
+                app.wait(8)
+
+
+def primary(args, hwnd, pid, calls, rng, baseline):
+    stability.open_settings(hwnd)
+    stability.select_theme(hwnd, '浅色')
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for light theme')
+    first, _ = enter_question(hwnd, 'answer 初次合成问题 🐸', False)
+    wait_text(hwnd, SUCCESS)
+    assert len(calls) == 1 and calls[0]['stream'] and calls[0]['messages'][-1]['content'].endswith('🐸')
+    event('ai_result', case='complete', calls=len(calls), upper_seconds=round(time.perf_counter() - first, 3))
+    assert smoke.screenshot(hwnd, args.output / 'ai-stream-light.png')
+    enter_question(hwnd, 'answer 追问记住内容', False)
+    smoke.wait_for(lambda: len(calls) == 2, 'Second Provider HTTP request was not received')
+    assert [item['role'] for item in calls[1]['messages']] == ['system', 'user', 'assistant', 'user']
+    assert calls[1]['messages'][1]['content'] == calls[0]['messages'][-1]['content']
+    smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'Follow-up still active')
+    event('ai_result', case='context', calls=len(calls))
+    assert smoke.screenshot(hwnd, args.output / 'ai-context.png')
+
+    new_chat(hwnd)
+    started, point = enter_question(hwnd, 'stop 合成取消', True)
+    smoke.wait_for(lambda: len(calls) == 3, 'Cancelled request never reached the HTTP server')
+    hit = smoke.root_hit(point) if point else None
+    if hit != hwnd:
+        raise AssertionError('Stop position did not belong to the target HWND')
+    smoke.click(*point)
+    smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'Cancelled request did not restore the composer')
+    event('ai_result', case='cancel', upper_seconds=round(time.perf_counter() - started, 3))
+    assert not present(hwnd, SUCCESS)
+    enter_question(hwnd, 'auth 合成错误', False)
+    wait_text(hwnd, FAILURES['auth'][1])
+    assert len(calls[-1]['messages']) == 2
+    assert smoke.screenshot(hwnd, args.output / 'ai-error.png')
+    event('ai_result', case='http_error', calls=len(calls))
+
+    pet, handshake = stability.pet_start(hwnd)
+    event('ai_pet', connected=True, elapsed_seconds=handshake)
+    smoke.invoke_named('切换显隐', hwnd)
+    wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    stability.select_theme(hwnd, '深色')
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not reopen')
+    new_chat(hwnd)
+    enter_question(hwnd, 'answer 深色合成数据', False)
+    wait_text(hwnd, SUCCESS)
+    assert smoke.screenshot(hwnd, args.output / 'ai-stream-dark.png')
+
+    if not args.minutes:
+        crash_and_recover(hwnd, pid, calls, args.output)
+
+    began = time.perf_counter()
+    next_sample = began + 60
+    total = 0
+    while time.perf_counter() - began < args.minutes * 60:
+        new_chat(hwnd)
+        label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
+        count = len(calls)
+        started, _ = enter_question(hwnd, f'{label} 合成持续交互 {total}', False)
+        wait_text(hwnd, SUCCESS if label == 'answer' else FAILURES[label][1])
+        assert len(calls) == count + 1 and len(calls[-1]['messages']) == 2
+        smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'An AI request left the composer busy')
+        total += 1
+        now = time.perf_counter()
+        event('ai_iteration', iteration=total, elapsed_seconds=round(now-began, 3),
+              case=label, upper_seconds=round(now-started, 3))
+        if now >= next_sample:
+            baseline = stability.stats(pid, hwnd, pet, *baseline)
+            next_sample += 60
+    event('ai_soak', elapsed_seconds=round(time.perf_counter()-began, 3), iterations=total)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--production', action='store_true')
+    parser.add_argument('--pet', action='store_true')
+    parser.add_argument('--minutes', type=int, default=0)
+    run(parser.parse_args())
+
+
+if __name__ == '__main__':
+    main()

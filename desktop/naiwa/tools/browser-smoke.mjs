@@ -125,5 +125,5 @@ try {
 } finally {
   ws?.close()
   if (child.exitCode === null) { const close = new Promise(resolve => child.once('close', resolve)); child.kill('SIGTERM'); await close }
-  await rm(profile, { recursive: true, force: true })
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
