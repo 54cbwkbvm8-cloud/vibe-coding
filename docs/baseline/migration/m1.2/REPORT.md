@@ -80,7 +80,7 @@ A 类待最后复核。B 类包括桌宠与 Explorer 图标重叠场景，以及
 
 ## 15. 实际交付
 
-Mac 桌面测试包 `奶蛙-M1.2-Windows-x64-测试构建-2026-12-04.zip` 及对应 `.zip.sha256`。SHA-256 为 `11e1fc3a6c0b074ff3cd0a2bb0ccb2603e08f84dd9b3fe7c0606a296d65efd63`。本目录提供各批结构化回执及 原生 200% 窗口 (local evidence archive)。
+Mac 桌面测试包 `奶蛙-M1.2-Windows-x64-测试构建-2026-12-04.zip` 及对应 `.zip.sha256`。SHA-256 为 `11e1fc3a6c0b074ff3cd0a2bb0ccb2603e08f84dd9b3fe7c0606a296d65efd63`。本目录提供各批结构化回执、最终包原生 200% 窗口 (local evidence archive)、合成 Python 流动图 (local evidence archive)及可信桌宠设置 (local evidence archive)。
 
 ## 16. 封板建议
 
