@@ -49,5 +49,5 @@ DeepSeek 官方文档仍列 `deepseek-flash` 支持图片（JPEG/PNG/GIF/WebP）
 
 ## 前置条件与回滚
 
-- M1 已补齐 Windows Rust、MSVC、SDK 和本地 Node。AMD64 发布链明确使用 AMD64 Rust 宿主，以匹配链接构建脚本的 SDK。实际 AMD64 原生启动、两条进程链路与退出清理已有 [M1 验收](baseline/migration/m1/REPORT.md)。当前仍有低于 200% 的原生 DPI、逐帧和长时验证缺口。M2 在阶段授权后开展，首项工作是给原 Python 流式请求、停止和错误映射增加脱离 Qt 的契约测试。
+- M1 已补齐 Windows Rust、MSVC、SDK 和本地 Node。AMD64 发布链明确使用 AMD64 Rust 宿主，以匹配链接构建脚本的 SDK。实际 AMD64 原生启动、两条进程链路与退出清理已有 [M1 验收](baseline/migration/m1/REPORT.md)。M1.2 已补齐最终包的连续交互和正常退出，详见 [M1.2 验收](baseline/migration/m1.2/REPORT.md)。原生 100%、125%、150% 和逐帧证据留待后续验收。M2 在阶段授权后开展，首项工作是给原 Python 流式请求、停止和错误映射增加脱离 Qt 的契约测试。
 - 失败可以独立回滚桌宠、主程序或可选组件，先锁定配置目录和 IPC 对应版本。在完成互操作验收前并行保留旧版发布产物，两套 UI 不在同一配置或同一用户进程测试中同时运行。用户配置迁移需备份并验证回滚；限制和测不到的环境明确记录。
