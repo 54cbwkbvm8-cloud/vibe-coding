@@ -3,7 +3,7 @@
 每次使用新的 32 位小写十六进制运行 ID。Mac 命令 `tools/vm/guest_acceptance_mac.sh start <id> <suite>` 只提交启动；在控制端报错或断开后，用原 ID 执行 `status`。来宾中每个 ID 有独立源码快照、可查询进程身份、状态、约三秒心跳、详细本地日志和终态记录。带 PID 的提交回执来自 Windows 启动器，运行身份以状态中的实际 Python PID、创建 FILETIME 和 SessionId 为准。只有终态记录才能用于验收。可用 `collect` 复制最小证据，原始日志和截图保留在来宾的隔离目录。`stop` 核对来宾会话及运行身份，于探针检查点协作停止。心跳过期只作观测，PID 不存在或创建时间不符时显示中断，不伪造终态。
 
 
-Windows 来宾先提交本地状态，再由独立后台线程同步两份结构化记录到项目共享目录。Mac 的 `status` 可以直接读镜像，不会启动来宾命令。镜像中断不会阻挡来宾执行。镜像心跳停止时使用 `live-status` 核验同一个 ID，主机镜像本身不认定 Windows 进程存活，也不将缺少终态文件的运行记为通过。`collect` 仍以 Windows 已落盘的终态为准。
+Windows 来宾先提交本地状态，再由独立后台线程同步结构化状态到项目共享目录，终态同时同步过滤后的事件文件。Mac 的 `status` 可以直接读镜像，不会启动来宾命令。镜像中断不会阻挡来宾执行。镜像心跳停止时使用 `live-status` 核验同一个 ID，主机镜像本身不认定 Windows 进程存活，也不将缺少终态文件的运行记为通过。`collect` 仍以 Windows 已落盘的终态为准。
 
 在 0.2.2 持续交互第 5 轮，拖动前的前景 PID 10068 已由独立进程查询核实为 Parallels `prl_cc`。之前连续窗口第 9 轮的前景 PID 7532 已核实为 Explorer。这些证据说明两次探针中断时目标窗口未取得预期前景。记录不能推出具体哪条宿主命令触发焦点变化。
 
@@ -22,3 +22,6 @@ Windows 来宾先提交本地状态，再由独立后台线程同步两份结构
 30 分钟检查按同一次交互试次计时。窗口验收要求 20 个不同轮次和 3 组固定种子组合。探针退出码和一条成功汇总无法替代持续与轮次证据。
 
 断线重连及合成 Windows 集成证据 (local evidence archive)
+
+
+遇到自有桌宠遮住图标或物理点击没有打开自有菜单时，探针可在核对 Explorer 进程、注册图标位置、精确无障碍名称与前景后，使用 Windows 上下文菜单快捷键。后续仍检查实际菜单 HWND、进程和按项文本。[Windows 键盘快捷键](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) · [UI Automation 焦点说明](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.setfocus?view=windowsdesktop-8.0)
