@@ -4,7 +4,7 @@ Windows 桌面 AI 助手与桌宠的融合实验，让对话窗口、Python 工�
 
 **开发预览 · M1.2（0.2.2）**：核心验收已通过，尚待用户审核封板。不是稳定版；不要据此推定支持全部平台或生产场景。
 
-[下载与历史版本](https://github.com/54cbwkbvm8-cloud/vibecoding/releases) · [开发时间线](DEVELOPMENT_HISTORY.md) · [路线图](ROADMAP.md) · [更新日志](CHANGELOG.md)
+[下载与历史版本](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases) · [开发时间线](DEVELOPMENT_HISTORY.md) · [路线图](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
 ## 当前能体验什么
 
@@ -13,7 +13,7 @@ Windows 桌面 AI 助手与桌宠的融合实验，让对话窗口、Python 工�
 | 桌面窗口 | Tauri/React 壳提供窗口显隐、紧凑模式、托盘和快捷键；Windows 虚拟机有实际原生验证 |
 | Python 桥接 | 本地合成流通过冻结工作进程返回界面；业务整体迁移不在 M1.2 范围 |
 | C# 桌宠 | 经命名管道接入原桌宠基线，验证身份握手、显隐、重连及退出 |
-| 原版助手 | Python 3.11 / PySide6 的 Windows 全局助手另有 [v1.0.0 源码归档](https://github.com/54cbwkbvm8-cloud/vibecoding/releases/tag/naiwa-assistant/v1.0.0) |
+| 原版助手 | Python 3.11 / PySide6 的 Windows 全局助手另有 [v1.0.0 源码归档](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/v1.0.0) |
 
 ## 本地开发
 
