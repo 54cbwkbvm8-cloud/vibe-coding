@@ -65,7 +65,8 @@ def main():
     exe_name = 'naiwa-modern.exe'
     worker = 'naiwa-ai.exe' if args.phase == 'M2' else 'm1-python.exe'
     fixtures = (f'sidecars/python/{worker}', 'sidecars/pet/奶蛙桌宠.exe')
-    for expected in (exe_name, *fixtures):
+    notices = ('sidecars/python/THIRD_PARTY_NOTICES.txt',) if args.phase == 'M2' else ()
+    for expected in (exe_name, *fixtures, *notices):
         assert (stage / expected).is_file(), f'component missing: {expected}'
     files = [(file, file.relative_to(stage).as_posix()) for file in sorted(stage.rglob('*')) if file.is_file()]
     records = []
@@ -77,7 +78,7 @@ def main():
         if file.is_symlink() or (suffix in {'.log', '.ini', '.sqlite', '.pdb', '.ps1', '.pem'} and not trusted_ca):
             raise ValueError(f'Unexpected test package entry: {relative}')
         if args.phase == 'M2' and relative.startswith('sidecars/python/'):
-            if relative != fixtures[0] and not relative.startswith('sidecars/python/_internal/'):
+            if relative not in (fixtures[0], *notices) and not relative.startswith('sidecars/python/_internal/'):
                 raise ValueError(f'Unexpected AI service file: {relative}')
             if any(marker in relative.casefold() for marker in ('pyside', 'shiboken', 'qt6', 'fixture', 'config.json', 'api_key')):
                 raise ValueError(f'Non-release AI service file: {relative}')

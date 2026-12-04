@@ -24,3 +24,6 @@ try {
         --exclude-module PySide6 --exclude-module shiboken6 --distpath $dest --workpath $obj --specpath $obj $entry
     if ($LASTEXITCODE -ne 0) { throw "AI child freeze failed: $LASTEXITCODE" }
 } finally { $ErrorActionPreference = $previous }
+$notices=Join-Path $dest 'naiwa-ai\THIRD_PARTY_NOTICES.txt'
+& $Python (Join-Path $PSScriptRoot 'ai-notices.py') $notices
+if($LASTEXITCODE -ne 0){throw 'Could not assemble third-party notices'}
