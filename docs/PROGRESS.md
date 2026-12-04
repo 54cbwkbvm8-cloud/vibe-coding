@@ -2,7 +2,13 @@
 
 更新：2026-12-04。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
-## M1.2 来宾独立验收 · 建议有条件封板
+## M2 Python AI 核心与正式接线 · WIP
+
+- 用户审核通过 M1.2，确认 M1 有条件封板并开始 M2。本地回滚标签 `baseline/modern-stack-m1` 指向 `c9a16cc`。M1.2 [原始报告](baseline/migration/m1.2/REPORT.md) 继续保留延期事项及失败证据。
+- M2 首批固定旧 Provider 的命令、SSE、停止及会话语义，再分离 Qt 适配器。目标协议使用继承 stdin/stdout，Rust 保留 Job 和应用退出门闩，测试 HTTP 注入只存在于独立测试入口。
+- 阶段顺序为契约 → 共用执行核心 → 正式 Sidecar → Rust/React → Windows 回归与打包。跨用户 ACL、物理 x64、真实设备、真实付费 API、DPI 和 M1.2 已登记资源项继续延期。
+
+## M1.2 来宾独立验收 · 已有条件封板
 
 - 最终包 0.2.2 已在 Windows 中文目录核对 73 个载荷、52 个 AMD64 PE32+。Windows AMD64 Rust 14/14，真实包装后的 Python 合成流与 C# 命名管道全链冒烟通过。随包 C# 测试路由及 Python 故障开关已移除，独立保留故障夹具。
 - 旧 P7 GUI 全部通过，连续托盘 30/30。最终主程序通过 20/20 轮窗口操作和固定种子 3/3。A、B、C 分别有一批 20/20，140、180、200 个已识别进程分别全部结束。B/C 使用最终完整 ZIP。最终包宿主异常终止与独立持流退出通过。
@@ -47,18 +53,18 @@
 - **边界与接续** 物理 x64、Windows 10、真实 100% 系统 DPI、真实混合 DPI、长时间稳定性、真实开机自启、真实账号或麦克风及独立干净 Windows 系统仍待验证。复刻当前成品使用 `app/build/build.ps1`、`app/build/package.ps1` 和 `tools/vm/release_smoke.py`，环境及限制见发布报告。设计决定见 157–158。
 
 - P5 人设已接入配置、设置和两条应用内 API 请求流程，代码 `fb2edd6`。默认「池边同桌 · 轻度」，三种风格可切换，可编辑和恢复默认，旧配置缺项读取默认。搜题与屏幕识别只对成功回答检查思路、步骤、答案顺序，缺项只记录固定事件与来源。Windows 人设与个性化定向 23 项通过，Windows 全量 **540 通过、0 失败、0 跳过**（222.743 秒）。四组原生设置图已自审，见 [第 6 批](baseline/p5/persona-2026-11-29/README.md)。
-- P5 快速对话 `c197ad2` 已验收。API 使用独立 `quick` 会话，官网只唤起原浏览器壳。Windows 原生合成联调 6 项通过，包含点击、回车、Esc、流式高度、切换主题、完整回答、停止、追问、断线和重连。Qt 界面和 API 工作线程分离，正文只在内存中保存。已修复原生重复操作遇到的线程异常和浅色输入场、首屏思考文字、深色气泡正文。Windows 全量 **544 通过、0 失败、0 跳过**（239.123 秒），C# Release 无警告，桌宠 98 PASS、桥接 91 PASS。证据和交付见 第 7 批 (local evidence archive)。
+- P5 快速对话 `c197ad2` 已验收。API 使用独立 `quick` 会话，官网只唤起原浏览器壳。Windows 原生合成联调 6 项通过，包含点击、回车、Esc、流式高度、切换主题、完整回答、停止、追问、断线和重连。Qt 界面和 API 工作线程分离，正文只在内存中保存。已修复原生重复操作遇到的线程异常和浅色输入场、首屏思考文字、深色气泡正文。Windows 全量 **544 通过、0 失败、0 跳过**（239.123 秒），C# Release 无警告，桌宠 98 PASS、桥接 91 PASS。证据和交付见 [第 7 批](baseline/p5/quick-2026-11-29/SUMMARY.txt)。
 - 测试隔离核对发现 Windows .NET 的 `SpecialFolder.LocalApplicationData` 与试验进程的 `LOCALAPPDATA` 环境值不同。早期桌宠测试因此可能使用默认应用目录。已为桌宠测试入口加入独立配置和日志根目录，后续原生测试用合成测试目录；真实配置没有作为排查素材读取。
 
 - 融合仓库是 `~/Documents/naiwarongheban/merged`。导入目录中的 `ai desktop ` 和 `naiwa` 是上游。分支 `feat/naiwa-fusion`，接管起点 `2893623`。已核实历史提交 `2b6909a`、`1038612`、`ca08eaa`、`94b07af`、`74b521b` 均存在。既有未跟踪文件 `tools/vm/probe_corner.py` 和 `tools/vm/run_iface_tests.ps1` 保留。
 - Windows 11 Pro ARM64 build 26200，用户桌面 Session 1，系统 DPI 192（200%）。原有 Python 3.11.9 AMD64、PySide6 6.12.0、.NET SDK 8.0.428 与 10.0.404、PortableGit 2.56.1 均可用。基线拷贝用 `git archive`，并在 VM 独立目录 `work/codex-naiwa/baseline-2893623` 测试，AppData 指向测试目录。共享目录直接运行 PowerShell 文件受执行策略限制，本次使用会话中逐项执行构建与测试命令，系统设置保持原样。
-- 新基线结果：Python 517 项通过、0 失败、0 跳过（340.236 秒）；C# Release 构建退出 0，0 警告；桌宠 98 PASS、桥接 81 PASS，退出均 0。证据见 接管基线 (local evidence archive)。桌宠当前 PE 机器码 `0x014C`（见 C# AnyCPU 工程配置），P7 须明确锁定 AMD64 并复查。
+- 新基线结果：Python 517 项通过、0 失败、0 跳过（340.236 秒）；C# Release 构建退出 0，0 警告；桌宠 98 PASS、桥接 81 PASS，退出均 0。证据见 [接管基线](baseline/codex-2026-11-28/SUMMARY.txt)。桌宠当前 PE 机器码 `0x014C`（见 C# AnyCPU 工程配置），P7 须明确锁定 AMD64 并复查。
 - 阶段核对：P0–P3 已有实现及历史证据，早期 P2 分层窗口的屏幕像素遗留仍在。P4 和 P5 已验收本轮约定范围。P6/P7 供应链锁定、性能位置和独立发布包见最新交接及 `SUPPLY_CHAIN.md`。
 - P4 已完成本轮官网壳、托盘和消息框批次。官网壳复用令牌、角色图标、浅深主题、强调和动效设置，旧的脚本检查登录路径已停用。可选组件 `p4-1` 已在 Windows 构建、导入并做离线自检，清单哈希已固定。Windows 全套 **523 通过、0 失败、0 跳过**，代码提交 `4027ef6`、`1576c66`、`b4f5578`。证据和预览查 [第 4 批](baseline/p4/preview-2026-11-28-batch4/README.md)。
 - 托盘在 Windows 实际 200% 用任务栏通知区隐藏图标入口弹出并点中「退出」。Qt 1×/2× 的浅深菜单与信息、警告、错误、遮罩均已渲染自审。修复文字折行、旧登录按钮隐藏后仍可触发、2× 托盘图标二次缩放。已迁移的识别、截图、同意、模型、裁剪与附件对话框继续回归。
 - `61c3fe8` 接通 `bubble.event`。Windows 实际用户桌面用合成回答通过同一条经过身份核验的管道，验证设置访问、心跳、主题、点击区域、复制、定位主窗口会话、关闭、断线兜底和重连。修复旧监听缺少身份、无事件订阅、空闲被误判掉线、WinForms 气泡坐标和 200% 下操作重叠。P5 仍需快速对话和流式气泡。
 - `166f361` 补完 P4 剩余动效。展开时保留紧凑布局，窗口高度依次为 150、268、536、648 逻辑像素。调整 Qt 布局限制和 size policy 的尝试无效。侧栏宽度通过裁剪容器变化，保留文字排版。修复重叠菜单淡入、提示文字裁切和滑块绘制。11 个场景 × 4 组 Windows 浅深与 DPI 渲染通过，已自行检查中间帧。已生成桌面第 5 批预览。
-- 最终 Windows Python 全套 **533 通过、0 失败、0 跳过**（216.178 秒），其中官网相关功能与安全 39 项。C# Release 构建退出 0、0 警告，桌宠 98 PASS、桥接 84 PASS。原生鼠标气泡 5 项、托盘 1×/2× 弹出和点击退出通过，系统 DPI 固定 200%。`p4-2` 官网组件 AMD64、离线启动和中文目录导入通过。证据见 第 5 批验收 (local evidence archive)。真实 API、官网登录、系统缩放 100% 及物理 x64 未验证。
+- 最终 Windows Python 全套 **533 通过、0 失败、0 跳过**（216.178 秒），其中官网相关功能与安全 39 项。C# Release 构建退出 0、0 警告，桌宠 98 PASS、桥接 84 PASS。原生鼠标气泡 5 项、托盘 1×/2× 弹出和点击退出通过，系统 DPI 固定 200%。`p4-2` 官网组件 AMD64、离线启动和中文目录导入通过。证据见 [第 5 批验收](baseline/p4/preview-2026-11-28-batch5/SUMMARY.txt)。真实 API、官网登录、系统缩放 100% 及物理 x64 未验证。
 - 附件现有流程继续回归。DeepSeek 官方模型、价格、思考参数已查证，详见 `DEEPSEEK_FACTS.md`。现有附件继续本地解析，使用当前预算、价格估算与请求结构。
 - 已回退的设置分页位移快照与透明状态直接隐藏守卫勿重复引入（见决定 60、111–115 及提交纪律）。
 
@@ -78,7 +84,7 @@
 日志保留在 `docs/baseline/p3/suite-radius2/baseline{,2}/`。
 
 运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
-同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `C:\Users\LOCAL_USER\work\merged`）。
+同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `%USERPROFILE%\work\merged`）。
 
 说明：本次 Python 套件中两个 `test_pet_token_stdin` 用例**实际运行**（exe 在测试前已复制到
 `pet-src\奶蛙桌宠.exe`），不再跳过。此前 P2a 日志的 2 个 skip 是“先跑测试后构建”的顺序造成的。
