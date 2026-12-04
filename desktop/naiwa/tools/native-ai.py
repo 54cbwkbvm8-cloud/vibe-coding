@@ -81,6 +81,15 @@ def enter_question(hwnd, text, stop):
     return start, point
 
 
+def submit_accessibly(hwnd, question):
+    editor = '输入你的问题'
+    smoke.wait_for(lambda: smoke.point(editor, hwnd, set_value=question),
+                   'The owned WebView2 editor did not accept an accessibility value')
+    started = time.perf_counter()
+    smoke.invoke_named('发送', hwnd)
+    return started
+
+
 def crash_and_recover(hwnd, owner, calls, output):
     new_chat(hwnd, 'answer 深色合成数据')
     count = len(calls)
@@ -131,7 +140,7 @@ def run(args):
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
                 if args.production:
-                    enter_question(hwnd, '合成验收，无凭据', False)
+                    submit_accessibly(hwnd, '合成验收，无凭据')
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
@@ -226,7 +235,7 @@ def primary(args, hwnd, pid, calls, rng):
         label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
         count = len(calls)
         text = f'{label} 合成持续交互 {total}'
-        started, _ = enter_question(hwnd, text, False)
+        started = submit_accessibly(hwnd, text)
         smoke.wait_for(lambda: len(calls) > count, 'Submitted question did not reach the synthetic HTTP service')
         wait_text(hwnd, SUCCESS if label == 'answer' else FAILURES[label][1])
         assert len(calls) == count + 1 and len(calls[-1]['messages']) == 2
