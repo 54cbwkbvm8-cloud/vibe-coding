@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import socket
+import ssl
 from threading import Event, Lock
 from typing import Iterator
 
@@ -18,6 +20,61 @@ from .chat_provider import (
 from .deepseek_errors import http_error_message, redact_sensitive
 from .vision_support import image_model_error
 
+MAX_EVENT_BYTES = 128 * 1024
+MAX_STREAM_BYTES = 16 * 1024 * 1024
+HTTP_CODES = {
+    400: "invalid_request", 401: "api_key_invalid", 402: "insufficient_balance",
+    403: "permission_denied", 404: "unsupported_model", 408: "read_timeout",
+    422: "invalid_request", 429: "rate_limited", 504: "read_timeout",
+}
+
+
+def sse_data(response: httpx.Response) -> Iterator[bytes]:
+    pending = bytearray()
+    event: list[bytes] = []
+    event_size = total = 0
+    for block in response.iter_bytes():
+        total += len(block)
+        if total > MAX_STREAM_BYTES:
+            raise ValueError("stream size")
+        pending.extend(block)
+        while (end := pending.find(b"\n")) >= 0:
+            line = bytes(pending[:end]).removesuffix(b"\r")
+            del pending[:end + 1]
+            event_size += end + 1
+            if event_size > MAX_EVENT_BYTES:
+                raise ValueError("event size")
+            line.decode("utf-8")
+            if not line:
+                if event:
+                    yield b"\n".join(event)
+                event.clear()
+                event_size = 0
+            elif line.startswith(b"data:"):
+                event.append(line[5:].removeprefix(b" "))
+        if len(pending) + event_size > MAX_EVENT_BYTES:
+            raise ValueError("event size")
+
+
+def connection_code(error: BaseException) -> str:
+    current: BaseException | None = error
+    while current is not None:
+        if isinstance(current, socket.gaierror):
+            return "dns_error"
+        if isinstance(current, ssl.SSLError):
+            return "tls_error"
+        current = current.__cause__
+    return "connect_error"
+
+
+def error_body(response: httpx.Response) -> bytes:
+    data = bytearray()
+    for block in response.iter_bytes():
+        data.extend(block[:4096 - len(data)])
+        if len(data) >= 4096:
+            break
+    return bytes(data)
+
 
 class DeepSeekStream:
     def __init__(self, request: ChatRequest) -> None:
@@ -30,6 +87,7 @@ class DeepSeekStream:
     def __iter__(self) -> Iterator[str]:
         config = self._request.config
         api_key = self._request.credential
+        client: httpx.Client | None = None
         try:
             if self._stop_event.is_set():
                 raise ProviderCancelledError()
@@ -38,9 +96,12 @@ class DeepSeekStream:
                 float(config.timeout_seconds),
                 connect=min(10.0, float(config.timeout_seconds)),
             )
-            client = httpx.Client(timeout=timeout, trust_env=False)
+            client = httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False)
             with self._state_lock:
                 self._client = client
+            if self._stop_event.is_set():
+                client.close()
+                raise ProviderCancelledError()
 
             with client.stream(
                 "POST",
@@ -60,51 +121,41 @@ class DeepSeekStream:
                 with self._state_lock:
                     self._response = response
 
-                if response.status_code >= 400:
-                    body = response.read()
-                    log_event(
-                        "api_http_error",
-                        status_code=response.status_code,
-                        error_type="http",
-                    )
-                    raise ProviderRequestError(
-                        http_error_message(
-                            response.status_code,
-                            body,
-                            api_key,
-                        )
-                    )
-
-                for line in response.iter_lines():
+                if self._stop_event.is_set():
+                    raise ProviderCancelledError()
+                status = response.status_code
+                if not 200 <= status < 300:
+                    code = HTTP_CODES.get(status, "server_error" if status >= 500 else "provider_error")
+                    log_event("api_http_error", status_code=status, error_type="http")
+                    raise ProviderRequestError(http_error_message(status, error_body(response), api_key), code)
+                try:
+                    for payload in sse_data(response):
+                        if self._stop_event.is_set():
+                            raise ProviderCancelledError()
+                        if payload.strip() == b"[DONE]":
+                            return
+                        if not payload.strip():
+                            continue
+                        event = json.loads(payload)
+                        if not isinstance(event, dict) or "error" in event:
+                            raise ValueError("invalid event")
+                        choices = event["choices"]
+                        if not isinstance(choices, list):
+                            raise ValueError("invalid choices")
+                        if not choices and isinstance(event.get("usage"), dict):
+                            continue
+                        delta = choices[0]["delta"]
+                        content = delta.get("content")
+                        if content is not None and not isinstance(content, str):
+                            raise ValueError("invalid content")
+                        if content:
+                            yield content
                     if self._stop_event.is_set():
                         raise ProviderCancelledError()
-                    if not line.startswith("data:"):
-                        continue
-                    payload = line[5:].strip()
-                    if payload == "[DONE]":
-                        break
-                    if not payload:
-                        continue
-                    try:
-                        event = json.loads(payload)
-                        choices = event.get("choices") or []
-                        delta = choices[0].get("delta") or {}
-                        content = delta.get("content")
-                    except (
-                        json.JSONDecodeError,
-                        IndexError,
-                        TypeError,
-                        AttributeError,
-                    ) as exc:
-                        log_event(
-                            "api_stream_parse_error",
-                            error_type="stream_parse",
-                        )
-                        raise ProviderRequestError(
-                            "DeepSeek 返回了无法解析的流式数据。"
-                        ) from exc
-                    if isinstance(content, str) and content:
-                        yield content
+                    raise ValueError("missing end marker")
+                except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+                    log_event("api_stream_parse_error", error_type="stream_parse")
+                    raise ProviderRequestError("DeepSeek 返回了无法解析的流式数据。", "invalid_response") from exc
 
             if self._stop_event.is_set():
                 raise ProviderCancelledError()
@@ -114,14 +165,16 @@ class DeepSeekStream:
                 raise ProviderCancelledError() from exc
             raise ProviderRequestError(
                 f"请求超时，超过 {config.timeout_seconds} 秒未完成。"
-                "请检查网络或调大超时时间。"
+                "请检查网络或调大超时时间。",
+                "connect_timeout" if isinstance(exc, httpx.ConnectTimeout) else "read_timeout",
             ) from exc
         except httpx.ConnectError as exc:
             log_event("api_connect_error", error_type="connect")
             if self._stop_event.is_set():
                 raise ProviderCancelledError() from exc
             raise ProviderRequestError(
-                "无法连接 DeepSeek 服务。请检查网络连接和 base_url。"
+                "无法连接 DeepSeek 服务。请检查网络连接和 base_url。",
+                connection_code(exc),
             ) from exc
         except httpx.RequestError as exc:
             log_event(
@@ -132,9 +185,16 @@ class DeepSeekStream:
                 raise ProviderCancelledError() from exc
             detail = redact_sensitive(str(exc)[:1000], api_key)[:300]
             raise ProviderRequestError(
-                f"无法连接 DeepSeek：{detail or '请检查网络和 base_url。'}"
+                f"无法连接 DeepSeek：{detail or '请检查网络和 base_url。'}",
+                "invalid_response" if isinstance(exc, httpx.RemoteProtocolError) else "network_error",
             ) from exc
+        except (OSError, RuntimeError) as exc:
+            if self._stop_event.is_set():
+                raise ProviderCancelledError() from exc
+            raise
         finally:
+            if client is not None:
+                client.close()
             self._request = ChatRequest(
                 self._request.config,
                 "",
