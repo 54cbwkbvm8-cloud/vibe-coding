@@ -31,7 +31,7 @@ PROGRESS_EVENTS = {
     'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
-    'lifecycle', 'exit_mode', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
+    'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
     'tray_selection_blocked', 'tray_keyboard_context', 'failure_capture',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
 }
@@ -272,6 +272,8 @@ class ProbeLog:
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
+        elif name == 'diagnostic_chunk_visible':
+            self.markers.add('diagnostic_chunk_visible')
         elif name == 'exit_mode':
             self.exit_mode = data.get('mode')
         elif name == 'lifecycle':
@@ -298,6 +300,8 @@ class ProbeLog:
         if suite == 'interaction' and self.soak_seconds < 1800:
             return False
         summary = self.last_summary
+        if suite == 'exit-stream-held' and 'diagnostic_chunk_visible' not in self.markers:
+            return False
         if suite in EXCEPTIONAL_EXITS and (self.exit_mode != EXCEPTIONAL_EXITS[suite] or not self.exit_clean):
             return False
         count = 20 if suite in EXIT_MATRICES else 1

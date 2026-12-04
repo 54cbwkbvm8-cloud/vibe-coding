@@ -327,6 +327,10 @@ def run(exe, output, args, sample):
                     smoke.unicode_input('M1.2 合成退出检查', hwnd)
                     smoke.keys(0x0D, foreground=hwnd)
                     smoke.wait_for(worker_active, 'Python worker did not start before tray exit')
+                    if args.diagnostic_hold:
+                        smoke.wait_for(lambda: smoke.point('合成进程退出验证', hwnd),
+                                       'The diagnostic fragment did not reach WebView2')
+                        event('diagnostic_chunk_visible', sample=sample)
 
                     def mark_stream_exit():
                         assert worker_active(), 'Python worker finished before the actual tray click'

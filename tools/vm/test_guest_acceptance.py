@@ -88,6 +88,9 @@ class GuestAcceptanceTests(unittest.TestCase):
                     log.process(json.dumps({'event': 'lifecycle', 'sampling_errors': [],
                                             'observed': [{'component': component, 'state': 'exited'}
                                                          for component in ('tauri', 'webview2', 'python', 'pet')]}))
+                    if suite == 'exit-stream-held':
+                        self.assertFalse(log.verified(suite))
+                        log.process('{"event":"diagnostic_chunk_visible","sample":1}')
                     self.assertTrue(log.verified(suite))
                     self.assertFalse(log.verified('exit-c'))
 
