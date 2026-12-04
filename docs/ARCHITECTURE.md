@@ -62,3 +62,7 @@ Windows 来宾运行器在本机用户会话启动固定审核场景，保存运
 原生 Rust 负责 `RegisterHotKey`、窗口扩展样式和 Win32 非客户区交互。静态的 Tauri 窗口配置仅是起点。前台输入与不抢焦点展示分别设计，按明确用户动作转移焦点。截图保持 `capture.hide` 回执与 DWM 同步先于取帧，失败放弃截图。坐标统一经过屏幕原点和 DPI 映射，分别覆盖 100%、125%、150%、200% 及混合 DPI。
 
 正式包使用 Tauri Bundler，要求目标三元组 `x86_64-pc-windows-msvc`，并核查主进程、附件子进程、Python 与 C# 的 PE 机器码。Sidecar 资源按 Tauri 目标后缀打包。安装器和子组件版本在独立干净 Windows 实例验证，Parallels ARM64 内的 x64 模拟数据单独标注。[Tauri Sidecar](https://v2.tauri.app/develop/sidecar/)、[Windows 安装器](https://v2.tauri.app/distribute/windows-installer/)、[Tauri 权限](https://v2.tauri.app/security/capabilities/)、[Win32 扩展窗口样式](https://learn.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles)
+
+## M2 正式 AI 路径
+
+原版 Qt 和新版 Python 入口共用 `ProviderExecution`、Provider 注册和配置解析。新版通过 [Python AI 服务协议 v2](AI_SERVICE_PROTOCOL.md) 继承 stdin/stdout。Rust 负责请求单飞、顺序核对、时间预算与 Job 回收。Python 从旧配置读取模式及模型，构造系统提示词、人设与 HTTP 请求。React 保留成功对话轮次并在新建对话时轮换会话标识。浏览器示例与原生入口各走独立路径。配置和测试对照见 [依赖与复用](baseline/migration/m2/DEPENDENCIES.md)。
