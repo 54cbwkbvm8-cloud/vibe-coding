@@ -1,8 +1,11 @@
 """Local synthetic Chat Completions server. No proxy or upstream requests."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from threading import Event, Thread
+from unittest.mock import patch
+import time
+import logging
 
 
 ANSWER = "奶蛙 🐸\n\n```python\nprint(2 + 3)\n```\n\n$x^2$"
@@ -14,7 +17,7 @@ def chunk(text):
 
 
 @contextmanager
-def synthetic_http(mode="answer"):
+def synthetic_http(mode="answer", *, isolate_profile=True):
     records = []
     entered, release = Event(), Event()
 
@@ -26,44 +29,55 @@ def synthetic_http(mode="answer"):
             if self.path != "/chat/completions":
                 self.send_error(404)
                 return
-            self.server.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.server.requests.append(payload)
+            scenario = mode(payload) if callable(mode) else mode
             entered.set()
             try:
-                if isinstance(mode, int):
-                    self.send_response(mode)
+                if isinstance(scenario, int):
+                    self.send_response(scenario)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
                     self.wfile.write(b'{"error":{"message":"synthetic detail"}}')
                     return
-                if mode == "redirect":
+                if scenario == "redirect":
                     self.send_response(307)
                     self.send_header("Location", "/should-not-receive-key")
                     self.end_headers()
                     return
-                if mode == "first_wait":
+                if scenario == "first_wait":
                     release.wait(4)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.end_headers()
-                if mode == "malformed":
+                if scenario == "native":
+                    self.wfile.write(chunk("### 奶蛙合成流式验收 🐸\n\n"))
+                    self.wfile.flush()
+                    time.sleep(.18)
+                    self.wfile.write(chunk("正式 Provider 已接收网络回复。") + b"data: [DONE]\n\n")
+                    return
+                if scenario == "empty":
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    return
+                if scenario == "malformed":
                     self.wfile.write(b"data: {bad}\n\n")
                     return
-                if mode == "utf8":
+                if scenario == "utf8":
                     self.wfile.write(b"data: \xff\n\n")
                     return
-                if mode == "too_long":
+                if scenario == "too_long":
                     self.wfile.write(b"data: " + b"x" * 150_000 + b"\n\n")
                     return
                 data = b": keep-alive\r\n\r\n" + chunk("") + chunk(ANSWER[:6])
                 for byte in data:
                     self.wfile.write(bytes([byte]))
                 self.wfile.flush()
-                if mode == "between_chunks":
+                if scenario == "between_chunks":
                     release.wait(4)
-                if mode == "disconnect":
+                if scenario == "disconnect":
                     return
                 self.wfile.write(chunk(ANSWER[6:]) + b"data: [DONE]\n\n")
-                if mode == "duplicate_done":
+                if scenario == "duplicate_done":
                     self.wfile.write(b"data: [DONE]\n\n" + chunk("ignored"))
             except OSError:
                 pass
@@ -73,7 +87,10 @@ def synthetic_http(mode="answer"):
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .025}, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}", records, entered
+            logger = logging.getLogger("ai_quiz_overlay")
+            environment = patch.object(logger, "handlers", [logging.NullHandler()]) if isolate_profile else nullcontext()
+            with environment:
+                yield f"http://127.0.0.1:{server.server_port}", records, entered
         finally:
             release.set()
             server.shutdown()
