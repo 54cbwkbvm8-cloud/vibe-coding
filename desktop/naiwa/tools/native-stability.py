@@ -36,13 +36,27 @@ def hotkey_state(hwnd, visible):
     smoke.wait_for(lambda: bool(user.IsWindowVisible(hwnd)) == visible, 'Unexpected hotkey visibility')
     assert smoke.find() == hwnd
 
-def open_settings(hwnd, scroll_to_pet=False):
-    def settings_visible():
-        return smoke.point('Windows 窗口', hwnd) and not smoke.point('输入你的问题', hwnd)
+def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
+    if not invoke_even_if_arrived and arrived():
+        return
+    smoke.invoke_named(control, hwnd)
+    try:
+        smoke.wait_for(arrived, failure, timeout=5)
+    except AssertionError:
+        # Independently focus the real navigation control before sending Enter.
+        smoke.wait_for(lambda: smoke.point(control, hwnd, focus_target=True),
+                       f'Navigation control did not receive focus: {control}')
+        smoke.keys(0x0D, foreground=hwnd)
+        smoke.wait_for(arrived, failure)
 
-    if not settings_visible():
-        smoke.invoke_named('设置', hwnd)
-    smoke.wait_for(settings_visible, 'Settings did not replace the chat page')
+
+def open_settings(hwnd, scroll_to_pet=False):
+    def settings_arrived():
+        return (smoke.point('Windows 窗口', hwnd, exists=True)
+                and not smoke.point('对话', hwnd, exists=True)
+                and not smoke.point('按钮和表单', hwnd, exists=True))
+
+    navigate(hwnd, '设置', settings_arrived, 'Settings did not replace the prior page')
     if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
         return
     # Focusing the known control scrolls its own WebView2 container without
@@ -85,9 +99,35 @@ def pet_start(hwnd, *, expected=None):
     smoke.wait_for(lambda: smoke.point('已验证身份 · 可见', hwnd), 'Pet authentication missing', timeout=30)
     return pet, round(time.perf_counter()-before, 3)
 
+def chat_active(hwnd):
+    return (smoke.point('对话', hwnd, exists=True)
+            and not smoke.point('按钮和表单', hwnd, exists=True)
+            and not smoke.point('Windows 窗口', hwnd, exists=True))
+
+
+def new_chat(hwnd):
+    def conversation_is_clear():
+        return chat_active(hwnd) and not smoke.point('分片通过 Rust 送达。', hwnd, exists=True)
+
+    navigate(hwnd, '新建对话', conversation_is_clear, 'The empty chat did not replace the prior page',
+             invoke_even_if_arrived=True)
+
+
+def navigation_check(hwnd):
+    navigate(hwnd, '基础组件', lambda: smoke.point('按钮和表单', hwnd, exists=True),
+             'Component gallery did not open')
+    assert smoke.point('输入你的问题', hwnd, exists=True), 'The example composer should exist in the gallery'
+    assert not chat_active(hwnd), 'The gallery example composer was mistaken for the chat page'
+    open_settings(hwnd)
+    new_chat(hwnd)
+    send(hwnd)
+    event('navigation_verified')
+
+
+
 def send(hwnd, stop=False):
     editor = '输入你的问题'
-    smoke.wait_for(lambda: smoke.point(editor, hwnd) and not smoke.point('Windows 窗口', hwnd),
+    smoke.wait_for(lambda: chat_active(hwnd) and smoke.point(editor, hwnd),
                    'Chat page was not active before sending')
     if not smoke.point(editor, hwnd, focused=True):
         smoke.click_named(editor, hwnd)
@@ -235,12 +275,10 @@ def interact(hwnd, pet, rng, iteration):
     for expected in (False, True):
         smoke.invoke_named('切换显隐', hwnd)
         smoke.wait_for(lambda: bool(user.IsWindowVisible(pet)) == expected, 'Unexpected pet visibility')
-    smoke.click_named('测试气泡', hwnd)
+    smoke.invoke_named('测试气泡', hwnd)
     smoke.wait_for(lambda: smoke.pet_bubble_window(pet), 'Owned synthetic pet bubble is not visible')
     event('interaction_step', iteration=iteration, step='new_chat')
-    smoke.invoke_named('新建对话', hwnd)
-    smoke.wait_for(lambda: smoke.point('对话', hwnd) and not smoke.point('Windows 窗口', hwnd),
-                   'New chat did not replace settings in WebView2')
+    new_chat(hwnd)
     event('interaction_step', iteration=iteration, step='stream')
     send(hwnd, stop=iteration % 2 == 0)
     event('interaction_step', iteration=iteration, step='drag')
@@ -336,6 +374,8 @@ def run(exe, output, args, sample):
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd),
                               window=smoke.window_snapshot(hwnd))
                     window_combinations(hwnd, process.pid, args.seed)
+                if args.navigation_check:
+                    navigation_check(hwnd)
                 if args.idle_minutes:
                     idle_soak(process.pid, hwnd, pet, args.idle_minutes*60)
                 if args.interactive_minutes:
@@ -436,6 +476,7 @@ def main():
     parser.add_argument('--seed', type=int, default=20261202)
     parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
     parser.add_argument('--diagnostic-hold', action='store_true')
+    parser.add_argument('--navigation-check', action='store_true')
     args = parser.parse_args()
     if args.diagnostic_hold and args.exit != 'during-stream':
         parser.error('The independent hold fixture is only for active stream exit')

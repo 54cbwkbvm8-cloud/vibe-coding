@@ -26,9 +26,9 @@ EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
-SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
+SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
 PROGRESS_EVENTS = {
-    'preflight', 'startup', 'window_round_start', 'window_round_pass', 'window_combination_step',
+    'preflight', 'startup', 'navigation_verified', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
     'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
@@ -197,6 +197,8 @@ def planned_suite(root, suite, modern, legacy):
         args += ['A', '--window-rounds', '20']
     elif suite == 'interaction':
         args += ['C', '--interactive-minutes', '30']
+    elif suite == 'navigation':
+        args += ['C', '--navigation-check']
     elif suite in EXCEPTIONAL_EXITS:
         args += ['C', '--exit', EXCEPTIONAL_EXITS[suite]]
         if suite == 'exit-stream-held':
@@ -273,8 +275,8 @@ class ProbeLog:
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
-        elif name == 'diagnostic_chunk_visible':
-            self.markers.add('diagnostic_chunk_visible')
+        elif name in ('diagnostic_chunk_visible', 'navigation_verified'):
+            self.markers.add(name)
         elif name == 'exit_mode':
             self.exit_mode = data.get('mode')
         elif name == 'lifecycle':
@@ -299,6 +301,8 @@ class ProbeLog:
                 self.iterations != set(range(1, 21)) or self.combinations != {1, 2, 3}):
             return False
         if suite == 'interaction' and self.soak_seconds < 1800:
+            return False
+        if suite == 'navigation' and 'navigation_verified' not in self.markers:
             return False
         summary = self.last_summary
         if suite == 'exit-stream-held' and 'diagnostic_chunk_visible' not in self.markers:
