@@ -1,77 +1,52 @@
-# 奶蛙的荣光 × 奶蛙桌宠：融合工作树
+# 奶蛙的荣光 × 奶蛙桌宠
 
-本仓库是「搜题软件 + 桌宠」融合项目的唯一开发工作树。两个上游仓库只作为只读基线，不在本仓库中改写历史。
+Windows 桌面 AI 助手与桌宠的融合实验，让对话窗口、Python 工作进程和 C# 桌宠在同一桌面会话中协作。
 
-## 目录
+**开发预览 · M1.2（0.2.2）**：核心验收已通过，尚待用户审核封板。不是稳定版；不要据此推定支持全部平台或生产场景。
 
-| 路径 | 内容 |
+[下载与历史版本](https://github.com/54cbwkbvm8-cloud/vibecoding/releases) · [开发时间线](DEVELOPMENT_HISTORY.md) · [路线图](ROADMAP.md) · [更新日志](CHANGELOG.md)
+
+## 当前能体验什么
+
+| 模块 | 进度 |
 | --- | --- |
-| `app/` | 项目 A「奶蛙的荣光」v1.0.0 源码（Python 3.11 + PySide6） |
-| `pet-src/` | 项目 B「奶蛙桌宠」v2.5.1 源码（C# / .NET Framework 4.0） |
-| `desktop/naiwa/` | M1 Tauri/React 现代桌面基础工程 |
-| `tools/` | 构建、素材、虚拟机脚本 |
-| `docs/` | 设计、基线报告、验收记录 |
-| `vendor/` | 发布包与体积较大的素材（**不进入 git**） |
+| 桌面窗口 | Tauri/React 壳提供窗口显隐、紧凑模式、托盘和快捷键；Windows 虚拟机有实际原生验证 |
+| Python 桥接 | 本地合成流通过冻结工作进程返回界面；业务整体迁移不在 M1.2 范围 |
+| C# 桌宠 | 经命名管道接入原桌宠基线，验证身份握手、显隐、重连及退出 |
+| 原版助手 | Python 3.11 / PySide6 的 Windows 全局助手另有 [v1.0.0 源码归档](https://github.com/54cbwkbvm8-cloud/vibecoding/releases/tag/naiwa-assistant/v1.0.0) |
 
-## 工具链
+## 本地开发
 
-| 工具 | 版本 | 说明 |
-| --- | --- | --- |
-| Git | 2.56.1（PortableGit） | 便携版，装在用户目录，不改系统 PATH |
-| .NET SDK | **10.0.404** | 桌宠工程 `LangVersion 14.0` 需要 C# 14 编译器 |
-| .NET SDK | 8.0.428 | 仅用于复现原始环境，不作为默认编译 |
-| Python | 3.11.9 x64 | 主程序运行时 |
-| 运行时依赖 | `app/requirements.lock` + `requirements-hashes.txt` | 安装时使用 `--require-hashes` |
+先查看 [现代桌面工程说明](desktop/naiwa/README.md) 和 [架构](docs/ARCHITECTURE.md)。从本目录运行最小的前端验证：
 
-安装依赖：
-
-```powershell
-python -m pip install --require-hashes -r requirements-hashes.txt
+```sh
+cd desktop/naiwa
+npm ci --ignore-scripts
+npm run check
+npm run lint
+npm test
+npm run build
 ```
 
-## 基线
+前端可在 macOS 验证；它不等于 Mac 原生应用。Windows 原生打包需要 Rust/MSVC、Windows SDK、WebView2 及对应的 Python/C# 组件。部分上游大素材不进 Git，须按 [供应链说明](docs/SUPPLY_CHAIN.md) 取回并验哈希；不要把普通源码 ZIP 当安装包。
 
-- 项目 A：commit `1a84312`，77 个 Python 文件、19,038 行、277 项自动测试
-- 项目 B：commit `55e005b`（= `origin/main`），19 个 C# 文件、5,738 行、81 条 `--self-test` 断言
-- 桌宠素材：Release `v2.5.1` 的 `naiwa-pet-v2.5.1-portable.zip`
-  - SHA-256 `4529f445e6b75f3f39a50c338ef54e6bbddb620db9772ca025fd88597e10b13b`
+## 源码布局
 
-## 阶段
-
-P0 基线 → P1 桥接骨架 → P2a 手势/事件/状态/令牌 → P2b 气泡与截图隐藏 → P3 设计规范 → P4 界面重做 → P5 人设与对话 → P6 整合 → P7 打包验收
-
-| 阶段 | 状态 |
+| 路径 | 职责 |
 | --- | --- |
-| P0 基线 | 完成 |
-| P1 桥接 | 完成 |
-| P2a | 桥接、手势和状态已有实现及自动验收 |
-| P2b | 气泡、截图协同已有实现，分层窗口的屏幕像素待补验 |
-| P3 | 设计系统已有实现和基线证据 |
-| P4 | 界面、托盘、弹窗和动效已验收 |
-| P5–P7 | 人设、快速对话、双进程及 Windows x64 旧包已验收 |
+| [app](app/) | Python/PySide6 旧版助手、依赖及测试 |
+| [pet-src](pet-src/) | C# 桌宠上游基线与桥接改动 |
+| [desktop/naiwa](desktop/naiwa/) | Tauri / Rust / React / TypeScript 现代窗口 |
+| [protocol](protocol/) | 本地桥接协议与样例 |
+| [prototypes](prototypes/) | M0 技术验证原型 |
+| [tools](tools/) · [docs](docs/) | 测试、构建工具、设计及验收文档 |
 
-最新交接、阶段状态及测试证据见 [项目进度](docs/PROGRESS.md)。
+## 质量与边界
 
-现代化迁移在 `feat/modern-stack-migration` 开展。旧版回退点为本地标签 `baseline/modern-stack-m0`。见 [M0 验收](docs/baseline/migration/m0/REPORT.md)、[M1 验收](docs/baseline/migration/m1/REPORT.md)、[新工程运行说明](desktop/naiwa/README.md) 和 [迁移计划](docs/MIGRATION_PLAN.md)。
+原项目的 Windows x64 候选包在虚拟机中验证了窗口专项、A/B/C 退出和持续交互，详见 [M1.2 报告](docs/baseline/migration/m1.2/REPORT.md)。此次迁移只复测前端和源码静态检查，没有重新启动 Windows 或构建安装包。真实多 DPI、物理 x64、输入法、麦克风、付费 API、跨 Windows 用户 ACL 与部分 GPU 证据仍需补验。
 
-P2a 的令牌经标准输入传入：桌宠以 `--bridge --bridge-token-stdin` 启动，Python 写入一行 64 位十六进制令牌。WinExe 的标准输入重定向已在虚拟机验证（`--token-probe` 输出 `OK 13`）。
+GitHub 只保存经过审核的副本；未发布的原始截图、录像、测试日志和本机脚本保留在本地。旧历史中的机器路径可能已脱敏，这些历史探针不能直接当通用脚本使用。
 
-## Windows 基线命令
+## 许可证
 
-```powershell
-# Python 自动测试
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-
-# C# 构建
-dotnet build pet-src\源码\奶蛙桌宠.csproj -c Release
-
-# 桌宠自检
-.\pet-src\奶蛙桌宠.exe --self-test .\docs\baseline\pet-self-test
-```
-
-## 约束
-
-- 不修改两个上游仓库，不向任何 GitHub 仓库推送。
-- 自动测试只使用假数据、本地模拟和临时目录。
-- 日志只记录事件名与状态码，不记录问题、回答、图片、音频、转写文本或完整网址。
-- `vendor/` 与 180 MB 素材永不进入 git；提交前用 `tools/check_large_files.sh` 检查。
+原版助手遵循其 [MIT License](app/LICENSE)，桌宠遵循其 [MIT License](pet-src/LICENSE)。品牌图片另有[版权说明](app/assets/brand/COPYRIGHT.md)，随依赖及第三方材料以[各自声明](app/THIRD_PARTY_NOTICES.md)为准。本次不为融合仓库新增或变更许可。
