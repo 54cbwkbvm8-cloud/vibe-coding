@@ -126,12 +126,14 @@ def run(args):
         try:
             with perf.ProcessTrace(app.pid) as trace:
                 hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
-                wait_text(hwnd, 'AI 服务就绪')
+                label = 'AI 服务就绪 · 待配置 API Key' if args.production else 'AI 服务就绪'
+                wait_text(hwnd, label)
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
                 if args.production:
                     enter_question(hwnd, '合成验收，无凭据', False)
                     wait_text(hwnd, CREDENTIAL)
+                    assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
                 else:
                     primary(args, hwnd, app.pid, calls, rng)
@@ -141,9 +143,8 @@ def run(args):
                     stability.pet_start(hwnd)
                     event('ai_pet', connected=True)
                     smoke.invoke_named('切换显隐', hwnd)
-                trace.mark_exit()
                 try:
-                    smoke.tray_exit(app.pid, controls=smoke.tray_controls())
+                    smoke.tray_exit(app.pid, before_selection=trace.mark_exit, controls=smoke.tray_controls())
                 except smoke.OwnedPetCoversTray:
                     raise AssertionError('Owned desktop pet covered the verified tray target')
                 assert app.wait(12) == 0, 'Native host did not exit normally'
