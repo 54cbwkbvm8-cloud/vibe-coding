@@ -49,7 +49,7 @@ def wait_text(hwnd, name):
 
 def new_chat(hwnd, previous=None):
     stability.navigate(hwnd, '新建对话', lambda: (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
-                                and (previous is None or not present(hwnd, previous))),
+                                and (previous is None or not (present(hwnd, previous) or present(hwnd, '你')))),
                        'Previous answer was not cleared', invoke_even_if_arrived=True)
 
 

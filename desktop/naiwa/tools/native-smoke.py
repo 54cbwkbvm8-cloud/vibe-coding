@@ -86,6 +86,9 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
    $value=$null
    if($node.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern,[ref]$value) -and
       $value.Current.Value -ceq '__VALUE__'){'0|0'; return}
+   $text=$null
+   if($node.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern,[ref]$text) -and
+      $text.DocumentRange.GetText(2100).TrimEnd([char]13,[char]10) -ceq '__VALUE__'){'0|0'; return}
    continue
  }
  if(__EXISTS__){'0|0'; return}
