@@ -37,6 +37,7 @@ class ChatRequest:
     config: AppConfig
     credential: str
     messages: list[dict[str, object]]
+    max_tokens: int | None = None
 
 
 class ChatStream(Protocol):

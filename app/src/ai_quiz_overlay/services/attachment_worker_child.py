@@ -94,6 +94,15 @@ def main(argv: list[str]) -> int:
     arguments = list(argv[1:])
     path = arguments[0] if arguments else ""
     hooks = [] if getattr(sys, "frozen", False) else arguments[1:]
+    if path == "--stdin-path":
+        raw_path = sys.stdin.buffer.read(16 * 1024 + 1)
+        try:
+            if not raw_path or len(raw_path) > 16 * 1024 or b"\0" in raw_path:
+                raise ValueError
+            path = raw_path.decode("utf-8")
+        except ValueError:
+            _write_payload({"ok": False, "error": "invalid_path"})
+            return 0
 
     if "--crash" in hooks:
         os._exit(3)

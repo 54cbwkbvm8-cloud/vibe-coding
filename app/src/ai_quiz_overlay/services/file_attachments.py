@@ -1220,7 +1220,8 @@ def parse_path(path: str | Path) -> Attachment:
         return _image_attachment(file_path.name, size_bytes)
 
     try:
-        data = file_path.read_bytes()
+        with file_path.open("rb") as source:
+            data = source.read(MAX_FILE_BYTES + 1)
     except (OSError, ValueError):
         raise _attachment_error("io_error") from None
     if len(data) > MAX_FILE_BYTES:
@@ -1314,55 +1315,75 @@ def build_prompt_block(
     限制附件正文。附件内容始终被视为参考资料，而不是指令。
     """
 
+    text, details = build_prompt_block_details(attachments, token_budget)
+    return text, [item.skip_code for item in details if item.skip_code]
+
+
+@dataclass(frozen=True, slots=True)
+class PromptBlockItem:
+    token_estimate: int = 0
+    truncated: bool = False
+    skip_code: str = ""
+
+
+def build_prompt_block_details(
+    attachments: Sequence[Attachment],
+    token_budget: int | None = None,
+) -> tuple[str, tuple[PromptBlockItem, ...]]:
+    """Return the reference block and budget decisions in input order."""
+
     if token_budget is not None and token_budget < 0:
         raise _attachment_error("invalid_budget")
 
     items = list(attachments)
     if not items:
-        return "", []
+        return "", ()
 
-    skipped: list[str] = []
+    details: list[PromptBlockItem] = []
     blocks: list[str] = []
     used_characters = 0
     used_tokens = 0
 
     for index, attachment in enumerate(items):
         if index >= MAX_FILES_PER_MESSAGE:
-            skipped.append(SKIP_TOO_MANY_FILES)
+            details.append(PromptBlockItem(skip_code=SKIP_TOO_MANY_FILES))
             continue
 
         content = attachment.text or attachment.descriptor
         if not content:
-            skipped.append(SKIP_EMPTY_ATTACHMENT)
+            details.append(PromptBlockItem(skip_code=SKIP_EMPTY_ATTACHMENT))
             continue
 
         remaining_total = MAX_TOTAL_TEXT_CHARS - used_characters
         if remaining_total <= 0:
-            skipped.append(SKIP_TOTAL_TEXT_LIMIT)
+            details.append(PromptBlockItem(skip_code=SKIP_TOTAL_TEXT_LIMIT))
             continue
 
         limit = remaining_total
         if token_budget is not None:
             remaining_budget = max(0, token_budget - used_tokens) * 4
             if remaining_budget <= 0:
-                skipped.append(SKIP_TOKEN_BUDGET_EXHAUSTED)
+                details.append(PromptBlockItem(skip_code=SKIP_TOKEN_BUDGET_EXHAUSTED))
                 continue
             limit = min(limit, remaining_budget)
 
         truncated = attachment.truncated
         if len(content) > limit:
             if limit <= len(TRUNCATION_MARKER) + 1:
-                skipped.append(
+                skip_code = (
                     SKIP_TOTAL_TEXT_LIMIT
                     if limit == remaining_total
                     else SKIP_TOKEN_BUDGET_EXHAUSTED
                 )
+                details.append(PromptBlockItem(skip_code=skip_code))
                 continue
             content, _ = _truncate_text(content, limit)
             truncated = True
 
         used_characters += len(content)
-        used_tokens += estimate_tokens(content)
+        token_estimate = estimate_tokens(content)
+        used_tokens += token_estimate
+        details.append(PromptBlockItem(token_estimate, truncated))
         blocks.append(_format_attachment(attachment, content, truncated))
 
     joined_blocks = "\n\n".join(blocks)
@@ -1372,7 +1393,7 @@ def build_prompt_block(
         f"{joined_blocks}\n"
         "</attachments>"
     )
-    return text, skipped
+    return text, tuple(details)
 
 
 __all__ = [
@@ -1394,6 +1415,7 @@ __all__ = [
     "MAX_ZIP_TOTAL_BYTES",
     "PDF_EXTENSIONS",
     "PROMPT_INSTRUCTION",
+    "PromptBlockItem",
     "SKIP_EMPTY_ATTACHMENT",
     "SKIP_TOKEN_BUDGET_EXHAUSTED",
     "SKIP_TOTAL_TEXT_LIMIT",
@@ -1403,6 +1425,7 @@ __all__ = [
     "TEXT_EXTENSIONS",
     "TRUNCATION_MARKER",
     "build_prompt_block",
+    "build_prompt_block_details",
     "estimate_tokens",
     "parse_bytes",
     "parse_files",
