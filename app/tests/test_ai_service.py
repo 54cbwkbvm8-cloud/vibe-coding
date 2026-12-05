@@ -27,11 +27,12 @@ def receive(source):
 
 
 class AIServiceContract(unittest.TestCase):
-    def service(self, address):
+    def service(self, address, *, soak=False):
         directory = TemporaryDirectory(prefix="naiwa-headless-")
         self.addCleanup(directory.cleanup)
         env = {**os.environ, "NAIWA_M2_FIXTURE_ORIGIN": address,
-               "APPDATA": directory.name, "LOCALAPPDATA": directory.name}
+               "APPDATA": directory.name, "LOCALAPPDATA": directory.name,
+               "NAIWA_M3_SOAK_FIXTURE": "1" if soak else "0"}
         child = subprocess.Popen([sys.executable, ENTRY], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, env=env)
         self.addCleanup(child.__exit__, None, None, None)
@@ -52,6 +53,25 @@ class AIServiceContract(unittest.TestCase):
         self.assertEqual(child.wait(4), 0)
         self.assertIsNone(receive(child.stdout))
         self.assertEqual(child.stderr.read(), b"")
+
+    def test_soak_marker_requires_loopback_fixture(self):
+        env = {**os.environ, "NAIWA_M2_FIXTURE_ORIGIN": "https://example.invalid",
+               "NAIWA_M3_SOAK_FIXTURE": "1"}
+        rejected = subprocess.run([sys.executable, ENTRY], input=b"", env=env,
+                                  capture_output=True, timeout=4, check=False)
+        self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
+        with synthetic_http() as (url, calls, _):
+            child = self.service(url, soak=True)
+            self.command(child, kind="health")
+            self.assertEqual(receive(child.stdout)["data"]["model"], "naiwa-m3-loopback-fixture")
+            self.finish(child)
+            child = self.service(url, soak=True)
+            self.start(child)
+            self.assertEqual([receive(child.stdout)["kind"] for _ in range(3)],
+                             ["chunk", "chunk", "completed"])
+            self.assertEqual(calls[0]["model"], "naiwa-m3-loopback-fixture")
+            self.finish(child)
 
     def test_streams_real_provider_with_ordered_chunks_and_single_end(self):
         with synthetic_http() as (url, calls, _):

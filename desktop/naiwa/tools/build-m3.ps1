@@ -74,3 +74,4 @@ if ($Checks) {
     & $build -Workspace $m1 -Checks
     if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 }
+exit 0
