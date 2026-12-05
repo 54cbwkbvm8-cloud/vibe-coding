@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held','ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held','ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,
@@ -67,7 +67,7 @@ if ($Mirror) {
     $options+=@('--mirror',(Join-Path $source 'vendor\m12\mirrored'))
 }
 if ($Suite -notin @('pulse','legacy','legacy-basic')) {
-    if ($Suite -in @('ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production')) {
+    if ($Suite -in @('ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual')) {
         $mode=if ($Suite -in @('ai-production','m3-production')) {'production'} else {'acceptance'}
         $stageRoot=if ($Suite.StartsWith('m3-')) {'m3'} else {'m2-final'}
         $record=Get-Content -LiteralPath (Join-Path $Workspace "$stageRoot\$mode-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json

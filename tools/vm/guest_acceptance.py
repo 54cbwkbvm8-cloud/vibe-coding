@@ -21,7 +21,7 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
-AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production')
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual')
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -207,6 +207,8 @@ def planned_suite(root, suite, modern, legacy):
         options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
         if suite.startswith('m3-'):
             options.append('--m3')
+        if suite == 'm3-visual':
+            options.append('--visual')
         if suite in ('ai-production', 'm3-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
@@ -328,6 +330,8 @@ class ProbeLog:
     def verified(self, suite):
         if suite in ('ai-production', 'm3-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
+        if suite == 'm3-visual':
+            return self.markers >= {'ai_ready', 'ai_complete', 'ai_pet', 'm3_shell', 'ai_exit'}
         if suite in ('ai-probe', 'm3-probe'):
             required = {'ai_ready', 'ai_pet', 'ai_complete', 'ai_context', 'ai_cancel', 'ai_http_error',
                         'ai_recovery', 'ai_exit'}

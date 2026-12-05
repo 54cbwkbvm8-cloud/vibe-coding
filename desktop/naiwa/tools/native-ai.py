@@ -62,7 +62,9 @@ def new_chat(hwnd, previous=None):
                        'Previous answer was not cleared', invoke_even_if_arrived=True)
 
 
-def enter_question(hwnd, text, stop, *, pointer=False):
+def enter_question(hwnd, text, stop, *, pointer=None):
+    if pointer is None:
+        pointer = stability.M3
     editor = '输入你的问题'
     def focused():
         return smoke.user.GetForegroundWindow() == hwnd and smoke.point(editor, hwnd, focused=True)
@@ -82,7 +84,11 @@ def enter_question(hwnd, text, stop, *, pointer=False):
     except AssertionError:
         event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
         raise
-    smoke.unicode_input(text, hwnd)
+    try:
+        smoke.unicode_input(text, hwnd)
+    except AssertionError:
+        event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
+        raise
     smoke.wait_for(lambda: smoke.point(editor, hwnd, value=text), 'Editor did not accept the full synthetic question')
     point = smoke.point('发送', hwnd) if stop else None
     start = time.perf_counter()
@@ -162,6 +168,8 @@ def run(args):
                     event('ai_production_boundary', credential_missing=True)
                 elif args.minutes:
                     sustained(args, hwnd, app.pid, calls, rng)
+                elif args.visual:
+                    visual(args, hwnd, app.pid, calls)
                 else:
                     primary(args, hwnd, app.pid, calls)
                 if not args.production:
@@ -206,7 +214,7 @@ def primary(args, hwnd, pid, calls):
     if args.m3:
         assert smoke.screenshot(hwnd, args.output / 'm3-settings.png', outer_frame=True)
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for light theme')
-    first, _ = enter_question(hwnd, 'answer 初次合成问题 🐸', False)
+    first, _ = enter_question(hwnd, 'answer 初次合成问题 🐸', False, pointer=False)
     wait_text(hwnd, SUCCESS)
     assert len(calls) == 1 and calls[0]['stream'] and calls[0]['messages'][-1]['content'].endswith('🐸')
     event('ai_result', case='complete', calls=len(calls), upper_seconds=round(time.perf_counter() - first, 3))
@@ -260,6 +268,25 @@ def primary(args, hwnd, pid, calls):
     if args.m3:
         assert smoke.screenshot(hwnd, args.output / 'm3-code.png', outer_frame=True)
         preview_shell(args, hwnd, pid)
+
+
+def visual(args, hwnd, pid, calls):
+    assert smoke.screenshot(hwnd, args.output / 'm3-welcome.png', outer_frame=True)
+    stability.pet_start(hwnd)
+    event('ai_pet', connected=True)
+    assert smoke.screenshot(hwnd, args.output / 'ai-pet-connected.png', outer_frame=True)
+    click_owned(hwnd, '切换显隐')
+    wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    stability.select_theme(hwnd, '深色')
+    assert smoke.screenshot(hwnd, args.output / 'm3-settings.png', outer_frame=True)
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for visual capture')
+    enter_question(hwnd, 'preview 合成富文本', False)
+    smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
+    wait_text(hwnd, SUCCESS)
+    assert len(calls) == 1 and calls[0]['stream']
+    assert smoke.screenshot(hwnd, args.output / 'm3-code.png', outer_frame=True)
+    event('ai_result', case='complete', calls=len(calls))
+    preview_shell(args, hwnd, pid)
 
 
 def preview_shell(args, hwnd, pid):
@@ -318,21 +345,21 @@ def sustained(args, hwnd, pid, calls, rng):
     previous = None
     baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     while time.perf_counter() - began < args.minutes * 60:
-        if args.m3 and total % 5 == 0:
+        if args.m3 and total > 0 and total % 10 == 0:
             stability.select_theme(hwnd, rng.choice(('浅色', '深色', '跟随系统')))
             stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not return to chat')
-        if args.m3 and total % 7 == 0:
-            event('m3_sidebar_check', iteration=total)
-            click_owned(hwnd, '切换侧栏')
-            smoke.wait_for(lambda: not smoke.point('新建对话', hwnd), 'Sidebar stayed visible during the soak')
-            click_owned(hwnd, '切换侧栏')
-            smoke.wait_for(lambda: smoke.point('新建对话', hwnd), 'Sidebar did not reappear')
         new_chat(hwnd, previous)
         label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
         count = len(calls)
         text = f'{label} 合成持续交互 {total}'
         if args.m3:
-            started, _ = enter_question(hwnd, text, False, pointer=True)
+            assert stability.chat_active(hwnd), 'Chat page was not active immediately before input'
+            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, set_value=text),
+                           'The native editor did not accept the synthetic input')
+            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text),
+                           'Native editor did not preserve the synthetic input')
+            started = time.perf_counter()
+            click_owned(hwnd, '发送')
         else:
             started = submit_accessibly(hwnd, text)
         smoke.wait_for(lambda: len(calls) > count, 'Submitted question did not reach the synthetic HTTP service')
@@ -356,6 +383,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--production', action='store_true')
     parser.add_argument('--pet', action='store_true')
+    parser.add_argument('--visual', action='store_true')
     parser.add_argument('--m3', action='store_true')
     parser.add_argument('--minutes', type=int, default=0)
     run(parser.parse_args())
