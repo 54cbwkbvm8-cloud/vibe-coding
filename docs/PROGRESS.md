@@ -1,16 +1,17 @@
 # 融合项目进度
 
-更新：2026-12-04。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
+更新：2026-12-05。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
-## M2 Python AI 核心与正式接线 · WIP
+## M2 Python AI 核心与正式接线 · 本地验收通过
 
 - 用户审核通过 M1.2，确认 M1 有条件封板并开始 M2。本地回滚标签 `baseline/modern-stack-m1` 指向 `c9a16cc`。M1.2 [原始报告](baseline/migration/m1.2/REPORT.md) 继续保留延期事项及失败证据。
 - M2 首批固定旧 Provider 的命令、SSE、停止及会话语义，再分离 Qt 适配器。目标协议使用继承 stdin/stdout，Rust 保留 Job 和应用退出门闩，测试 HTTP 注入只存在于独立测试入口。
 - 阶段顺序为契约 → 共用执行核心 → 正式 Sidecar → Rust/React → Windows 回归与打包。跨用户 ACL、物理 x64、真实设备、真实付费 API、DPI 和 M1.2 已登记资源项继续延期。
 
 - M2-A/B 已完成第一批契约及共用执行器。提交 `70e80f8` 固定原行为并保留红测，`c00dcf7` 解耦 Qt 并修复重定向和缺失 SSE 终点被当作成功的问题。
-- M2-C/D 已接入 v2 协议和正式 DeepSeek 网络链路。Mac 无 Qt 套件 17 项通过，Vitest 13 项，Chromium 5 组。首次 Windows 原生试次完成中文流、上下文、取消、错误和桌宠握手。进入深色场景时输入焦点未确认，未达到长测。后续依据窗口焦点、目标命中和失败截屏复测。
-- M2-E/F 在执行。原版 Windows Python 571 项通过，新版 Windows AMD64 Rust 16 项通过，无 Qt 契约在 Windows 17 项、Mac 18 项通过。Windows 原生全链探针通过，已生成并自审原生预览。最终主机和两个工作进程的哈希见 M2 报告，Windows 中文目录下复核 85 个载荷及 62 个 AMD64 文件。持续交互试次 d1cd887734ef48d7b80a6cbf70e8bc17 及生产包完整 GUI 补验仍待终态。Windows 构建、原生 GUI 和 Mac 模拟或契约证据按阶段单独保存。
+- M2-C/D 已接入 v2 协议和正式 DeepSeek 网络链路。Mac 无 Qt 套件 18 项通过，Vitest 13 项，Chromium 5 组。首次 Windows 原生试次完成中文流、上下文、取消、错误和桌宠握手。进入深色场景时输入焦点未确认，未达到长测。后续依据窗口焦点、目标命中和失败截屏复测。
+- M2-E/F 已验收。原版 Windows Python 571 项通过，新版 Windows AMD64 Rust 16 项通过，无 Qt 契约在 Windows 17 项、Mac 18 项通过。冻结服务完成 103 次正常请求、30 次取消、20 次预期异常和 3 次崩溃恢复。真实 TLS 回环试验补验了证书校验及嵌套错误分类。
+- Windows 11 ARM64 来宾以 200% DPI 运行 AMD64 应用。30 分钟试次完成 110 轮交互，232 个追踪进程全部结束。最终生产 ZIP 在 Windows 中文路径解包核验 86 个载荷及 62 个 AMD64 文件，原生凭据提示、桌宠与托盘退出补验通过。Mac 桌面已交付测试包、SHA-256 和原生预览。证据及限制见 [M2 报告](baseline/migration/m2/REPORT.md)。M3 待明确启动。
 
 ## M1.2 来宾独立验收 · 已有条件封板
 
