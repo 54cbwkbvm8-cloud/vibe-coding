@@ -44,7 +44,9 @@ async function exercise(update: (text: string) => void) {
   while (performance.now()-started < 1_800_000 || turns < 30) {
     if (turns % 12 === 0) {
       button('设置').click()
-      await observed(() => Boolean(document.querySelector('[role=radiogroup]')), 'settings')
+      await observed(() => Boolean(document.querySelector('.settings-nav')), 'settings navigation')
+      button('外观').click()
+      await observed(() => Boolean(document.querySelector('[role=radiogroup]')), 'appearance category')
       const mode = themes % 2 ? 'light' : 'dark'
       button(mode === 'dark' ? '深色' : '浅色').click()
       await observed(() => document.documentElement.dataset.theme === mode, 'theme')
