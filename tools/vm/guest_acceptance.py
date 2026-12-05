@@ -27,7 +27,7 @@ EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
-SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
+SCENARIOS = ('pulse', 'smoke', 'windows', 'm3-windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'navigation_verified', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
@@ -215,8 +215,10 @@ def planned_suite(root, suite, modern, legacy):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
-    if suite == 'windows':
+    if suite in ('windows', 'm3-windows'):
         args += ['A', '--window-rounds', '20']
+        if suite == 'm3-windows':
+            args.append('--m3')
     elif suite == 'interaction':
         args += ['C', '--interactive-minutes', '30']
     elif suite == 'navigation':
@@ -351,7 +353,7 @@ class ProbeLog:
             return self.markers >= {'legacy_cycles_' + str(LEGACY_CYCLES[suite]), 'legacy_exit'}
         if suite == 'smoke':
             return 'smoke_exit' in self.markers
-        if suite == 'windows' and (
+        if suite in ('windows', 'm3-windows') and (
                 self.iterations != set(range(1, 21)) or self.combinations != {1, 2, 3}):
             return False
         if suite == 'interaction' and self.soak_seconds < 1800:

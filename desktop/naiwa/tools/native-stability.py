@@ -234,12 +234,14 @@ def idle_soak(root, hwnd, pet, seconds):
 
 
 def compact_checks(hwnd):
-    open_settings(hwnd)
-    smoke.click_named('紧凑窗口', hwnd)
+    if not M3:
+        open_settings(hwnd)
+    label = '紧凑模式' if M3 else '紧凑窗口'
+    smoke.click_named(label, hwnd)
     compact = user.GetDpiForWindow(hwnd) * 500 / 96
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
                    'Compact window is too wide')
-    smoke.click_named('紧凑窗口', hwnd)
+    smoke.click_named(label, hwnd)
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
                    'Window did not leave compact mode')
 
@@ -389,12 +391,19 @@ def run(exe, output, args, sample):
                         hotkey_state(hwnd, False)
                         hotkey_state(hwnd, True)
                         open_settings(hwnd)
+                        if M3:
+                            navigate(hwnd, '通用', lambda: smoke.point('唤出时不抢焦点', hwnd),
+                                     'Native window settings category did not open')
                         smoke.activation_checks(hwnd)
                         direction = 1 if iteration % 2 else -1
                         smoke.geometry_checks(hwnd, restore_from_tray=process.pid,
                                               drag_offset=(18*direction, 20*direction))
                         compact_checks(hwnd)
-                        smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
+                        theme = rng.choice(('浅色','深色','跟随系统'))
+                        if M3:
+                            select_theme(hwnd, theme)
+                        else:
+                            smoke.click_named(theme, hwnd)
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd),
                               window=smoke.window_snapshot(hwnd))
                     window_combinations(hwnd, process.pid, args.seed)
@@ -487,6 +496,7 @@ def run(exe, output, args, sample):
 
 @smoke.exclusive_native_desktop()
 def main():
+    global M3
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('output', type=Path)
@@ -501,7 +511,9 @@ def main():
     parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
     parser.add_argument('--diagnostic-hold', action='store_true')
     parser.add_argument('--navigation-check', action='store_true')
+    parser.add_argument('--m3', action='store_true')
     args = parser.parse_args()
+    M3 = args.m3
     if args.diagnostic_hold and args.exit != 'during-stream':
         parser.error('The independent hold fixture is only for active stream exit')
     if args.runs < 1 or min(args.window_rounds, args.sample_seconds, args.idle_minutes, args.interactive_minutes) < 0 or not 0 <= args.fresh_runs <= args.runs:
