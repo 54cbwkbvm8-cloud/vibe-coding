@@ -153,6 +153,9 @@ def run(args):
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
         if origin:
             env['NAIWA_M2_FIXTURE_ORIGIN'] = origin
+        if args.dom_soak:
+            assert origin and not args.production
+            env['NAIWA_M3_SOAK_FIXTURE'] = '1'
         born = time.perf_counter()
         app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                                cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -172,6 +175,8 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
+                elif args.dom_soak:
+                    dom_sustained(hwnd, app.pid, calls)
                 elif args.minutes:
                     sustained(args, hwnd, app.pid, calls, rng)
                 elif args.visual:
@@ -278,6 +283,7 @@ def primary(args, hwnd, pid, calls):
 
 def visual(args, hwnd, pid, calls):
     assert smoke.screenshot(hwnd, args.output / 'm3-welcome.png', outer_frame=True)
+    preview_shell(args, hwnd, pid)
     stability.pet_start(hwnd)
     event('ai_pet', connected=True)
     assert smoke.screenshot(hwnd, args.output / 'ai-pet-connected.png', outer_frame=True)
@@ -292,7 +298,6 @@ def visual(args, hwnd, pid, calls):
     assert len(calls) == 1 and calls[0]['stream']
     assert smoke.screenshot(hwnd, args.output / 'm3-code.png', outer_frame=True)
     event('ai_result', case='complete', calls=len(calls))
-    preview_shell(args, hwnd, pid)
 
 
 def preview_shell(args, hwnd, pid):
@@ -378,12 +383,52 @@ def sustained(args, hwnd, pid, calls, rng):
     event('ai_soak', elapsed_seconds=round(time.perf_counter()-began, 3), iterations=total)
 
 
+def dom_sustained(hwnd, pid, calls):
+    assert not calls
+    click_owned(hwnd, '启动 M3 合成交互')
+    began = time.perf_counter()
+    smoke.wait_for(lambda: present(hwnd, 'M3 桌宠已连接') or present(hwnd, 'M3 合成交互失败'),
+                   'Native scripted run did not report pet readiness', timeout=65)
+    assert not present(hwnd, 'M3 合成交互失败'), 'The renderer could not start the isolated pet'
+    pet = smoke.find('NaiwaDesktop.Source.v1')
+    assert pet and not smoke.user.IsWindowVisible(pet), 'Trusted owned pet did not enter the hidden state'
+    event('ai_pet', connected=True, elapsed_seconds=round(time.perf_counter()-began, 3))
+    next_sample = began + 60
+    baseline = (perf.tree_sample(pid), began, perf.system_cpu())
+    pattern = ('answer', 'auth', 'sse', 'limit', 'answer', 'server', 'timeout')
+    counted = 0
+    while time.perf_counter()-began < 1920:
+        smoke.checkpoint()
+        if present(hwnd, 'M3 合成交互失败'):
+            raise AssertionError('WebView2 reported a scripted composer assertion failure')
+        now = time.perf_counter()
+        while counted < len(calls):
+            entry = calls[counted]
+            label = pattern[counted % len(pattern)]
+            assert entry['stream'] and len(entry['messages']) == 2
+            assert entry['messages'][-1]['content'] == f'{label} M3-合成持续验收-{counted}'
+            counted += 1
+            event('ai_iteration', iteration=counted, elapsed_seconds=round(now-began, 3), case=label)
+        if present(hwnd, 'M3 合成交互完成'):
+            elapsed = round(time.perf_counter()-began, 3)
+            assert counted >= 30 and elapsed >= 1800
+            event('m3_dom_verified', checked_calls=counted)
+            event('ai_soak', elapsed_seconds=elapsed, iterations=counted)
+            return
+        if now >= next_sample:
+            baseline = stability.stats(pid, hwnd, pet, *baseline)
+            next_sample += 60
+        time.sleep(5)
+    raise AssertionError('WebView2 did not report a completed 30-minute scripted soak')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--production', action='store_true')
     parser.add_argument('--pet', action='store_true')
+    parser.add_argument('--dom-soak', action='store_true')
     parser.add_argument('--visual', action='store_true')
     parser.add_argument('--m3', action='store_true')
     parser.add_argument('--minutes', type=int, default=0)

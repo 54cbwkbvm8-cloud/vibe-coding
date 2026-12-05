@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$Source,
-    [ValidateSet('acceptance','production')][string]$Mode='production',
+    [ValidateSet('acceptance','production','soak')][string]$Mode='production',
     [string]$Export,
     [switch]$Checks
 )
@@ -10,7 +10,7 @@ $ErrorActionPreference='Stop'
 $m1=Join-Path $Workspace 'm1'
 $m2=Join-Path $Workspace 'm2-final'
 $m3=Join-Path $Workspace 'm3'
-$snapshot=Join-Path $m3 'source'
+$snapshot=Join-Path $m3 "source-$Mode"
 $project=Join-Path $snapshot 'desktop\naiwa'
 $env:APPDATA=Join-Path $m3 'isolation\Roaming'
 $env:LOCALAPPDATA=Join-Path $m3 'isolation\Local'
@@ -18,6 +18,20 @@ New-Item -ItemType Directory -Path $snapshot,$env:APPDATA,$env:LOCALAPPDATA -For
 foreach($folder in @('desktop\naiwa','app\src','app\tests')){
     & robocopy.exe (Join-Path $Source $folder) (Join-Path $snapshot $folder) /E /XD node_modules dist target __pycache__ gen /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
     if($LASTEXITCODE -ge 8){throw "Source copy failed"}
+}
+if ($Mode -eq 'soak') {
+    $app=Join-Path $project 'src\pages\app.tsx'
+    $sourceText=[IO.File]::ReadAllText($app)
+    $gallery="const Gallery = galleryEnabled ? lazy(() => import('./gallery')) : null"
+    $windowStart='      {window && resizeDirections.map'
+    if (!$sourceText.Contains($gallery) -or !$sourceText.Contains($windowStart)) { throw 'Soak renderer anchors changed' }
+    $sourceText=$sourceText.Replace($gallery, $gallery + [Environment]::NewLine + "const NativeSoak = lazy(() => import('../acceptance/native-soak'))")
+    $guard="      {native && aiStatus?.model === 'naiwa-m3-loopback-fixture' && <Suspense><NativeSoak /></Suspense>}"
+    $sourceText=$sourceText.Replace($windowStart, $guard + [Environment]::NewLine + $windowStart)
+    [IO.File]::WriteAllText($app,$sourceText,[Text.UTF8Encoding]::new($false))
+    $acceptance=Join-Path $project 'src\acceptance'
+    New-Item -ItemType Directory -Force $acceptance | Out-Null
+    Copy-Item -LiteralPath (Join-Path $Source 'tools\vm\m3_native_soak_actor.tsx') -Destination (Join-Path $acceptance 'native-soak.tsx') -Force
 }
 $node=Join-Path $m1 'toolchain\node\node-v24.22.3-win-arm64'
 $env:PATH="$node;$env:PATH"
@@ -27,15 +41,24 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Locked frontend dependencies failed to install'}
 } finally { Pop-Location }
 $build=Join-Path $project 'tools\build-windows.ps1'
-if ($Mode -eq 'acceptance') { $env:VITE_M3_PREVIEW='1' } else { $env:VITE_M3_PREVIEW='' }
+$env:VITE_M3_PREVIEW=if ($Mode -ne 'production') {'1'} else {''}
 & $build -Workspace $m1 -CompileOnly
 if($LASTEXITCODE -ne 0){throw 'Windows AMD64 build failed'}
 $exe=Join-Path $m1 'target\x86_64-pc-windows-msvc\release\naiwa-modern.exe'
-$receipt=Get-Content -LiteralPath (Join-Path $m2 "$Mode-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$runtime=if ($Mode -eq 'soak') {'acceptance'} else {$Mode}
+$receipt=Get-Content -LiteralPath (Join-Path $m2 "$runtime-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $stage=Join-Path $m3 "build-$Mode\奶蛙-M3-Windows-x64"
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 & robocopy.exe (Join-Path $receipt.bundle 'sidecars') (Join-Path $stage 'sidecars') /E /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
 if($LASTEXITCODE -ge 8){throw 'Sidecar copy failed'}
+if ($Mode -eq 'soak') {
+    $python=Join-Path $Workspace 'p7-release\build-venv\Scripts\python.exe'
+    & (Join-Path $project 'tools\stage-ai.ps1') -Python $python -Output (Join-Path $m3 'soak-runtime') -Acceptance
+    if ($LASTEXITCODE -ne 0) { throw 'Loopback-only soak fixture failed' }
+    $worker=Join-Path $m3 'soak-runtime\acceptance\naiwa-ai'
+    & robocopy.exe $worker (Join-Path $stage 'sidecars\python') /E /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw 'Loopback-only soak fixture copy failed' }
+}
 Copy-Item -LiteralPath $exe -Destination $stage -Force
 $sha=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()
 @{bundle=$stage;image_sha256=$sha} | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $m3 "$Mode-receipt.json") -Encoding UTF8

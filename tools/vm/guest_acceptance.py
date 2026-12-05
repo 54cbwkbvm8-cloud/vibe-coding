@@ -21,7 +21,7 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
-AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual')
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual', 'm3-dom-soak')
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -36,7 +36,7 @@ PROGRESS_EVENTS = {
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
-    'm3_sidebar_check', 'm3_shell',
+    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
 }
 
@@ -209,6 +209,8 @@ def planned_suite(root, suite, modern, legacy):
             options.append('--m3')
         if suite == 'm3-visual':
             options.append('--visual')
+        if suite == 'm3-dom-soak':
+            options.append('--dom-soak')
         if suite in ('ai-production', 'm3-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
@@ -300,7 +302,7 @@ class ProbeLog:
             self.markers.add(name)
         elif name == 'ai_result':
             self.markers.add('ai_' + str(data.get('case')))
-        elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary', 'm3_shell'):
+        elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary', 'm3_shell', 'm3_dom_verified'):
             self.markers.add(name)
         elif name == 'ai_exit' and data.get('clean') is True:
             observed = data.get('observed', ())
@@ -338,7 +340,9 @@ class ProbeLog:
             if suite == 'm3-probe':
                 required.add('m3_shell')
             return self.markers >= required
-        if suite in ('ai-soak', 'm3-soak'):
+        if suite in ('ai-soak', 'm3-soak', 'm3-dom-soak'):
+            if suite == 'm3-dom-soak' and 'm3_dom_verified' not in self.markers:
+                return False
             outcomes = set(self.ai_iterations.values())
             return (self.markers >= {'ai_ready', 'ai_pet', 'ai_exit'} and self.soak_seconds >= 1800
                     and len(self.ai_iterations) >= 30 and 'answer' in outcomes and len(outcomes) >= 2
