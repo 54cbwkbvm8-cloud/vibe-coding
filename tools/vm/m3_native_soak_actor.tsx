@@ -75,10 +75,27 @@ async function exercise(update: (text: string) => void) {
 
 export default function NativeSoak() {
   const [status, setStatus] = useState('')
+  const [ambientInput, setAmbientInput] = useState(false)
+
+  function begin() {
+    setStatus('M3 合成交互进行中')
+    const events = ['pointerdown', 'click', 'keydown']
+    // Only the isolated test app is guarded. Its scripted DOM events are
+    // untrusted by design. System input and the real user profile are untouched.
+    const isolate = (event: Event) => {
+      if (!event.isTrusted) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setAmbientInput(true)
+    }
+    events.forEach(name => document.addEventListener(name, isolate, true))
+    void exercise(setStatus).catch(() => setStatus('M3 合成交互失败')).finally(() => {
+      events.forEach(name => document.removeEventListener(name, isolate, true))
+    })
+  }
+
   return <div style={{ position: 'absolute', top: 0, left: '50%', width: 'max-content', zIndex: 300 }}>
-    {status ? <output>{status}</output> : <button onClick={() => {
-      setStatus('M3 合成交互进行中')
-      void exercise(setStatus).catch(() => setStatus('M3 合成交互失败'))
-    }}>启动 M3 合成交互</button>}
+    {status ? <output>{status}</output> : <button onClick={begin}>启动 M3 合成交互</button>}
+    {ambientInput && <span className="sr-only">M3 外部输入已隔离</span>}
   </div>
 }

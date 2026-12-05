@@ -416,7 +416,8 @@ def dom_sustained(hwnd, pid, calls):
             if now-began >= 1800 and present(hwnd, 'M3 合成交互完成'):
                 elapsed = round(time.perf_counter()-began, 3)
                 assert counted >= 30
-                event('m3_dom_verified', checked_calls=counted)
+                event('m3_dom_verified', checked_calls=counted,
+                      ambient_input_observed=bool(present(hwnd, 'M3 外部输入已隔离')))
                 event('ai_soak', elapsed_seconds=elapsed, iterations=counted)
                 return
             check_status_at = now + (5 if now-began >= 1800 else 30)
