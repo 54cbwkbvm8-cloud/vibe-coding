@@ -253,7 +253,7 @@ function HistoryPreferences({ historyEnabled, restoreLast, onHistory }: Pick<Set
       <SettingsRow title="会话保存" description={historyEnabled ? '会话标题和消息保存在这台电脑。' : '会话仅留在运行内存中。'}>
         <AlertDialog title={historyEnabled ? '关闭会话保存？' : '启用会话保存？'}
           description={historyEnabled ? '这会删除本机已保存的会话及消息。之后新会话仅保留在内存中。'
-            : '开启后，新会话标题和消息保存在这台电脑。附件原件和 API Key 不写入历史，回答中复述的附件内容会随回答保存。'}
+            : '开启后，新会话标题和普通聊天消息以未加密形式保存在这台电脑。附件原件、提取内容、对该附件的直接回答及 API Key 不写入历史。'}
           confirm={historyEnabled ? '关闭并删除' : '确认启用'}
           trigger={<Button disabled={!native || working}>{historyEnabled ? '关闭会话保存' : '启用会话保存'}</Button>}
           onConfirm={() => void change(!historyEnabled, restoreLast)} />

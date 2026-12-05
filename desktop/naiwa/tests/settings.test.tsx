@@ -101,7 +101,8 @@ it.each([false, true])('changes history consent only after confirmation (enabled
   const action = historyEnabled ? '关闭会话保存' : '启用会话保存'
   fireEvent.click(screen.getByRole('button', { name: action }))
   const dialog = screen.getByRole('alertdialog')
-  expect(dialog.textContent).toContain(historyEnabled ? '删除本机已保存的会话' : '会话标题和消息保存在这台电脑')
+  expect(dialog.textContent).toContain(historyEnabled ? '删除本机已保存的会话' : '会话标题和普通聊天消息以未加密形式保存在这台电脑')
+  if (!historyEnabled) expect(dialog.textContent).toContain('提取内容、对该附件的直接回答及 API Key 不写入历史')
   fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
   expect(onHistory).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: action }))

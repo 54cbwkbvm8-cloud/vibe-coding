@@ -36,9 +36,14 @@ try {
   let id = 0
   const cdp = (method, params={}) => new Promise((resolve, reject) => {
     const key = ++id
+    const timeout = setTimeout(() => {
+      ws.removeEventListener('message', receive)
+      reject(new Error(`Chromium did not respond to ${method}`))
+    }, 15_000)
     function receive({ data }) {
       const response = JSON.parse(data)
       if (response.id !== key) return
+      clearTimeout(timeout)
       ws.removeEventListener('message', receive)
       if (response.error) reject(new Error(response.error.message)); else resolve(response.result)
     }
