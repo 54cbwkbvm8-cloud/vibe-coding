@@ -2,18 +2,28 @@
 
 mod ai_sidecar;
 #[cfg(windows)]
+mod attachments;
+#[cfg(windows)]
+mod avatar;
+#[cfg(windows)]
 mod child_job;
 mod error;
+#[cfg(windows)]
+mod file_picker;
+mod history;
 mod ipc;
 #[cfg(windows)]
 mod pet;
 #[cfg(windows)]
 mod pet_payload;
 mod sidecar;
+mod ui_preferences;
 #[cfg(windows)]
 mod window;
 
-use ai_sidecar::{AiService, Chunk, Start, Status, Terminal};
+use ai_sidecar::{
+    AiService, Chunk, SettingsAction, SettingsData, SettingsError, Start, Status, Terminal,
+};
 use error::Error;
 use tauri::{
     ipc::Channel,
@@ -24,9 +34,22 @@ use tauri::{
 #[tauri::command]
 async fn ai_start(
     service: State<'_, AiService>,
+    _app: tauri::AppHandle,
     request: Start,
     output: Channel<Chunk>,
 ) -> Result<Terminal, Error> {
+    #[cfg(windows)]
+    let request = {
+        let mut request = request;
+        request.selected = _app
+            .state::<attachments::AttachmentStore>()
+            .take(&request.attachment_ids)?;
+        request
+    };
+    #[cfg(not(windows))]
+    if !request.attachment_ids.is_empty() {
+        return Err(Error::BadInput);
+    }
     service.start(request, output).await
 }
 
@@ -43,6 +66,14 @@ async fn ai_status(service: State<'_, AiService>) -> Result<Status, Error> {
 #[tauri::command]
 async fn ai_save_key(service: State<'_, AiService>, key: String) -> Result<(), Error> {
     service.save_key(key).await
+}
+
+#[tauri::command]
+async fn ai_settings(
+    service: State<'_, AiService>,
+    action: SettingsAction,
+) -> Result<Option<SettingsData>, SettingsError> {
+    service.settings(action).await
 }
 
 fn trusted_navigation(url: &tauri::Url) -> bool {
@@ -99,10 +130,15 @@ fn exit_application(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    let builder = tauri::Builder::default().manage(AiService::default());
+    let builder = tauri::Builder::default()
+        .manage(AiService::default())
+        .manage(history::History::default())
+        .manage(ui_preferences::UiPreferences::default());
     #[cfg(windows)]
     let builder = builder
         .manage(Shutdown::default())
+        .manage(attachments::AttachmentStore::default())
+        .manage(avatar::AvatarStore::default())
         .manage(window::Policies::default())
         .manage(pet::Pet::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -114,6 +150,11 @@ fn main() {
             ai_cancel,
             ai_status,
             ai_save_key,
+            ai_settings,
+            history::chat_history,
+            ui_preferences::appearance_preferences,
+            avatar::profile_avatar,
+            attachments::attachment_manage,
             window::window_policy,
             window::window_options,
             pet::pet_demo
@@ -123,7 +164,10 @@ fn main() {
         ai_start,
         ai_cancel,
         ai_status,
-        ai_save_key
+        ai_save_key,
+        ai_settings,
+        history::chat_history,
+        ui_preferences::appearance_preferences
     ]);
 
     builder

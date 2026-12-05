@@ -42,13 +42,18 @@ pub struct Message {
     content: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Start {
     id: u32,
     session: u32,
     text: String,
     history: Vec<Message>,
+    #[serde(default, rename = "attachmentIds")]
+    pub(crate) attachment_ids: Vec<u32>,
+    #[cfg(windows)]
+    #[serde(skip)]
+    pub(crate) selected: Vec<crate::attachments::Confirmed>,
 }
 
 impl Start {
@@ -125,6 +130,8 @@ pub enum Code {
     ConfigError,
     BadInput,
     BadVersion,
+    AttachmentChanged,
+    AttachmentInvalid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,7 +144,54 @@ struct Frame {
     seq: Option<u32>,
     text: Option<String>,
     code: Option<Code>,
-    data: Option<Status>,
+    data: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SettingsAction {
+    Get,
+    Update { settings: SettingsInput },
+    Reset,
+    DeleteKey,
+    TestConnection,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsInput {
+    schema_version: u8,
+    model: String,
+    mode: String,
+    timeout_seconds: u16,
+    system_prompt: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsData {
+    schema_version: u8,
+    source: String,
+    provider: String,
+    origin: String,
+    model: String,
+    mode: String,
+    timeout_seconds: u16,
+    system_prompt: Option<String>,
+    credential: CredentialState,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum SettingsError {
+    Native(Error),
+    Provider(Code),
+}
+
+impl From<Error> for SettingsError {
+    fn from(error: Error) -> Self {
+        Self::Native(error)
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -223,11 +277,15 @@ impl AiService {
     }
 
     async fn control(&self, request: Value) -> Result<Frame, Error> {
+        self.control_with_budget(request, START_LIMIT).await
+    }
+
+    async fn control_with_budget(&self, request: Value, budget: Duration) -> Result<Frame, Error> {
         let (_reservation, mut cancelled) = self.reserve(0, 0)?;
         let result = tokio::select! {
             biased;
             _ = &mut cancelled => return Err(Error::Cancelled),
-            result = timeout(START_LIMIT, control_worker(request)) => result,
+            result = timeout(budget, control_worker(request)) => result,
         };
         result.map_err(|_| Error::Timeout)?
     }
@@ -236,7 +294,12 @@ impl AiService {
         let reply = self
             .control(json!({ "v": VERSION, "kind": "health", "id": 1 }))
             .await?;
-        match (reply.kind.as_str(), reply.data, reply.code) {
+        let data: Option<Status> = reply
+            .data
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| Error::Protocol)?;
+        match (reply.kind.as_str(), data, reply.code) {
             ("ready", Some(data), None)
                 if data.model.len() <= 256
                     && matches!(data.mode.as_str(), "quiz" | "global_assistant")
@@ -261,6 +324,69 @@ impl AiService {
             ("saved", None, None) => Ok(()),
             ("rejected", None, Some(Code::CredentialError)) => Err(Error::AiConfiguration),
             _ => Err(Error::Protocol),
+        }
+    }
+
+    pub async fn settings(
+        &self,
+        action: SettingsAction,
+    ) -> Result<Option<SettingsData>, SettingsError> {
+        let (operation, fields, expected, budget) = match action {
+            SettingsAction::Get => ("settings_get", None, "settings", START_LIMIT),
+            SettingsAction::Update { settings } => {
+                if settings.schema_version != 1
+                    || settings.model.is_empty()
+                    || settings.model.len() > 128
+                    || !(1..=300).contains(&settings.timeout_seconds)
+                    || settings
+                        .system_prompt
+                        .as_ref()
+                        .is_some_and(|prompt| prompt.len() > 4096)
+                {
+                    return Err(Error::BadInput.into());
+                }
+                ("settings_update", Some(settings), "settings", START_LIMIT)
+            }
+            SettingsAction::Reset => ("settings_reset", None, "settings", START_LIMIT),
+            SettingsAction::DeleteKey => ("delete_key", None, "deleted", START_LIMIT),
+            SettingsAction::TestConnection => (
+                "test_connection",
+                None,
+                "connection_tested",
+                Duration::from_secs(35),
+            ),
+        };
+        let mut request = json!({ "v": VERSION, "kind": operation, "id": 1 });
+        if let Some(settings) = fields {
+            request["settings"] = serde_json::to_value(settings).map_err(|_| Error::Protocol)?;
+        }
+        let reply = self.control_with_budget(request, budget).await?;
+        match (reply.kind.as_str(), reply.data, reply.code) {
+            ("rejected", None, Some(code)) => Err(SettingsError::Provider(code)),
+            ("settings", Some(data), None) if expected == "settings" => {
+                let settings: SettingsData =
+                    serde_json::from_value(data).map_err(|_| Error::Protocol)?;
+                if settings.schema_version != 1
+                    || settings.provider != "deepseek"
+                    || settings.origin != "https://api.deepseek.com"
+                    || settings.model.len() > 128
+                    || !(1..=300).contains(&settings.timeout_seconds)
+                    || !matches!(settings.mode.as_str(), "quiz" | "global_assistant")
+                    || !matches!(
+                        settings.source.as_str(),
+                        "defaults" | "legacy" | "legacy_invalid" | "saved"
+                    )
+                    || settings
+                        .system_prompt
+                        .as_ref()
+                        .is_some_and(|prompt| prompt.len() > 4096)
+                {
+                    return Err(Error::Protocol.into());
+                }
+                Ok(Some(settings))
+            }
+            (kind, None, None) if kind == expected && expected != "settings" => Ok(None),
+            _ => Err(Error::Protocol.into()),
         }
     }
 
@@ -290,15 +416,17 @@ impl AiService {
         let mut stdout = child.stdout.take().ok_or(Error::Io)?;
         let ready = timeout(START_LIMIT, async {
             handshake(&mut stdout).await?;
-            ipc::write(
-                &mut stdin,
-                &json!({
-                    "v": VERSION, "kind": "start", "id": request.id, "session": request.session,
-                    "text": request.text, "history": request.history,
-                }),
-                FRAME_LIMIT,
-            )
-            .await
+            #[allow(unused_mut)]
+            let mut start = json!({
+                "v": VERSION, "kind": "start", "id": request.id, "session": request.session,
+                "text": request.text, "history": request.history,
+            });
+            #[cfg(windows)]
+            if !request.selected.is_empty() {
+                start["attachments"] =
+                    serde_json::to_value(&request.selected).map_err(|_| Error::BadInput)?;
+            }
+            ipc::write(&mut stdin, &start, FRAME_LIMIT).await
         });
         tokio::select! {
             biased;
@@ -362,6 +490,26 @@ fn worker_command() -> Result<Command, Error> {
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     Ok(command)
+}
+
+#[cfg(windows)]
+pub(crate) async fn preview_attachment(
+    path: &std::path::Path,
+) -> Result<crate::attachments::Preview, Error> {
+    let path = path.to_str().ok_or(Error::BadInput)?;
+    let request = json!({ "v": VERSION, "kind": "preview_attachment", "id": 1, "path": path });
+    let reply = timeout(Duration::from_secs(25), control_worker(request))
+        .await
+        .map_err(|_| Error::Timeout)??;
+    match (reply.kind.as_str(), reply.data, reply.code) {
+        ("attachment_preview", Some(data), None) => {
+            let preview: crate::attachments::Preview =
+                serde_json::from_value(data).map_err(|_| Error::Protocol)?;
+            preview.validate()?;
+            Ok(preview)
+        }
+        _ => Err(Error::Protocol),
+    }
 }
 
 async fn control_worker(request: Value) -> Result<Frame, Error> {
@@ -480,6 +628,9 @@ mod tests {
             session: 4,
             text: String::from("测试"),
             history: Vec::new(),
+            attachment_ids: Vec::new(),
+            #[cfg(windows)]
+            selected: Vec::new(),
         };
         for invalid in [
             json!({"kind":"chunk","seq":2,"text":"out of order"}),
