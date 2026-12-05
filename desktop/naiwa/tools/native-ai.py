@@ -56,10 +56,16 @@ def click_owned(hwnd, label):
     smoke.click(*coordinates)
 
 
-def new_chat(hwnd, previous=None):
-    stability.navigate(hwnd, '新建对话', lambda: (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
-                                and (previous is None or not (present(hwnd, previous) or present(hwnd, '你')))),
-                       'Previous answer was not cleared', invoke_even_if_arrived=True)
+def new_chat(hwnd, previous=None, *, semantic=False):
+    def cleared():
+        return (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
+                and (previous is None or not (present(hwnd, previous) or present(hwnd, '你'))))
+
+    if semantic:
+        smoke.invoke_named('新建对话', hwnd)
+        smoke.wait_for(cleared, 'Previous answer was not cleared by the accessibility operation')
+    else:
+        stability.navigate(hwnd, '新建对话', cleared, 'Previous answer was not cleared', invoke_even_if_arrived=True)
 
 
 def enter_question(hwnd, text, stop, *, pointer=None):
@@ -345,23 +351,16 @@ def sustained(args, hwnd, pid, calls, rng):
     previous = None
     baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     while time.perf_counter() - began < args.minutes * 60:
-        if args.m3 and total > 0 and total % 10 == 0:
-            stability.select_theme(hwnd, rng.choice(('浅色', '深色', '跟随系统')))
-            stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not return to chat')
-        new_chat(hwnd, previous)
+        # The soak traverses native semantic controls without moving the
+        # mouse. Physical gestures and page changes have their own probe.
+        new_chat(hwnd, previous, semantic=args.m3)
         label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
         count = len(calls)
         text = f'{label} 合成持续交互 {total}'
         if args.m3:
-            assert stability.chat_active(hwnd), 'Chat page was not active immediately before input'
-            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, set_value=text),
-                           'The native editor did not accept the synthetic input')
-            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text),
-                           'Native editor did not preserve the synthetic input')
-            started = time.perf_counter()
-            click_owned(hwnd, '发送')
-        else:
-            started = submit_accessibly(hwnd, text)
+            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, exists=True)
+                           and not smoke.point('设置分类', hwnd, exists=True), 'Chat page was not active immediately before input')
+        started = submit_accessibly(hwnd, text)
         smoke.wait_for(lambda: len(calls) > count, 'Submitted question did not reach the synthetic HTTP service')
         wait_text(hwnd, SUCCESS if label == 'answer' else FAILURES[label][1])
         assert len(calls) == count + 1 and len(calls[-1]['messages']) == 2
