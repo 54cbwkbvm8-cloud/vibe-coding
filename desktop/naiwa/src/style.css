@@ -240,7 +240,7 @@ h2 { margin: 20px 0 8px; font-size: 16px; font-weight: 640; }
 .markdown :is(th,td) { padding: 5px 9px; border-bottom: 1px solid var(--app-edge); text-align: start; }
 .markdown th { background: var(--app-well); font-weight: 640; }
 .markdown tr:last-child td { border-bottom: 0; }
-.math-block { display: block; overflow-x: auto; padding: 2px 0; text-align: center; }
+.math-block { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; text-align: center; }
 .scroll-bottom { position: absolute; inset: auto 20px 9px auto; background: var(--app-panel); box-shadow: var(--app-shadow); animation: surface-in var(--ui-fade) var(--ui-ease) both; }
 
 .composer-region { padding: 8px var(--page-pad) 16px; }

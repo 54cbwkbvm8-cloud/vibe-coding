@@ -296,7 +296,7 @@ def preview_shell(args, hwnd, pid):
     click_owned(hwnd, '切换侧栏')
     stability.navigate(hwnd, '基础组件', lambda: present(hwnd, '按钮和表单'), 'Component gallery did not open')
     assert smoke.screenshot(hwnd, args.output / 'm3-gallery.png', outer_frame=True)
-    smoke.invoke_named('打开对话框', hwnd)
+    click_owned(hwnd, '打开对话框')
     wait_text(hwnd, '组件确认')
     assert smoke.screenshot(hwnd, args.output / 'm3-modal.png', outer_frame=True)
     smoke.keys(0x1B, foreground=hwnd)
