@@ -296,11 +296,8 @@ def visual(args, hwnd, pid, calls):
 
 
 def preview_shell(args, hwnd, pid):
-    click_owned(hwnd, '切换侧栏')
-    smoke.wait_for(lambda: not smoke.point('新建对话', hwnd), 'Sidebar still visible')
-    assert smoke.screenshot(hwnd, args.output / 'm3-rail.png', outer_frame=True)
-    click_owned(hwnd, '切换侧栏')
-    stability.navigate(hwnd, '基础组件', lambda: present(hwnd, '按钮和表单'), 'Component gallery did not open')
+    smoke.invoke_named('基础组件', hwnd)
+    wait_text(hwnd, '按钮和表单')
     assert smoke.screenshot(hwnd, args.output / 'm3-gallery.png', outer_frame=True)
     click_owned(hwnd, '打开对话框')
     wait_text(hwnd, '组件确认')
@@ -308,6 +305,11 @@ def preview_shell(args, hwnd, pid):
     smoke.keys(0x1B, foreground=hwnd)
     smoke.wait_for(lambda: not present(hwnd, '组件确认'), 'Escape did not close the modal')
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not return to the conversation')
+    click_owned(hwnd, '切换侧栏')
+    smoke.wait_for(lambda: not smoke.point('新建对话', hwnd), 'Sidebar still visible')
+    assert smoke.screenshot(hwnd, args.output / 'm3-rail.png', outer_frame=True)
+    click_owned(hwnd, '切换侧栏')
+    smoke.wait_for(lambda: smoke.point('新建对话', hwnd), 'Sidebar did not reopen')
     click_owned(hwnd, '最大化或还原')
     smoke.wait_for(lambda: smoke.user.IsZoomed(hwnd), 'App title bar did not maximize the HWND')
     assert smoke.screenshot(hwnd, args.output / 'm3-wide.png', outer_frame=True)
