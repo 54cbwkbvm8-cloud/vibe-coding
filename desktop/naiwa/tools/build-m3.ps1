@@ -26,7 +26,7 @@ if ($Mode -eq 'soak') {
     $windowStart='      {window && resizeDirections.map'
     if (!$sourceText.Contains($gallery) -or !$sourceText.Contains($windowStart)) { throw 'Soak renderer anchors changed' }
     $sourceText=$sourceText.Replace($gallery, $gallery + [Environment]::NewLine + "const NativeSoak = lazy(() => import('../acceptance/native-soak'))")
-    $guard="      {native && aiStatus?.model === 'naiwa-m3-loopback-fixture' && <Suspense><NativeSoak /></Suspense>}"
+    $guard="      {native && aiStatus?.model === 'naiwa-m3-loopback-fixture' && <Suspense><NativeSoak setDraft={setDraft} /></Suspense>}"
     $sourceText=$sourceText.Replace($windowStart, $guard + [Environment]::NewLine + $windowStart)
     [IO.File]::WriteAllText($app,$sourceText,[Text.UTF8Encoding]::new($false))
     $acceptance=Join-Path $project 'src\acceptance'

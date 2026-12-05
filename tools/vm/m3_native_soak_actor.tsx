@@ -29,7 +29,7 @@ function button(text: string) {
   return node
 }
 
-async function exercise(update: (text: string) => void) {
+async function exercise(update: (text: string) => void, setDraft: (text: string) => void, step: (name: string) => void) {
   button('设置').click()
   await observed(() => Boolean(document.querySelector('.settings-nav')), 'settings navigation')
   button('桌宠').click()
@@ -40,12 +40,11 @@ async function exercise(update: (text: string) => void) {
   await observed(() => Boolean(document.querySelector('.settings-main')?.textContent?.includes('已验证身份 · 隐藏 · 收到可见性事件')), 'hidden pet', 15000)
   update('M3 桌宠已连接')
   const started = performance.now()
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-  if (!setter) throw new Error('editor setter')
   let turns = 0
   let themes = 0
   while (performance.now()-started < 1_800_000 || turns < 30) {
     if (turns % 12 === 0) {
+      step('设置与主题')
       button('设置').click()
       await observed(() => Boolean(document.querySelector('.settings-nav')), 'settings navigation')
       button('外观').click()
@@ -55,15 +54,15 @@ async function exercise(update: (text: string) => void) {
       await observed(() => document.documentElement.dataset.theme === mode, 'theme')
       themes++
     }
+    step('清除旧会话')
     button('新建对话').click()
     await observed(() => Boolean(document.querySelector('.chat-pane textarea')) &&
       !document.querySelector('.chat-pane .message, .chat-pane .error-state'), 'clear')
-    const editor = document.querySelector<HTMLTextAreaElement>('.chat-pane textarea')
-    if (!editor) throw new Error('editor')
+    step('填写受控输入框')
     const [label, message] = outcomes[turns % outcomes.length]
-    setter.call(editor, `${label} M3-合成持续验收-${turns}`)
-    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    setDraft(`${label} M3-合成持续验收-${turns}`)
     await observed(() => Boolean(document.querySelector('button[aria-label="发送"]:not(:disabled)')), 'draft')
+    step('发送并观察终态')
     button('发送').click()
     await observed(() => Boolean(document.querySelector('.chat-pane')?.textContent?.includes(message)) &&
       !document.querySelector('button[aria-label="停止生成"]'), 'terminal', terminalBudget)
@@ -73,8 +72,9 @@ async function exercise(update: (text: string) => void) {
   update('M3 合成交互完成')
 }
 
-export default function NativeSoak() {
+export default function NativeSoak({ setDraft }: { setDraft: (text: string) => void }) {
   const [status, setStatus] = useState('')
+  const [step, setStep] = useState('桌宠握手')
   const [ambientInput, setAmbientInput] = useState(false)
 
   function begin() {
@@ -89,13 +89,14 @@ export default function NativeSoak() {
       setAmbientInput(true)
     }
     events.forEach(name => document.addEventListener(name, isolate, true))
-    void exercise(setStatus).catch(() => setStatus('M3 合成交互失败')).finally(() => {
+    void exercise(setStatus, setDraft, setStep).catch(() => setStatus('M3 合成交互失败')).finally(() => {
       events.forEach(name => document.removeEventListener(name, isolate, true))
     })
   }
 
   return <div style={{ position: 'absolute', top: 0, left: '50%', width: 'max-content', zIndex: 300 }}>
     {status ? <output>{status}</output> : <button onClick={begin}>启动 M3 合成交互</button>}
+    {status === 'M3 合成交互失败' && <span> · {step}</span>}
     {ambientInput && <span className="sr-only">M3 外部输入已隔离</span>}
   </div>
 }
