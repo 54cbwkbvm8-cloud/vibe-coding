@@ -1,15 +1,18 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AnimatePresence, motion, MotionConfig, useAnimationControls, useReducedMotion } from 'motion/react'
-import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent } from 'react'
-import { ChatMessage, Composer, ScrollToBottom } from '../components/chat'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { AttachmentChip, ChatMessage, Composer, ScrollToBottom } from '../components/chat'
 import { Icon } from '../components/icons'
-import { Button } from '../components/ui/controls'
+import { Button, Input, Textarea } from '../components/ui/controls'
+import { Dialog } from '../components/ui/surfaces'
 import { AppSidebar, MobileSidebar, WindowTitleBar } from '../components/layout'
 import { ConnectionStatus, EmptyState, ErrorState } from '../components/ui/status'
 import { syntheticConversation } from './sample'
-import { getAiStatus, getWindowOptions, inputFits, native, safeMessage, streamAnswer, updateWindow, type AiStatus } from '../desktop/api'
-import { initialAppearance, resolveTheme, saveAppearance, setDesignTokens, type Theme } from '../design/theme'
-import { contextFor, conversation } from '../state/conversation'
+import { appearancePreferences, getAiStatus, getWindowOptions, inputFits, native, safeMessage, updateWindow, type AiStatus } from '../desktop/api'
+import { initialAppearance, resolveTheme, saveAppearance, setDesignTokens, type Appearance } from '../design/theme'
+import { useChat } from '../state/use-chat'
+import { useAttachments, describeAttachment } from '../state/use-attachments'
+import { loadProfileAvatar } from '../components/profile-avatar'
 import { Settings } from './settings'
 
 const nativeWindow = native ? getCurrentWindow() : null
@@ -27,38 +30,43 @@ function demoConversation() {
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0]
 const resizeDirections: ResizeDirection[] = ['North', 'East', 'South', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest']
 type Page = 'chat' | 'settings' | 'gallery'
+type ChatAction = { kind: 'rename' | 'delete'; id: number; title: string }
+  | { kind: 'edit' | 'regenerate' | 'remove'; id: number }
+  | { kind: 'clear_history' | 'clear_messages' }
 
 export function App() {
-  const [theme, setTheme] = useState<Theme>(() => initialAppearance().theme)
+  const [appearance, setAppearance] = useState<Appearance>(() => ({ schema_version: 1, ...initialAppearance(), emphasis: 'lighter', font_scale: 100 }))
+  const { theme, reduced: lessMotion, emphasis, font_scale: fontScale } = appearance
+  const appearanceRevision = useRef(0)
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [lessMotion, setLessMotion] = useState(() => initialAppearance().reduced)
   const systemReduce = useReducedMotion()
   const shellMotion = useAnimationControls()
   const isClosing = useRef(false)
   const [page, setPage] = useState<Page>('chat')
-  const [{ messages, exchange }, dispatch] = useReducer(conversation, null, () => ({ messages: demoConversation(), exchange: null }))
   const [sidebar, setSidebar] = useState(true)
   const [drawer, setDrawer] = useState(false)
   const [narrow, setNarrow] = useState(() => matchMedia(compactQuery).matches)
   const [maximized, setMaximized] = useState(false)
   const [compacted, setCompacted] = useState(false)
-  const [query, setQuery] = useState('')
   const [awayFromBottom, setAwayFromBottom] = useState(false)
   const [draft, setDraft] = useState('')
   const [notice, setNotice] = useState('')
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [serviceLabel, setServiceLabel] = useState('正在检查 AI 服务…')
-  const [stopping, setStopping] = useState(false)
-  const nextId = useRef(messages.length + 1)
-  const session = useRef(1)
-  const active = useRef<{ id: number; controller: AbortController } | null>(null)
+  const chat = useChat(demoConversation, aiStatus, setServiceLabel)
+  const attachments = useAttachments(setNotice)
+  const { messages, busy } = chat
+  const [chatAction, setChatAction] = useState<ChatAction | null>(null)
+  const [actionText, setActionText] = useState<string | null>(null)
+  const editMessage = useCallback((id: number) => { setActionText(null); setChatAction({ kind: 'edit', id }) }, [])
+  const regenerate = useCallback((id: number) => setChatAction({ kind: 'regenerate', id }), [])
+  const removeMessage = useCallback((id: number) => setChatAction({ kind: 'remove', id }), [])
   const list = useRef<HTMLDivElement>(null)
   const followBottom = useRef(true)
   const sidebarToggle = useRef<HTMLButtonElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const reduced = lessMotion || Boolean(systemReduce)
   const mode = resolveTheme(theme, systemDark)
-  const busy = exchange !== null
   const invalid = !inputFits(draft)
 
   useEffect(() => {
@@ -68,7 +76,41 @@ export function App() {
     return () => media.removeEventListener('change', sync)
   }, [])
 
-  useLayoutEffect(() => { setDesignTokens(mode, reduced) }, [mode, reduced])
+  useLayoutEffect(() => {
+    setDesignTokens(mode, reduced)
+    document.documentElement.dataset.emphasis = emphasis
+    document.documentElement.style.setProperty('--ui-scale', String(fontScale / 100))
+  }, [mode, reduced, emphasis, fontScale])
+  useEffect(() => {
+    if (!native) return
+    let present = true
+    const revision = appearanceRevision.current
+    const cached: Appearance = { schema_version: 1, ...initialAppearance(), emphasis: 'lighter', font_scale: 100 }
+    void appearancePreferences().then(async value => {
+      if (!present || revision !== appearanceRevision.current) return
+      const saved = value ?? await appearancePreferences(cached)
+      if (saved && present && revision === appearanceRevision.current) setAppearance(saved)
+    }).catch(error => { if (present) setNotice(safeMessage(error)) })
+    return () => { present = false }
+  }, [])
+  const appearancePending = useRef(false)
+  function applyAppearance(patch: Partial<Appearance>) {
+    if (appearancePending.current) return
+    appearanceRevision.current++
+    const value = { ...appearance, ...patch }
+    if (!native) { setAppearance(value); return }
+    appearancePending.current = true
+    void appearancePreferences(value).then(saved => { if (saved) setAppearance(saved) })
+      .catch(error => setNotice(safeMessage(error))).finally(() => { appearancePending.current = false })
+  }
+  const [userAvatar, setUserAvatar] = useState<string | null>(null)
+  useEffect(() => {
+    if (!native) return
+    let live = true
+    void loadProfileAvatar().then(image => { if (live) setUserAvatar(image) })
+      .catch(error => { if (live) setNotice(safeMessage(error)) })
+    return () => { live = false }
+  }, [])
   useEffect(() => { saveAppearance(globalThis.localStorage, theme, lessMotion) }, [theme, lessMotion])
   useEffect(() => {
     const media = matchMedia(compactQuery)
@@ -98,7 +140,6 @@ export function App() {
     if (reduced) shellMotion.set({ opacity: 1, scale: 1 })
     else void shellMotion.start({ opacity: 1, scale: 1, transition: { duration: 0.14, ease: 'easeOut' } })
   }, [reduced, shellMotion])
-  useEffect(() => () => active.current?.controller.abort(), [])
   useEffect(() => {
     const sync = () => { document.documentElement.dataset.inactive = document.hidden ? 'yes' : 'no' }
     sync()
@@ -135,61 +176,73 @@ export function App() {
     return () => { mounted = false }
   }, [])
 
-  function stop() {
-    const pending = active.current
-    if (!pending) return
-    pending.controller.abort()
-    setStopping(true)
+  function prepareChatView() {
+    followBottom.current = true
+    setAwayFromBottom(false)
+    setDrawer(false)
+    setDraft('')
+    if (native) void attachments.clear()
+    setNotice('')
+    setPage('chat')
+    requestAnimationFrame(() => editor.current?.focus())
+  }
+
+  function submit(ids?: number[]) {
+    if (!chat.send(draft.trim() || (ids?.length ? '请分析这些附件。' : ''), undefined, ids)) return false
+    setDraft('')
+    setNotice('')
+    followBottom.current = true
+    setAwayFromBottom(false)
+    return true
   }
 
   function send(event: FormEvent) {
     event.preventDefault()
-    const text = draft.trim()
-    if (active.current || !text || invalid) return
-    const userId = nextId.current++
-    const id = nextId.current++
-    const controller = new AbortController()
-    active.current = { id, controller }
-    setDraft('')
-    setNotice('')
-    followBottom.current = true
-    setAwayFromBottom(false)
-    const currentSession = session.current
-    dispatch({ type: 'start', userId, replyId: id, session: currentSession, text })
-    let complete = false
-    void streamAnswer({ id, session: currentSession, text, history: contextFor(messages) }, chunk => {
-      startTransition(() => dispatch({ type: 'chunk', chunk }))
-    }, controller.signal).then(result => {
-      if (session.current !== currentSession || controller.signal.aborted) return
-      if (result.status === 'completed') {
-        complete = true
-        setServiceLabel('AI 服务就绪')
-      }
-      if ('code' in result) setNotice(safeMessage(result.code))
-    }).catch(error => {
-      if (session.current !== currentSession || controller.signal.aborted) return
-      setNotice(safeMessage(error))
-      if (error === 'exited') setServiceLabel('AI 服务已退出 · 下次发送时恢复')
-    }).finally(() => {
-      if (active.current?.id !== id) return
-      active.current = null
-      setStopping(false)
-      startTransition(() => dispatch({ type: 'finish', id, complete }))
-    })
+    if (attachments.parsing) return
+    if (attachments.items.some(item => item.state === 'ok')) {
+      attachments.setConfirmation(true)
+      return
+    }
+    submit()
   }
 
-  function newChat() {
-    stop()
-    session.current += 1
-    followBottom.current = true
-    setAwayFromBottom(false)
-    setQuery('')
-    setDrawer(false)
-    dispatch({ type: 'clear' })
-    setDraft('')
-    setNotice('')
-    setPage('chat')
-    requestAnimationFrame(() => editor.current?.focus())
+  async function newChat() {
+    if (await chat.newChat()) {
+      chat.setQuery('')
+      prepareChatView()
+    }
+  }
+
+  async function selectChat(id: number) {
+    if (id === chat.activeSession?.id) { navigate('chat'); return }
+    if (await chat.select(id)) prepareChatView()
+  }
+
+  const actionValue = actionText ?? (chatAction?.kind === 'rename' ? chatAction.title
+    : chatAction?.kind === 'edit' ? chat.questionFor(chatAction.id) ?? '' : '')
+
+  async function confirmChatAction() {
+    if (!chatAction) return
+    const action = chatAction
+    switch (action.kind) {
+      case 'rename':
+        if (!actionValue.trim() || !(await chat.rename(action.id, actionValue))) return
+        break
+      case 'delete': if (!(await chat.remove(action.id))) return; break
+      case 'clear_history': if (!(await chat.clearHistory())) return; break
+      case 'clear_messages': if (!(await chat.clearMessages())) return; break
+      case 'remove': if (!(await chat.removeTurn(action.id))) return; break
+      case 'edit':
+      case 'regenerate': {
+        const question = action.kind === 'edit' ? actionValue : chat.questionFor(action.id) ?? ''
+        if (!chat.send(question.trim(), action.id)) return
+        followBottom.current = true
+        setAwayFromBottom(false)
+        break
+      }
+    }
+    setChatAction(null)
+    setActionText(null)
   }
 
   function runWindowAction(action: () => Promise<void>) {
@@ -221,12 +274,21 @@ export function App() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight
   }
 
-  const topic = messages.find(message => message.author === 'user')?.body.split('\n')[0].slice(0, 48) || '当前对话'
+  const topic = chat.activeSession?.title === '新对话' || !chat.activeSession?.title
+    ? '当前对话' : chat.activeSession.title
   const modeLabel = aiStatus?.mode === 'quiz' ? '搜题模式' : '助手模式'
   const window = nativeWindow
-  const navigation = <AppSidebar page={page} gallery={galleryEnabled} mode={modeLabel} topic={topic} query={query} onQuery={setQuery}
-    onChat={() => navigate('chat')} onNewChat={newChat} onSettings={() => navigate('settings')} onGallery={() => navigate('gallery')}
-    onCopy={() => { void navigator.clipboard?.writeText(topic).catch(() => setNotice('无法复制会话标题。')) }} />
+  const activeId = chat.activeSession?.id
+  const navigation = <AppSidebar page={page} gallery={galleryEnabled} mode={modeLabel} query={chat.query} onQuery={chat.setQuery}
+    activeId={activeId} userAvatar={userAvatar} sessions={chat.sessions} waiting={chat.loading || chat.mutating} onChat={() => navigate('chat')}
+    onSelect={id => { void selectChat(id) }} onNewChat={() => { void newChat() }} onSettings={() => navigate('settings')} onGallery={() => navigate('gallery')}
+    onRename={item => { setActionText(null); setChatAction({ kind: 'rename', id: item.id, title: item.title }) }}
+    onRemove={item => setChatAction({ kind: 'delete', id: item.id, title: item.title })}
+    onClear={() => setChatAction({ kind: 'clear_history' })} />
+  const actionTitle = chatAction && {
+    rename: '重命名会话', delete: '删除会话', clear_history: '清空所有会话', clear_messages: '清空当前会话',
+    remove: '删除此轮消息', edit: '编辑消息', regenerate: '重新生成回答',
+  }[chatAction.kind]
 
   return <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
     <motion.div initial={window && !reduced ? { opacity: 0, scale: 0.98 } : false} animate={shellMotion} className="shell" data-native={window ? 'yes' : undefined}>
@@ -254,7 +316,7 @@ export function App() {
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : 0.14 }}>
               {page === 'chat' && <>
                 <header className="chat-header"><div className="chat-header-inner">
-                  <h1>{topic}</h1><ConnectionStatus state={busy ? 'busy' : 'idle'}>{native ? serviceLabel : '浏览器验证 · 合成答案'}</ConnectionStatus>
+                  <h1>{topic}</h1>{messages.length > 0 && <Button variant="ghost" onClick={() => setChatAction({ kind: 'clear_messages' })}>清空当前会话</Button>}<ConnectionStatus state={busy ? 'busy' : 'idle'}>{native ? serviceLabel : '浏览器验证 · 合成答案'}</ConnectionStatus>
                 </div></header>
                 <div className="chat-body">
                   <div className="conversation" ref={list} aria-label="对话内容" role="region" tabIndex={0}
@@ -265,7 +327,8 @@ export function App() {
                       setAwayFromBottom(!atEnd)
                     }}>
                     <div className="column message-list" data-empty={!messages.length}>
-                      {messages.length > 0 ? messages.map(message => <ChatMessage key={message.id} message={message} streaming={message.id === exchange?.id} />)
+                      {messages.length > 0 ? messages.map(message => <ChatMessage key={message.id} message={message} streaming={message.id === chat.activeReply} userAvatar={userAvatar}
+                          onEdit={busy ? undefined : editMessage} onRegenerate={busy ? undefined : regenerate} onRemove={busy ? undefined : removeMessage} />)
                         : <EmptyState title="今天想聊什么？"><div className="welcome-prompts">
                           {welcomePrompts.map(prompt => <Button key={prompt} onClick={() => { setDraft(prompt); editor.current?.focus() }}>{prompt}<Icon name="chevron" /></Button>)}
                         </div></EmptyState>}
@@ -274,13 +337,21 @@ export function App() {
                   {awayFromBottom && <ScrollToBottom onClick={scrollToLatest} />}
                 </div>
                 <div className="composer-region">
-                  {(notice || invalid) && <div className="column"><ErrorState>{notice || '问题超过 2,000 字节，请缩短后发送。'}</ErrorState></div>}
-                  <Composer draft={draft} busy={busy} stopping={stopping} invalid={invalid} onDraft={setDraft} onSend={send} onStop={stop} editor={editor}
+                  {(notice || chat.notice || invalid) && <div className="column"><ErrorState>{notice || chat.notice || '问题超过 2,000 字节，请缩短后发送。'}</ErrorState></div>}
+                  <Composer draft={draft} busy={busy} stopping={chat.stopping} invalid={invalid || chat.loading || chat.mutating || attachments.parsing} onDraft={setDraft} onSend={send} onStop={chat.stop} editor={editor}
                     model={aiStatus ? `${modeLabel} · ${aiStatus.model}` : modeLabel}
-                    onIntent={native ? () => { void updateWindow('activate', true).then(() => editor.current?.focus()).catch(() => undefined) } : undefined} />
+                    onAttachments={native ? () => { void attachments.choose() } : undefined}
+                    hasAttachments={attachments.items.some(item => item.state === 'ok')}
+                    onIntent={native ? () => { void updateWindow('activate', true).then(() => editor.current?.focus()).catch(() => undefined) } : undefined}>
+                    {attachments.items.map(item => <AttachmentChip key={item.id} name={item.name}
+                      detail={describeAttachment(item)} error={!['ok', 'queued', 'parsing'].includes(item.state)}
+                      onDetails={() => attachments.setDetailId(item.id)} onRemove={() => { void attachments.remove(item.id) }} />)}
+                  </Composer>
                 </div>
               </>}
-              {page === 'settings' && <Settings theme={theme} setTheme={setTheme} reduced={lessMotion} setReduced={setLessMotion} dark={mode === 'dark'} aiStatus={aiStatus}
+              {page === 'settings' && <Settings theme={theme} setTheme={choice => applyAppearance({ theme: choice })} reduced={lessMotion} setReduced={choice => applyAppearance({ reduced: choice })} dark={mode === 'dark'} aiStatus={aiStatus}
+                emphasis={emphasis} setEmphasis={choice => applyAppearance({ emphasis: choice })} fontScale={fontScale} setFontScale={choice => applyAppearance({ font_scale: choice })}
+                userAvatar={userAvatar} onAvatarChange={setUserAvatar} historyEnabled={chat.historyEnabled} restoreLast={chat.restoreLast} onHistory={chat.setPreferences}
                 onKeySaved={() => {
                   setServiceLabel('AI 服务就绪')
                   void getAiStatus().then(setAiStatus).catch(error => setNotice(safeMessage(error)))
@@ -290,6 +361,38 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
+      {attachments.detail && <Dialog open title="附件详情" description={attachments.detail.name}
+        onOpenChange={open => { if (!open) attachments.setDetailId(null) }}>
+        <p>{describeAttachment(attachments.detail)} · {attachments.detail.size_bytes?.toLocaleString() ?? '—'} 字节</p>
+        {attachments.detail.estimated_tokens !== null && <p>预计附件内容约 {attachments.detail.estimated_tokens.toLocaleString()} tokens</p>}
+        {attachments.detail.preview && <pre className="attachment-excerpt">{attachments.detail.preview}</pre>}
+      </Dialog>}
+      {attachments.confirmation && <Dialog open title="确认发送附件内容"
+        description="仅发送下面所列文件的本地提取内容或图片描述至已配置的 DeepSeek 服务。预览为开头片段。输入费用是估算，额外的会话内容和回答另计。"
+        onOpenChange={open => attachments.setConfirmation(open)}
+        actions={<><Button onClick={() => attachments.setConfirmation(false)}>取消</Button>
+          <Button variant="primary" onClick={() => { void attachments.approve(ids => submit(ids)) }}>确认发送</Button></>}>
+        <ul className="attachment-confirm-list">{attachments.items.map(item => <li key={item.id}>
+          <strong>{item.name}</strong> {describeAttachment(item)}
+          {item.estimated_tokens !== null && ` · 约 ${item.estimated_tokens.toLocaleString()} tokens`}
+          {item.estimated_cny !== null && ` · 约 ¥${item.estimated_cny.toFixed(4)}`}
+        </li>)}</ul>
+        <p>每条消息总附件预算为 48,000 tokens。原文件保持只读，解析内容不写入历史。</p>
+      </Dialog>}
+      {chatAction && actionTitle && <Dialog open title={actionTitle}
+        onOpenChange={visible => { if (!visible) { setChatAction(null); setActionText(null) } }}
+        description={chatAction.kind === 'rename' ? '输入这个会话的新标题。' : chatAction.kind === 'delete' ? '此会话及其消息将被删除。'
+          : chatAction.kind === 'clear_history' ? '所有会话与消息将从当前历史中删除。'
+          : chatAction.kind === 'clear_messages' ? '会话会保留，该会话的所有消息将被删除。'
+          : '此轮及其后的消息将被替换或删除，后续请求只使用此前的完整对话。'}
+        actions={<><Button onClick={() => { setChatAction(null); setActionText(null) }}>取消</Button>
+          <Button variant="primary" onClick={() => { void confirmChatAction() }}
+            disabled={chat.mutating || ((chatAction.kind === 'edit' || chatAction.kind === 'rename') && (!actionValue.trim() || !inputFits(actionValue)))}>
+            {chatAction.kind === 'edit' ? '发送修改' : chatAction.kind === 'rename' ? '保存标题' : '确认'}
+          </Button></>}>
+        {chatAction.kind === 'rename' && <Input aria-label="会话标题" maxLength={64} value={actionValue} onChange={event => setActionText(event.target.value)} />}
+        {chatAction.kind === 'edit' && <Textarea aria-label="修改问题" maxLength={2000} value={actionValue} onChange={event => setActionText(event.target.value)} />}
+      </Dialog>}
     </motion.div>
   </MotionConfig>
 }

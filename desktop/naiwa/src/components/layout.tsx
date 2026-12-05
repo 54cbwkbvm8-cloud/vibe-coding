@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode, Ref } from 'react'
 import { Avatar, Button, IconButton, SearchInput } from './ui/controls'
 import { Dialog, DropdownMenu, Tooltip } from './ui/surfaces'
 import { Icon, type IconName } from './icons'
+import type { Summary } from '../state/history'
 
 export function NavigationItem({ icon, selected, children, ...props }: ComponentProps<typeof Button> & { icon: IconName; selected?: boolean }) {
   return <Button variant="ghost" className="nav" aria-current={selected ? 'page' : undefined} {...props}>
@@ -36,35 +37,44 @@ type SidebarProps = {
   page: string
   gallery: boolean
   mode: string
-  topic: string
   query: string
+  sessions: Summary[]
+  activeId?: number
+  userAvatar?: string | null
+  waiting: boolean
   onQuery: (value: string) => void
   onChat: () => void
+  onSelect: (id: number) => void
   onNewChat: () => void
   onSettings: () => void
   onGallery: () => void
-  onCopy: () => void
+  onRename: (session: Summary) => void
+  onRemove: (session: Summary) => void
+  onClear: () => void
 }
 
-export function AppSidebar({ page, gallery, mode, topic, query, onQuery, onChat, onNewChat, onSettings, onGallery, onCopy }: SidebarProps) {
-  const matches = !query.trim() || topic.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+export function AppSidebar({ page, gallery, mode, query, sessions, activeId, userAvatar, waiting, onQuery, onChat, onSelect,
+  onNewChat, onSettings, onGallery, onRename, onRemove, onClear }: SidebarProps) {
   return <aside id="app-sidebar" className="app-sidebar" aria-label="应用导航">
     <div className="sidebar-top">
-      <Button variant="soft" className="new-chat" onClick={onNewChat}><Icon name="plus" />新建对话</Button>
-      <SearchInput aria-label="搜索当前会话" placeholder="搜索会话" value={query} onChange={event => onQuery(event.target.value)} />
+      <Button variant="soft" className="new-chat" onClick={onNewChat} disabled={waiting}><Icon name="plus" />新建对话</Button>
+      <SearchInput aria-label="搜索会话" placeholder="搜索会话" maxLength={128} value={query} onChange={event => onQuery(event.target.value)} />
     </div>
     <div className="sidebar-list">
-      <h2>会话</h2>
-      {matches ? <div className="conversation-nav">
-        <NavigationItem icon="chat" aria-label="当前对话" selected={page === 'chat'} onClick={onChat}>{topic}</NavigationItem>
-        <DropdownMenu trigger={<IconButton className="conversation-menu" aria-label="会话操作"><Icon name="more" /></IconButton>}
-          items={[{ value: 'copy', label: '复制会话标题', run: onCopy }]} />
-      </div> : <p className="sidebar-empty">没有匹配的会话</p>}
+      <div className="sidebar-list-heading"><h2>会话</h2>{sessions.length > 0 && <Button variant="ghost" onClick={onClear} disabled={waiting}>清空历史</Button>}</div>
+      {sessions.length > 0 ? sessions.map(session => <div className="conversation-nav" key={session.id}>
+        <NavigationItem icon="chat" aria-label={session.id === activeId ? '当前对话' : session.title}
+          title={session.title} selected={session.id === activeId && page === 'chat'} disabled={waiting} onClick={() => onSelect(session.id)}>{session.title}</NavigationItem>
+        <DropdownMenu trigger={<IconButton className="conversation-menu" aria-label={`会话操作 ${session.title}`} disabled={waiting}><Icon name="more" /></IconButton>}
+          items={[{ value: 'rename', label: '重命名会话', run: () => onRename(session) },
+            { value: 'delete', label: '删除会话', run: () => onRemove(session) }]} />
+      </div>) : query.trim() ? <p className="sidebar-empty">没有匹配的会话</p> :
+        <NavigationItem icon="chat" aria-label="当前对话" selected={page === 'chat'} onClick={onChat}>当前对话</NavigationItem>}
     </div>
     <div className="sidebar-bottom">
       {gallery && <NavigationItem icon="gallery" selected={page === 'gallery'} onClick={onGallery}>基础组件</NavigationItem>}
       <NavigationItem icon="settings" selected={page === 'settings'} onClick={onSettings}>设置</NavigationItem>
-      <div className="profile-row"><Avatar user /><div><strong>本地用户</strong><small>{mode}</small></div></div>
+      <div className="profile-row"><Avatar user src={userAvatar ?? undefined} /><div><strong>本地用户</strong><small>{mode}</small></div></div>
     </div>
   </aside>
 }

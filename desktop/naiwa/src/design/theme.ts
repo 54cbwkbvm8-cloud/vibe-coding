@@ -1,6 +1,8 @@
 import tokens from '../../../../app/src/ai_quiz_overlay/ui/design/tokens.json'
 
 export type Theme = 'light' | 'dark' | 'system'
+export type Emphasis = 'light' | 'lighter' | 'faint'
+export type Appearance = { schema_version: 1; theme: Theme; reduced: boolean; emphasis: Emphasis; font_scale: number }
 export const themes: [Theme, string][] = [['light', '浅色'], ['dark', '深色'], ['system', '跟随系统']]
 
 export function resolveTheme(theme: Theme, systemDark: boolean) {

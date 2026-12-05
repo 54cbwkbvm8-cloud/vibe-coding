@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  font: 14px/1.55 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+  font: calc(14px * var(--ui-scale, 1))/1.55 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
   --app-canvas: #faf9f7;
   --app-panel: #fff;
   --app-rail: #f1f0ed;
@@ -75,3 +75,7 @@
   --app-code-comment: #b1afa7;
 }
 :root[data-reduce-motion=yes] { --ui-transition: 0ms; --ui-fade: 0ms; --ui-layout: 0ms; }
+
+:root[data-emphasis=light] { --app-soft-control: color-mix(in srgb, var(--app-panel), var(--app-text) 5%); }
+:root[data-emphasis=lighter] { --app-soft-control: var(--app-well); }
+:root[data-emphasis=faint] { --app-soft-control: color-mix(in srgb, var(--app-panel), var(--app-text) 2%); }

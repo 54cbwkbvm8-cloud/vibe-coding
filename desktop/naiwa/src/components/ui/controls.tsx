@@ -36,10 +36,10 @@ export function Switch({ className, ...props }: ComponentProps<typeof RadixSwitc
   return <RadixSwitch.Root className={cn('ui-switch', className)} {...props}><RadixSwitch.Thumb className="ui-thumb" /></RadixSwitch.Root>
 }
 
-export function Avatar({ user = false, className }: { user?: boolean; className?: string }) {
+export function Avatar({ user = false, className, src }: { user?: boolean; className?: string; src?: string }) {
   return <RadixAvatar.Root className={cn('ui-avatar', className)}>
     {!user && <img src="./naiwa.png" alt="" />}
-    {user && <Icon name="user" />}
+    {user && (src?.startsWith("data:image/png;base64,") ? <img src={src} alt="" /> : <Icon name="user" />)}
   </RadixAvatar.Root>
 }
 

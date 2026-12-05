@@ -52,15 +52,16 @@ try {
     return response.result.value
   }
   const click = async name => {
-    const position = await run(`(() => {
+    const position = await wait(() => run(`(() => {
       const node = Array.from(document.querySelectorAll('button')).find(button =>
         button.textContent.trim() === ${JSON.stringify(name)} || button.getAttribute('aria-label') === ${JSON.stringify(name)});
-      if (!node) return null;
+      if (!node || node.disabled) return null;
       node.scrollIntoView({ block: 'nearest' });
       const bounds = node.getBoundingClientRect();
-      return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-    })()`)
-    assert(position, name)
+      const x = bounds.x + bounds.width / 2;
+      const y = bounds.y + bounds.height / 2;
+      return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`), `clickable control: ${name}`)
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...position, button: 'left', clickCount: 1 })
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...position, button: 'left', clickCount: 1 })
   }
@@ -208,6 +209,7 @@ try {
     }
     await size(470, 460)
     await wait(() => run('innerWidth === 470 && !document.querySelector(".sidebar-slot")'), 'compact layout ready')
+    await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
     await click('切换侧栏')
     await wait(() => run('!!document.querySelector("[role=dialog] .app-sidebar")'), 'narrow drawer')
     await capture('browser-drawer-narrow.png')
@@ -235,12 +237,30 @@ try {
     await delay(500)
     assert.equal(await run('document.querySelector(".assistant:last-child .bubble")?.textContent ?? ""'), before)
     await click('切换侧栏')
+    await wait(() => run('Boolean(document.querySelector("[role=dialog] .app-sidebar"))'), 'drawer available for new conversation')
     await click('新建对话')
+    await wait(() => run('document.querySelectorAll("article").length===0 && Boolean(document.querySelector(".welcome-prompts"))'),
+      'new conversation replaced the previous thread')
     assert.equal(await run('document.querySelectorAll("article").length'), 0)
     await capture('browser-welcome-narrow.png')
     console.log('PASS IME composition, Shift+Enter, stop, no late fragments and new chat')
 
     await size(1120, 780)
+    await wait(() => run('Boolean(document.querySelector(".sidebar-slot")) && document.querySelectorAll(".conversation-nav").length===2'), 'two conversation list entries')
+    await click('会话操作 新对话')
+    await wait(() => run('Boolean(document.querySelector("[role=menuitem]"))'), 'conversation menu opened')
+    await run('Array.from(document.querySelectorAll("[role=menuitem]")).find(el=>el.textContent==="重命名会话").click()')
+    await wait(() => run('Boolean(document.querySelector("input[aria-label=会话标题]"))'), 'rename field opened')
+    await run('document.querySelector("input[aria-label=会话标题]").select()')
+    await cdp('Input.insertText', { text: '合成改名' })
+    await click('保存标题')
+    await wait(() => run('document.querySelector(".chat-header h1")?.textContent==="合成改名"'), 'renamed current conversation')
+    await run('document.querySelector("input[aria-label=搜索会话]").focus()')
+    await cdp('Input.insertText', { text: '合成改名' })
+    await wait(() => run('document.querySelectorAll(".conversation-nav").length===1'), 'search filters other session')
+    await capture('browser-session-search.png')
+    console.log('PASS create, rename and search multiple browser conversations')
+
     const measurements = []
     for (const count of [10, 50, 100, 300]) {
       const trials = []
