@@ -27,7 +27,8 @@ EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
-SCENARIOS = ('pulse', 'smoke', 'windows', 'm3-windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
+M3_WINDOWS = ('m3-windows', 'm3-focus-preview')
+SCENARIOS = ('pulse', 'smoke', 'windows', *M3_WINDOWS, 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'navigation_verified', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
@@ -37,7 +38,7 @@ PROGRESS_EVENTS = {
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
     'm3_sidebar_check', 'm3_shell', 'm3_dom_verified',
-    'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
+    'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
 
@@ -219,6 +220,8 @@ def planned_suite(root, suite, modern, legacy):
         args += ['A', '--window-rounds', '20']
         if suite == 'm3-windows':
             args.append('--m3')
+    elif suite == 'm3-focus-preview':
+        args += ['A', '--m3', '--focus-preview']
     elif suite == 'interaction':
         args += ['C', '--interactive-minutes', '30']
     elif suite == 'navigation':
@@ -300,7 +303,7 @@ class ProbeLog:
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
-        elif name in ('diagnostic_chunk_visible', 'navigation_verified'):
+        elif name in ('diagnostic_chunk_visible', 'navigation_verified', 'window_focus_preview'):
             self.markers.add(name)
         elif name == 'ai_result':
             self.markers.add('ai_' + str(data.get('case')))
@@ -360,6 +363,8 @@ class ProbeLog:
             return False
         if suite == 'navigation' and 'navigation_verified' not in self.markers:
             return False
+        if suite == 'm3-focus-preview' and 'window_focus_preview' not in self.markers:
+            return False
         summary = self.last_summary
         if suite == 'exit-stream-held' and 'diagnostic_chunk_visible' not in self.markers:
             return False
@@ -417,7 +422,7 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with pet_path.open('rb') as pet:
                 journal.update(bundle_pet_sha256=hashlib.file_digest(pet, 'sha256').hexdigest())
-            worker = 'naiwa-ai.exe' if args.suite in (*AI_SUITES, 'm3-windows') else 'm1-python.exe'
+            worker = 'naiwa-ai.exe' if args.suite in (*AI_SUITES, *M3_WINDOWS) else 'm1-python.exe'
             worker_path = bundle / 'sidecars' / 'python' / worker
             if not worker_path.is_file():
                 journal.update(blockers=['candidate_worker_missing'])

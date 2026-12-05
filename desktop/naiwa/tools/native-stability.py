@@ -420,6 +420,13 @@ def run(exe, output, args, sample):
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd),
                               window=smoke.window_snapshot(hwnd))
                     window_combinations(hwnd, process.pid, args.seed)
+                if args.focus_preview:
+                    open_settings(hwnd)
+                    navigate(hwnd, '通用', lambda: smoke.point('唤出时不抢焦点', hwnd),
+                             'Native window settings category did not open')
+                    smoke.activation_checks(hwnd, evidence=output)
+                    assert (output / 'native-passive.png').is_file(), 'Owned passive window capture missing'
+                    event('window_focus_preview', dpi=user.GetDpiForWindow(hwnd), window=smoke.window_snapshot(hwnd))
                 if args.navigation_check:
                     navigation_check(hwnd)
                 if args.idle_minutes:
@@ -524,6 +531,7 @@ def main():
     parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
     parser.add_argument('--diagnostic-hold', action='store_true')
     parser.add_argument('--navigation-check', action='store_true')
+    parser.add_argument('--focus-preview', action='store_true')
     parser.add_argument('--m3', action='store_true')
     args = parser.parse_args()
     M3 = args.m3

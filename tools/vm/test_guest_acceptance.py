@@ -104,6 +104,18 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"soak_complete","scenario":"interaction","elapsed_seconds":1800}')
             self.assertTrue(log.verified('interaction'))
 
+    def test_passive_focus_preview_requires_screen_capture_marker(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, options = planned_suite(root, 'm3-focus-preview', root / 'bundle', None)
+            self.assertEqual(path.name, 'native-stability.py')
+            self.assertEqual(options[-3:], ['A', '--m3', '--focus-preview'])
+            log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+            log.process('{"event":"run_summary","requested":1,"passed":1,"failed":0}')
+            self.assertFalse(log.verified('m3-focus-preview'))
+            log.process('{"event":"window_focus_preview","dpi":192}')
+            self.assertTrue(log.verified('m3-focus-preview'))
+
     def test_ai_acceptance_requires_full_run_and_recovery_evidence(self):
         with TemporaryDirectory() as tmp:
             log = ProbeLog(StringIO(), Journal(Path(tmp), {'id': 'b' * 32}))
