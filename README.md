@@ -2,7 +2,7 @@
 
 Windows 桌面 AI 助手与桌宠的融合实验，让对话窗口、Python 工作进程和 C# 桌宠在同一桌面会话中协作。
 
-**开发预览 · M2（2026-12-05）**：Tauri 新版已接通原 DeepSeek Provider，并通过阶段约定的 Windows 虚拟机验收。当前不是稳定版；真实付费 API、物理 x64 及混合 DPI 仍未验。
+**开发预览 · M3（2026-12-05）**：完成富文本对话、响应式布局与外观组件的阶段验收。当前不是稳定版；真实付费 API、物理 x64 及混合 DPI 仍未验。
 
 [下载与历史版本](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases) · [开发时间线](DEVELOPMENT_HISTORY.md) · [路线图](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
@@ -11,6 +11,7 @@ Windows 桌面 AI 助手与桌宠的融合实验，让对话窗口、Python 工�
 | 模块 | 进度 |
 | --- | --- |
 | 桌面窗口 | Tauri/React 壳提供窗口显隐、紧凑模式、托盘和快捷键；Windows 虚拟机有实际原生验证 |
+| 对话界面 | 支持受限 Markdown、代码高亮、公式和表格；浅色、深色、跟随系统与减少动画 |
 | Python 桥接 | PySide6 与冻结 Python 服务共用 DeepSeek Provider；Tauri 支持流式回复、取消及失败后恢复，当前会话仅在内存保留 |
 | C# 桌宠 | 经命名管道接入原桌宠基线，验证身份握手、显隐、重连及退出 |
 | 原版助手 | Python 3.11 / PySide6 的 Windows 全局助手另有 [v1.0.0 源码归档](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/v1.0.0) |
@@ -43,7 +44,7 @@ npm run build
 
 ## 质量与边界
 
-Windows 虚拟机记录了新版原生短测、30 分钟（110 轮）隔离交互与最终测试包的启动、缺少凭据和退出检查，见 [M2 阶段报告](docs/baseline/migration/m2/REPORT.md)。长测使用模拟 HTTP，不等于真实付费 API 验收；Windows 实机、混合 DPI 等仍待验证。
+Windows 虚拟机记录了新版原生短测、30 分 34 秒（237 个正式 Provider 回环请求）隔离交互与最终测试包的启动、缺少凭据和退出检查，窗口矩阵完成 20/20 轮和 3/3 组固定种子，详见 [M3 阶段报告](docs/baseline/migration/m3/REPORT.md)。长测使用模拟 HTTP，不等于真实付费 API 验收；Windows 实机、混合 DPI 等仍待验证。
 
 GitHub 只保存经过审核的副本；未发布的原始截图、录像、测试日志和本机脚本保留在本地。旧历史中的机器路径可能已脱敏，这些历史探针不能直接当通用脚本使用。
 
