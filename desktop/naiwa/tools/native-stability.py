@@ -42,15 +42,21 @@ def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
         return
     if M3:
         def target():
-            coords = smoke.point(control, hwnd, scroll=True)
-            return coords if coords and smoke.root_hit(coords) == hwnd else None
+            coords = smoke.point(control, hwnd, scroll=True, clickable=True)
+            return coords if coords and user.GetForegroundWindow() == hwnd and smoke.root_hit(coords) == hwnd else None
 
-        smoke.click(*smoke.wait_for(target, f'Owned navigation control not hit: {control}'))
+        coords = smoke.wait_for(target, f'Owned navigation control not hit: {control}')
+        event('navigation_target', control=control, coordinates=coords, window=smoke.window_snapshot(hwnd))
+        smoke.click_owned_control(hwnd, coords)
     else:
         smoke.invoke_named(control, hwnd)
     try:
         smoke.wait_for(arrived, failure, timeout=5)
     except AssertionError:
+        if M3:
+            event('navigation_unconfirmed', control=control,
+                  control_exists=bool(smoke.point(control, hwnd, exists=True)),
+                  window=smoke.window_snapshot(hwnd))
         # Independently focus the real navigation control before sending Enter.
         smoke.wait_for(lambda: smoke.point(control, hwnd, focus_target=True),
                        f'Navigation control did not receive focus: {control}')

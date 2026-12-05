@@ -79,6 +79,7 @@ TOPMOST = 0x8
 UIA = r'''
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+if(__CLICKABLE__){Add-Type -AssemblyName WindowsBase}
 $root=if(__HANDLE__){[Windows.Automation.AutomationElement]::FromHandle([IntPtr]__HANDLE__)}else{[Windows.Automation.AutomationElement]::RootElement}
 $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'__NAME__')
 $fallback=$null
@@ -145,6 +146,21 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
        Write-Output '0|0'
        return
      }
+   }
+   continue
+ }
+ if(__CLICKABLE__){
+   if(!$node.Current.IsEnabled -or !$node.Current.IsKeyboardFocusable){continue}
+   $position = New-Object System.Windows.Point
+   if(!$node.TryGetClickablePoint([ref]$position)){continue}
+   $hit=[Windows.Automation.AutomationElement]::FromPoint($position)
+   $walker=[Windows.Automation.TreeWalker]::RawViewWalker
+   while($hit -and !$hit.Equals($node) -and $hit.Current.ProcessId -eq $node.Current.ProcessId){
+     $hit=$walker.GetParent($hit)
+   }
+   if($hit -and $hit.Equals($node)){
+     Write-Output ('{0}|{1}' -f ([int]$position.X),([int]$position.Y))
+     return
    }
    continue
  }
@@ -266,7 +282,7 @@ def sample_motion(hwnd, output, name, seconds):
 
 
 def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=False, select=False,
-          focused=False, exists=False, focus_target=False, value=None, set_value=None):
+          focused=False, exists=False, focus_target=False, value=None, set_value=None, clickable=False):
     script = (
         UIA.replace('__HANDLE__', str(hwnd or 0))
         .replace('__NAME__', name.replace("'", "''"))
@@ -280,6 +296,7 @@ def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=Fal
         .replace('__MATCH_VALUE__', '$true' if value is not None else '$false')
         .replace('__VALUE__', (set_value or value or '').replace("'", "''"))
         .replace('__FOCUS_TARGET__', '$true' if focus_target else '$false')
+        .replace('__CLICKABLE__', '$true' if clickable else '$false')
         .replace('__SELECT__', '$true' if select else '$false')
     )
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
@@ -362,7 +379,7 @@ class Input(ctypes.Structure):
 def click_owned_control(hwnd, coordinates):
     x, y = coordinates
     if root_hit(coordinates) != hwnd:
-        raise AssertionError('The title control is covered by another window')
+        raise AssertionError('The target control is covered by another window')
     left, top, width, height = (user.GetSystemMetrics(code) for code in (76, 77, 78, 79))
     assert width > 1 and height > 1 and left <= x < left+width and top <= y < top+height
     normalized_x = round((x-left) * 65535 / (width-1))
