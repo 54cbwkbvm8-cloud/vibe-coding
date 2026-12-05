@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$PackageDirectory,
-    [ValidateSet('M3','M4')][string]$Phase='M3'
+    [ValidateSet('M3','M4','M4.1')][string]$Phase='M3'
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
