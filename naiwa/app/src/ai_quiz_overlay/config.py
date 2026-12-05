@@ -495,11 +495,13 @@ def _parse_persona(raw: object) -> PersonaConfig:
     return PersonaConfig(strength, style, prompt)
 
 
-def load_config(path: Path | None = None) -> AppConfig:
-    """读取配置；文件不存在时创建一个默认配置文件。"""
+def load_config(path: Path | None = None, *, persist: bool = True) -> AppConfig:
+    """读取配置。只读调用沿用同一套默认值及迁移逻辑。"""
     config_path = path or get_config_path()
 
     if not config_path.exists():
+        if not persist:
+            return AppConfig()
         _write_default_config(config_path)
 
     try:
@@ -1011,7 +1013,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         quick_follow_work_mode=quick_follow_work_mode,
         personalization=personalization,
     )
-    if needs_migration:
+    if needs_migration and persist:
         backup_path = config_path.with_name("config.json.v1.bak")
         if not backup_path.exists():
             try:

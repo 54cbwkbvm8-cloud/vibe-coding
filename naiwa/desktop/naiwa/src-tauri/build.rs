@@ -1,7 +1,9 @@
 fn main() {
     let commands = &[
-        "fixture_stream",
-        "fixture_cancel",
+        "ai_start",
+        "ai_cancel",
+        "ai_status",
+        "ai_save_key",
         "window_policy",
         "window_options",
         "pet_demo",
@@ -13,5 +15,5 @@ fn main() {
             .windows_attributes(tauri_build::WindowsAttributes::new().window_icon_path("app.ico"));
     }
     tauri_build::try_build(attributes)
-        .expect("M1 application permission or resource configuration failed");
+        .expect("Naiwa application permission or resource configuration failed");
 }

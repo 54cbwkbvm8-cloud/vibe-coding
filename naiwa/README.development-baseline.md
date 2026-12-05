@@ -75,3 +75,6 @@ dotnet build pet-src\源码\奶蛙桌宠.csproj -c Release
 - 自动测试只使用假数据、本地模拟和临时目录。
 - 日志只记录事件名与状态码，不记录问题、回答、图片、音频、转写文本或完整网址。
 - `vendor/` 与 180 MB 素材永不进入 git；提交前用 `tools/check_large_files.sh` 检查。
+## M2 现代版 AI 服务
+
+新版 Tauri 的文本聊天走独立 Python AI 进程，和原版 PySide6 共用 DeepSeek Provider。配置和凭据沿用原版：有效的原设置只读继承，主动输入新 Key 时由 Python 通过 DPAPI 保存。[协议与限制](docs/AI_SERVICE_PROTOCOL.md) · [迁移进度](docs/PROGRESS.md)

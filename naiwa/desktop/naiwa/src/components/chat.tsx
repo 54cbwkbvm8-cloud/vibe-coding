@@ -20,6 +20,7 @@ export function ChatBubble({ message }: { message: Message }) {
 type ComposerProps = {
   draft: string
   busy: boolean
+  stopping?: boolean
   invalid: boolean
   onDraft: (draft: string) => void
   onSend: (event: FormEvent) => void
@@ -29,7 +30,7 @@ type ComposerProps = {
   children?: ReactNode
 }
 
-export function Composer({ draft, busy, invalid, onDraft, onSend, onStop, onIntent, editor, children }: ComposerProps) {
+export function Composer({ draft, busy, stopping, invalid, onDraft, onSend, onStop, onIntent, editor, children }: ComposerProps) {
   return <form className="composer column flex items-end gap-2" onSubmit={onSend}>
     <Textarea ref={editor} aria-label="输入你的问题" placeholder="输入你的问题" rows={2} maxLength={2000}
       aria-invalid={invalid} value={draft} onPointerDown={onIntent} onChange={event => onDraft(event.target.value)} onKeyDown={event => {
@@ -39,7 +40,7 @@ export function Composer({ draft, busy, invalid, onDraft, onSend, onStop, onInte
         }
       }} />
     {children}
-    {busy ? <IconButton className="send" aria-label="停止生成" onClick={onStop}><Icon name="stop" /></IconButton>
+    {busy || stopping ? <IconButton className="send" aria-label="停止生成" disabled={stopping} onClick={onStop}><Icon name="stop" /></IconButton>
       : <IconButton type="submit" className="send" aria-label="发送" disabled={!draft.trim() || invalid}><Icon name="arrow" /></IconButton>}
   </form>
 }

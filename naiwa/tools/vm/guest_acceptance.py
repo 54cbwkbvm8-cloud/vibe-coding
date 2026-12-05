@@ -21,12 +21,13 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production')
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
-SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS)
+SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'navigation_verified', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
@@ -34,6 +35,7 @@ PROGRESS_EVENTS = {
     'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
+    'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_production_boundary',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
 }
 
@@ -59,7 +61,7 @@ def classify(state, returncode, verified):
 
 
 def transferable_reason(message):
-    return 'See locally scoped diagnostics' if re.search(r'(:[\\/]|\\\\|/Users/LOCAL_USER', message) else message[:400]
+    return 'See locally scoped diagnostics' if re.search(r'(:[\\/]|\\\\|/Users/)', message) else message[:400]
 
 
 def tracked_identity(pid, creation, observed):
@@ -105,6 +107,13 @@ def mirror_progress(source, target):
                 shutil.copyfile(events, temporary)
                 os.replace(temporary, target / events.name)
         atomic_json(target / name, record)
+    for name in ('ai-stream-light.png', 'ai-stream-dark.png', 'ai-context.png', 'ai-error.png', 'ai-recover.png',
+                 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
+        image = source / 'captures' / name
+        if image.is_file() and image.stat().st_size <= 8 * 1024 * 1024:
+            stash = target / ('.' + name + '.tmp')
+            shutil.copyfile(image, stash)
+            os.replace(stash, target / name)
     return True
 
 
@@ -192,6 +201,11 @@ def planned_suite(root, suite, modern, legacy):
     tools = repo / 'desktop/naiwa/tools'
     if suite == 'smoke':
         return tools / 'native-smoke.py', [modern, root / 'captures']
+    if suite in AI_SUITES:
+        options = ['--minutes', '30'] if suite == 'ai-soak' else []
+        if suite == 'ai-production':
+            options += ['--production', '--pet']
+        return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
     if suite == 'windows':
         args += ['A', '--window-rounds', '20']
@@ -221,6 +235,7 @@ class ProbeLog:
         self.soak_seconds = 0
         self.exit_mode = None
         self.exit_clean = False
+        self.ai_iterations = {}
 
     def write_event(self, data):
         with (self.journal.root / 'events.jsonl').open('a', encoding='utf-8') as evidence:
@@ -277,6 +292,20 @@ class ProbeLog:
             self.last_summary = data
         elif name in ('diagnostic_chunk_visible', 'navigation_verified'):
             self.markers.add(name)
+        elif name == 'ai_result':
+            self.markers.add('ai_' + str(data.get('case')))
+        elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary'):
+            self.markers.add(name)
+        elif name == 'ai_exit' and data.get('clean') is True:
+            observed = data.get('observed', ())
+            if all(item['state'] == 'exited' for item in observed) and {
+                item['component'] for item in observed
+            } >= {'tauri', 'webview2', 'python', 'pet'}:
+                self.markers.add(name)
+        elif name == 'ai_iteration':
+            self.ai_iterations[data.get('iteration')] = data.get('case')
+        elif name == 'ai_soak':
+            self.soak_seconds = data.get('elapsed_seconds', 0)
         elif name == 'exit_mode':
             self.exit_mode = data.get('mode')
         elif name == 'lifecycle':
@@ -293,6 +322,17 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
+        if suite == 'ai-production':
+            return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
+        if suite == 'ai-probe':
+            required = {'ai_ready', 'ai_pet', 'ai_complete', 'ai_context', 'ai_cancel', 'ai_http_error',
+                        'ai_recovery', 'ai_exit'}
+            return self.markers >= required
+        if suite == 'ai-soak':
+            outcomes = set(self.ai_iterations.values())
+            return (self.markers >= {'ai_ready', 'ai_pet', 'ai_exit'} and self.soak_seconds >= 1800
+                    and len(self.ai_iterations) >= 30 and 'answer' in outcomes and len(outcomes) >= 2
+                    and set(self.ai_iterations) == set(range(1, len(self.ai_iterations) + 1)))
         if suite in LEGACY_CYCLES:
             return self.markers >= {'legacy_cycles_' + str(LEGACY_CYCLES[suite]), 'legacy_exit'}
         if suite == 'smoke':
@@ -361,7 +401,8 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with pet_path.open('rb') as pet:
                 journal.update(bundle_pet_sha256=hashlib.file_digest(pet, 'sha256').hexdigest())
-            worker_path = bundle / 'sidecars' / 'python' / 'm1-python.exe'
+            worker = 'naiwa-ai.exe' if args.suite in AI_SUITES else 'm1-python.exe'
+            worker_path = bundle / 'sidecars' / 'python' / worker
             if not worker_path.is_file():
                 journal.update(blockers=['candidate_worker_missing'])
                 return 'environment_blocked', None, False

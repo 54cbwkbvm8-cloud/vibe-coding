@@ -1,4 +1,4 @@
-"""Read PE machine and subsystem and hash only the intended M1 portable tree."""
+"""Read PE machine and subsystem and hash only the intended portable tree."""
 from __future__ import annotations
 
 import argparse
@@ -30,11 +30,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', type=Path)
     parser.add_argument('--fixtures-only', action='store_true')
+    parser.add_argument('--worker', choices=('m1-python.exe', 'naiwa-ai.exe'), default='m1-python.exe')
     args = parser.parse_args()
     paths = sorted(path for path in args.stage.rglob('*') if path.is_file())
     rejected = []
     executables = {
-        'sidecars/python/m1-python.exe': 3,
+        f'sidecars/python/{args.worker}': 3,
         'sidecars/pet/奶蛙桌宠.exe': 2,
     }
     if not args.fixtures_only:
