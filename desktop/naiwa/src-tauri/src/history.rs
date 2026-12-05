@@ -22,7 +22,7 @@ struct Store {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Open,
+    Open {},
     List {
         query: String,
     },
@@ -45,7 +45,7 @@ pub enum Action {
     Delete {
         id: u32,
     },
-    Clear,
+    Clear {},
     Preferences {
         enabled: bool,
         restore_last: bool,
@@ -225,7 +225,7 @@ impl Store {
 
     fn apply(&mut self, action: Action) -> Result<Reply, Error> {
         match action {
-            Action::Open => self.workspace(),
+            Action::Open {} => self.workspace(),
             Action::Preferences {
                 enabled,
                 restore_last,
@@ -312,7 +312,7 @@ impl Store {
                 }
                 self.workspace()
             }
-            Action::Clear => {
+            Action::Clear {} => {
                 self.db()
                     .execute("DELETE FROM conversations", [])
                     .map_err(db_error)?;
@@ -448,16 +448,7 @@ fn put(db: &mut Connection, id: u32, revision: u32, messages: &[Message]) -> Res
 
 #[tauri::command]
 pub async fn chat_history(app: AppHandle, action: Action) -> Result<Reply, Error> {
-    // Resolve the same per-process local profile as the native window tests.
-    let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
-    let directory = match local {
-        Some(path) if path.is_absolute() => path.join("NaiwaModern"),
-        Some(_) => return Err(Error::HistoryStorage),
-        None => app
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| Error::HistoryStorage)?,
-    };
+    let directory = crate::ui_preferences::directory(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let history = app.state::<History>();
         let mut guard = history.0.lock().map_err(|_| Error::HistoryStorage)?;
@@ -615,7 +606,7 @@ mod tests {
         assert!(list(store.db(), "合成").unwrap().is_empty());
         let second = create(&mut store);
         assert_ne!(id, second);
-        store.apply(Action::Clear).unwrap();
+        store.apply(Action::Clear {}).unwrap();
         assert!(list(store.db(), "").unwrap().is_empty());
     }
 
@@ -648,5 +639,45 @@ mod tests {
         assert!(store.enabled);
         other.execute_batch("ROLLBACK").unwrap();
         assert_eq!(session(store.db(), id).unwrap().summary.revision, 1);
+    }
+
+    #[test]
+    fn synthetic_workspace_timings() {
+        use std::time::Instant;
+        for count in [10, 100, 1000] {
+            let fixture = Fixture::new();
+            let mut store = Store::open(&fixture.path()).unwrap();
+            store.preferences(true, true).unwrap();
+            let db = store.db();
+            let transaction = db.transaction().unwrap();
+            for id in 1..=count {
+                transaction.execute(
+                    "INSERT INTO conversations (id,title,mode,model) VALUES (?1,?2,'quiz','fixture')",
+                    params![id, format!("合成会话 {id}")],
+                ).unwrap();
+            }
+            transaction.commit().unwrap();
+            let messages: Vec<Message> = (1..=300)
+                .map(|id| Message {
+                    id,
+                    author: if id % 2 == 0 { "assistant" } else { "user" }.to_owned(),
+                    body: format!("合成正文 {id}"),
+                    status: "completed".to_owned(),
+                })
+                .collect();
+            let began = Instant::now();
+            put(db, count, 0, &messages).unwrap();
+            let write_ms = began.elapsed().as_secs_f64() * 1000.0;
+            let began = Instant::now();
+            assert_eq!(list(db, "").unwrap().len(), count as usize);
+            let list_ms = began.elapsed().as_secs_f64() * 1000.0;
+            let began = Instant::now();
+            assert_eq!(list(db, "合成正文 300").unwrap().len(), 1);
+            let search_ms = began.elapsed().as_secs_f64() * 1000.0;
+            let began = Instant::now();
+            assert_eq!(session(db, count).unwrap().messages.len(), 300);
+            let open_ms = began.elapsed().as_secs_f64() * 1000.0;
+            println!("M4_HISTORY sessions={count} write_ms={write_ms:.3} list_ms={list_ms:.3} search_ms={search_ms:.3} open_ms={open_ms:.3}");
+        }
     }
 }

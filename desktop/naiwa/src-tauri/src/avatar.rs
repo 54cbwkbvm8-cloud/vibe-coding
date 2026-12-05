@@ -42,11 +42,11 @@ struct Draft {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
-    Load,
-    Pick,
+    Load {},
+    Pick {},
     Save { token: String, crop: Crop },
     Discard { token: String },
-    Reset,
+    Reset {},
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -82,13 +82,9 @@ pub async fn profile_avatar(
         return Err(Error::Identity);
     }
     let _request = store.request.try_lock().map_err(|_| Error::Busy)?;
-    let directory = window
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| Error::Io)?
-        .join("personalization");
+    let directory = crate::ui_preferences::directory(window.app_handle())?.join("personalization");
     let draft = Arc::clone(&store.draft);
-    let selected = if matches!(request, Request::Pick) {
+    let selected = if matches!(request, Request::Pick {}) {
         let mut paths = pick_avatar(window).await?;
         paths.pop()
     } else {
@@ -125,10 +121,10 @@ fn apply(
     selected: Option<PathBuf>,
 ) -> Result<Reply, Error> {
     match request {
-        Request::Load => Ok(Reply::Current {
+        Request::Load {} => Ok(Reply::Current {
             image: load(directory)?,
         }),
-        Request::Pick => {
+        Request::Pick {} => {
             *draft = None;
             if let Some(path) = selected {
                 stage(draft, &path)
@@ -155,7 +151,7 @@ fn apply(
             }
             Ok(Reply::Dismissed)
         }
-        Request::Reset => {
+        Request::Reset {} => {
             match fs::remove_file(directory.join(AVATAR_FILE)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -443,7 +439,7 @@ mod tests {
         write_master(directory, &new_image).unwrap();
         assert_ne!(fs::read(&path).unwrap(), original);
         assert_eq!(directory.read_dir().unwrap().count(), 1);
-        apply(directory, &mut draft, Request::Reset, None).unwrap();
+        apply(directory, &mut draft, Request::Reset {}, None).unwrap();
         assert!(load(directory).unwrap().is_none());
         assert_eq!(directory.read_dir().unwrap().count(), 0);
     }

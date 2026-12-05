@@ -260,57 +260,62 @@ try {
     await wait(() => run('document.querySelectorAll(".conversation-nav").length===1'), 'search filters other session')
     await capture('browser-session-search.png')
     console.log('PASS create, rename and search multiple browser conversations')
+    if (mode === '--m4-functional') {
+      assert.deepEqual(errors, [])
+      await writeFile(join(output, 'functional-result.json'), JSON.stringify({ classification: 'PASS', groups: 6, browser: 'Chromium' }) + '\n')
+    } else {
 
-    const measurements = []
-    for (const count of [10, 50, 100, 300]) {
-      const trials = []
-      for (let trial = 0; trial < 3; trial++) {
-        await navigate(`?messages=${count}&trial=${trial}`)
-        await wait(() => run(`document.querySelectorAll('article').length===${count} && document.querySelectorAll('math').length===${count}`), 'fully rendered conversation')
-        await run('document.querySelector(".conversation").scrollTop=0')
-        await wait(() => run('!!document.querySelector("button[aria-label=回到底部]")'), 'reading-away state')
-        const sample = await run(`new Promise(resolve => {
-          const scroller=document.querySelector('.conversation'); const intervals=[]; let previous;
-          function frame(now) {
-            if(previous!==undefined) intervals.push(now-previous);
-            previous=now; scroller.scrollTop+=24;
-            if(intervals.length<50)requestAnimationFrame(frame); else resolve({
-              count:${count}, paint:performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
-              frame_median:intervals.sort((a,b)=>a-b)[25], frame_p95:intervals[47]
-            });
-          }
-          requestAnimationFrame(frame);
-        })`)
-        trials.push(sample)
+      const measurements = []
+      for (const count of [10, 50, 100, 300]) {
+        const trials = []
+        for (let trial = 0; trial < 3; trial++) {
+          await navigate(`?messages=${count}&trial=${trial}`)
+          await wait(() => run(`document.querySelectorAll('article').length===${count} && document.querySelectorAll('math').length===${count}`), 'fully rendered conversation')
+          await run('document.querySelector(".conversation").scrollTop=0')
+          await wait(() => run('!!document.querySelector("button[aria-label=回到底部]")'), 'reading-away state')
+          const sample = await run(`new Promise(resolve => {
+            const scroller=document.querySelector('.conversation'); const intervals=[]; let previous;
+            function frame(now) {
+              if(previous!==undefined) intervals.push(now-previous);
+              previous=now; scroller.scrollTop+=24;
+              if(intervals.length<50)requestAnimationFrame(frame); else resolve({
+                count:${count}, paint:performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
+                frame_median:intervals.sort((a,b)=>a-b)[25], frame_p95:intervals[47]
+              });
+            }
+            requestAnimationFrame(frame);
+          })`)
+          trials.push(sample)
+        }
+        measurements.push({ count, trials })
+        await click('回到底部')
+        await wait(() => run('!document.querySelector("button[aria-label=回到底部]")'), 'latest reply')
       }
-      measurements.push({ count, trials })
-      await click('回到底部')
-      await wait(() => run('!document.querySelector("button[aria-label=回到底部]")'), 'latest reply')
+      await navigate('?messages=0')
+      await click('设置')
+      await wait(() => run('!!document.querySelector("[role=switch]")'), 'appearance for motion')
+      await run('document.querySelector("[role=switch]").click()')
+      await wait(() => run('document.documentElement.dataset.reduceMotion==="no"'), 'motion restored')
+      const times = []
+      for (const [name, check] of [['浅色', 'document.documentElement.dataset.theme==="light"'],
+        ['深色', 'document.documentElement.dataset.theme==="dark"'], ['当前对话', '!!document.querySelector(".chat-pane")']]) {
+        const started = performance.now()
+        await click(name)
+        await wait(() => run(check), name)
+        times.push({ action: name, observation_upper_ms: Number((performance.now()-started).toFixed(1)) })
+      }
+      // Interrupt the live sidebar transition twice and measure its final position.
+      await run(`(() => {const button=document.querySelector('[aria-label="切换侧栏"]');
+        button.click(); setTimeout(() => button.click(),32); setTimeout(() => button.click(),65);})()`)
+      await wait(() => run('document.querySelector(".sidebar-slot").dataset.open==="false" && document.querySelector(".sidebar-slot").getBoundingClientRect().width===0'), 'interrupted sidebar asserted closed')
+      await click('切换侧栏')
+      await wait(() => run('document.querySelector(".sidebar-slot").getBoundingClientRect().width>=223'), 'sidebar restored')
+      await writeFile(join(output, 'browser-transition-observations.json'), JSON.stringify(times, null, 2))
+      console.log('PASS sidebar transition interruption and timed visible page/theme changes')
+      await writeFile(join(output, 'browser-performance.json'), JSON.stringify(measurements, null, 2))
+      assert.deepEqual(errors, [])
+      console.log('PASS 10/50/100/300 message renders, scrolling and no browser exceptions')
     }
-    await navigate('?messages=0')
-    await click('设置')
-    await wait(() => run('!!document.querySelector("[role=switch]")'), 'appearance for motion')
-    await run('document.querySelector("[role=switch]").click()')
-    await wait(() => run('document.documentElement.dataset.reduceMotion==="no"'), 'motion restored')
-    const times = []
-    for (const [name, check] of [['浅色', 'document.documentElement.dataset.theme==="light"'],
-      ['深色', 'document.documentElement.dataset.theme==="dark"'], ['当前对话', '!!document.querySelector(".chat-pane")']]) {
-      const started = performance.now()
-      await click(name)
-      await wait(() => run(check), name)
-      times.push({ action: name, observation_upper_ms: Number((performance.now()-started).toFixed(1)) })
-    }
-    // Interrupt the live sidebar transition twice and measure its final position.
-    await run(`(() => {const button=document.querySelector('[aria-label="切换侧栏"]');
-      button.click(); setTimeout(() => button.click(),32); setTimeout(() => button.click(),65);})()`)
-    await wait(() => run('document.querySelector(".sidebar-slot").dataset.open==="false" && document.querySelector(".sidebar-slot").getBoundingClientRect().width===0'), 'interrupted sidebar asserted closed')
-    await click('切换侧栏')
-    await wait(() => run('document.querySelector(".sidebar-slot").getBoundingClientRect().width>=223'), 'sidebar restored')
-    await writeFile(join(output, 'browser-transition-observations.json'), JSON.stringify(times, null, 2))
-    console.log('PASS sidebar transition interruption and timed visible page/theme changes')
-    await writeFile(join(output, 'browser-performance.json'), JSON.stringify(measurements, null, 2))
-    assert.deepEqual(errors, [])
-    console.log('PASS 10/50/100/300 message renders, scrolling and no browser exceptions')
   }
 } finally {
   ws?.close()

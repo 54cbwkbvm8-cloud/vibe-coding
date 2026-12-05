@@ -24,7 +24,7 @@ LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 M4_TRAY_RECOVERY = 'm4-tray-recovery'
 TRAY_RECOVERY_ROUNDS = 5
 AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual',
-             'm3-dom-soak', M4_TRAY_RECOVERY)
+             'm3-dom-soak', 'm4-production', M4_TRAY_RECOVERY)
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -209,7 +209,7 @@ def planned_suite(root, suite, modern, legacy):
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
         options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
-        if suite.startswith('m3-') or suite == M4_TRAY_RECOVERY:
+        if suite.startswith(('m3-', 'm4-')):
             options.append('--m3')
         if suite == M4_TRAY_RECOVERY:
             options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS)]
@@ -217,7 +217,7 @@ def planned_suite(root, suite, modern, legacy):
             options.append('--visual')
         if suite == 'm3-dom-soak':
             options.append('--dom-soak')
-        if suite in ('ai-production', 'm3-production'):
+        if suite in ('ai-production', 'm3-production', 'm4-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
@@ -351,7 +351,7 @@ class ProbeLog:
         if suite == M4_TRAY_RECOVERY:
             return (self.markers >= {'ai_ready', 'ai_pet', 'ai_recovery', 'ai_exit'}
                     and self.tray_recovery_rounds == list(range(1, TRAY_RECOVERY_ROUNDS + 1)))
-        if suite in ('ai-production', 'm3-production'):
+        if suite in ('ai-production', 'm3-production', 'm4-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
         if suite == 'm3-visual':
             return self.markers >= {'ai_ready', 'ai_complete', 'ai_pet', 'm3_shell', 'ai_exit'}

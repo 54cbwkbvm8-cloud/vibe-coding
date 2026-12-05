@@ -150,11 +150,11 @@ struct Frame {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SettingsAction {
-    Get,
+    Get {},
     Update { settings: SettingsInput },
-    Reset,
-    DeleteKey,
-    TestConnection,
+    Reset {},
+    DeleteKey {},
+    TestConnection {},
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -332,7 +332,7 @@ impl AiService {
         action: SettingsAction,
     ) -> Result<Option<SettingsData>, SettingsError> {
         let (operation, fields, expected, budget) = match action {
-            SettingsAction::Get => ("settings_get", None, "settings", START_LIMIT),
+            SettingsAction::Get {} => ("settings_get", None, "settings", START_LIMIT),
             SettingsAction::Update { settings } => {
                 if settings.schema_version != 1
                     || settings.model.is_empty()
@@ -347,9 +347,9 @@ impl AiService {
                 }
                 ("settings_update", Some(settings), "settings", START_LIMIT)
             }
-            SettingsAction::Reset => ("settings_reset", None, "settings", START_LIMIT),
-            SettingsAction::DeleteKey => ("delete_key", None, "deleted", START_LIMIT),
-            SettingsAction::TestConnection => (
+            SettingsAction::Reset {} => ("settings_reset", None, "settings", START_LIMIT),
+            SettingsAction::DeleteKey {} => ("delete_key", None, "deleted", START_LIMIT),
+            SettingsAction::TestConnection {} => (
                 "test_connection",
                 None,
                 "connection_tested",

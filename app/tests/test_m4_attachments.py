@@ -111,7 +111,7 @@ class ModernAttachmentTests(unittest.TestCase):
                 r"C:\folder\synthetic.txt:other.txt",
             )
         with patch.object(attachment_worker.subprocess, "Popen") as launch:
-            results = m4_attachments.parse_selected_attachments(inputs)
+            results = [m4_attachments.parse_selected_attachment(path) for path in inputs]
         self.assertEqual([result.error_code for result in results], ["invalid_path"] * len(inputs))
         launch.assert_not_called()
 

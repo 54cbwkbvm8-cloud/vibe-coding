@@ -90,10 +90,10 @@ impl Preview {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Choose,
+    Choose {},
     Parse { id: u32 },
     Remove { id: u32 },
-    Clear,
+    Clear {},
     Authorize { ids: Vec<u32> },
 }
 
@@ -149,7 +149,7 @@ pub async fn attachment_manage(
         return Err(Error::Cancelled);
     }
     match action {
-        Action::Choose => {
+        Action::Choose {} => {
             let selected = file_picker::select_files(
                 window.clone(),
                 "选择要分析的本地文件",
@@ -268,7 +268,7 @@ pub async fn attachment_manage(
             deck.authorized.clear();
             Ok(deck.list())
         }
-        Action::Clear => {
+        Action::Clear {} => {
             let mut deck = state.0.lock().map_err(|_| Error::Io)?;
             if let Some((_, sender)) = deck.running.as_mut() {
                 if let Some(sender) = sender.take() {

@@ -45,7 +45,7 @@ impl Appearance {
     }
 }
 
-fn directory(app: &AppHandle) -> Result<PathBuf, Error> {
+pub(crate) fn directory(app: &AppHandle) -> Result<PathBuf, Error> {
     match std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         Some(path) if path.is_absolute() => Ok(path.join("NaiwaModern")),
         Some(_) => Err(Error::Io),
