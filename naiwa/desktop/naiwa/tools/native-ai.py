@@ -47,13 +47,33 @@ def wait_text(hwnd, name):
     smoke.wait_for(lambda: present(hwnd, name), f'Native AI control or text unavailable: {name}')
 
 
-def new_chat(hwnd, previous=None):
-    stability.navigate(hwnd, '新建对话', lambda: (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
-                                and (previous is None or not (present(hwnd, previous) or present(hwnd, '你')))),
-                       'Previous answer was not cleared', invoke_even_if_arrived=True)
+def click_owned(hwnd, label):
+    def owned_point():
+        point = smoke.point(label, hwnd, scroll=True, clickable=stability.M3)
+        return point if point and smoke.root_hit(point) == hwnd else None
+
+    coordinates = smoke.wait_for(owned_point, f'Could not positively locate {label} in the app window')
+    if stability.M3:
+        smoke.click_owned_control(hwnd, coordinates)
+    else:
+        smoke.click(*coordinates)
 
 
-def enter_question(hwnd, text, stop):
+def new_chat(hwnd, previous=None, *, semantic=False):
+    def cleared():
+        return (stability.chat_active(hwnd) and not present(hwnd, SUCCESS)
+                and (previous is None or not (present(hwnd, previous) or present(hwnd, '你'))))
+
+    if semantic:
+        smoke.invoke_named('新建对话', hwnd)
+        smoke.wait_for(cleared, 'Previous answer was not cleared by the accessibility operation')
+    else:
+        stability.navigate(hwnd, '新建对话', cleared, 'Previous answer was not cleared', invoke_even_if_arrived=True)
+
+
+def enter_question(hwnd, text, stop, *, pointer=None):
+    if pointer is None:
+        pointer = stability.M3
     editor = '输入你的问题'
     def focused():
         return smoke.user.GetForegroundWindow() == hwnd and smoke.point(editor, hwnd, focused=True)
@@ -63,7 +83,10 @@ def enter_question(hwnd, text, stop):
         hit = smoke.root_hit(coordinates)
         event('ai_focus', visible_hit_owned=hit == hwnd, window=smoke.window_snapshot(hwnd))
         if hit == hwnd:
-            smoke.click(*coordinates)
+            if stability.M3:
+                smoke.click_owned_control(hwnd, coordinates)
+            else:
+                smoke.click(*coordinates)
         if smoke.user.GetForegroundWindow() != hwnd:
             smoke.user.SetForegroundWindow(hwnd)
         if smoke.user.GetForegroundWindow() == hwnd and not focused():
@@ -73,11 +96,18 @@ def enter_question(hwnd, text, stop):
     except AssertionError:
         event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
         raise
-    smoke.unicode_input(text, hwnd)
+    try:
+        smoke.unicode_input(text, hwnd)
+    except AssertionError:
+        event('ai_focus', visible_hit_owned=False, window=smoke.window_snapshot(hwnd))
+        raise
     smoke.wait_for(lambda: smoke.point(editor, hwnd, value=text), 'Editor did not accept the full synthetic question')
     point = smoke.point('发送', hwnd) if stop else None
     start = time.perf_counter()
-    smoke.keys(0x0D, foreground=hwnd)
+    if pointer:
+        click_owned(hwnd, '发送')
+    else:
+        smoke.keys(0x0D, foreground=hwnd)
     return start, point
 
 
@@ -120,6 +150,7 @@ def crash_and_recover(hwnd, owner, calls, output):
 
 
 def run(args):
+    stability.M3 = args.m3
     smoke.user.SetProcessDpiAwarenessContext(smoke.ctypes.c_void_p(-4))
     rng = random.Random(20412)
     args.output.mkdir(parents=True, exist_ok=True)
@@ -128,6 +159,9 @@ def run(args):
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
         if origin:
             env['NAIWA_M2_FIXTURE_ORIGIN'] = origin
+        if args.dom_soak:
+            assert origin and not args.production
+            env['NAIWA_M3_SOAK_FIXTURE'] = '1'
         born = time.perf_counter()
         app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                                cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -140,12 +174,19 @@ def run(args):
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
                 if args.production:
-                    submit_accessibly(hwnd, '合成验收，无凭据')
+                    if args.m3:
+                        enter_question(hwnd, '合成验收，无凭据', False, pointer=True)
+                    else:
+                        submit_accessibly(hwnd, '合成验收，无凭据')
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
+                elif args.dom_soak:
+                    dom_sustained(hwnd, app.pid, calls)
                 elif args.minutes:
                     sustained(args, hwnd, app.pid, calls, rng)
+                elif args.visual:
+                    visual(args, hwnd, app.pid, calls)
                 else:
                     primary(args, hwnd, app.pid, calls)
                 if not args.production:
@@ -158,8 +199,14 @@ def run(args):
                     smoke.tray_exit(app.pid, before_selection=trace.mark_exit, controls=smoke.tray_controls())
                 except smoke.OwnedPetCoversTray:
                     raise AssertionError('Owned desktop pet covered the verified tray target')
-                assert app.wait(12) == 0, 'Native host did not exit normally'
-                evidence = trace.finish()
+                try:
+                    code = app.wait(12)
+                finally:
+                    evidence = trace.finish()
+                    pending = [record['component'] for record in evidence['observed'] if record['state'] != 'exited']
+                    if app.poll() is None:
+                        event('ai_exit_timeout', **evidence, pending_components=pending)
+                assert code == 0, 'Native host did not exit normally'
                 remaining = [
                     record for record in evidence['observed'] if record['state'] != 'exited'
                 ]
@@ -177,10 +224,14 @@ def run(args):
 
 
 def primary(args, hwnd, pid, calls):
+    if args.m3:
+        assert smoke.screenshot(hwnd, args.output / 'm3-welcome.png', outer_frame=True)
     stability.open_settings(hwnd)
     stability.select_theme(hwnd, '浅色')
+    if args.m3:
+        assert smoke.screenshot(hwnd, args.output / 'm3-settings.png', outer_frame=True)
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for light theme')
-    first, _ = enter_question(hwnd, 'answer 初次合成问题 🐸', False)
+    first, _ = enter_question(hwnd, 'answer 初次合成问题 🐸', False, pointer=False)
     wait_text(hwnd, SUCCESS)
     assert len(calls) == 1 and calls[0]['stream'] and calls[0]['messages'][-1]['content'].endswith('🐸')
     event('ai_result', case='complete', calls=len(calls), upper_seconds=round(time.perf_counter() - first, 3))
@@ -194,12 +245,18 @@ def primary(args, hwnd, pid, calls):
     assert smoke.screenshot(hwnd, args.output / 'ai-context.png')
 
     new_chat(hwnd, 'answer 追问记住内容')
-    started, point = enter_question(hwnd, 'stop 合成取消', True)
+    if args.m3:
+        started, point = enter_question(hwnd, 'stop 合成取消', True, pointer=True)
+    else:
+        started, point = enter_question(hwnd, 'stop 合成取消', True)
     smoke.wait_for(lambda: len(calls) == 3, 'Cancelled request never reached the HTTP server')
     hit = smoke.root_hit(point) if point else None
     if hit != hwnd:
         raise AssertionError('Stop position did not belong to the target HWND')
-    smoke.click(*point)
+    if args.m3:
+        smoke.click_owned_control(hwnd, point)
+    else:
+        smoke.click(*point)
     smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'Cancelled request did not restore the composer')
     event('ai_result', case='cancel', upper_seconds=round(time.perf_counter() - started, 3))
     assert not present(hwnd, SUCCESS)
@@ -228,6 +285,75 @@ def primary(args, hwnd, pid, calls):
     enter_question(hwnd, 'preview 合成流式动效', False)
     smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
     wait_text(hwnd, SUCCESS)
+    if args.m3:
+        assert smoke.screenshot(hwnd, args.output / 'm3-code.png', outer_frame=True)
+        preview_shell(args, hwnd, pid)
+
+
+def visual(args, hwnd, pid, calls):
+    assert smoke.screenshot(hwnd, args.output / 'm3-welcome.png', outer_frame=True)
+    preview_shell(args, hwnd, pid)
+    stability.pet_start(hwnd)
+    event('ai_pet', connected=True)
+    assert smoke.screenshot(hwnd, args.output / 'ai-pet-connected.png', outer_frame=True)
+    click_owned(hwnd, '切换显隐')
+    wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    stability.select_theme(hwnd, '深色')
+    assert smoke.screenshot(hwnd, args.output / 'm3-settings.png', outer_frame=True)
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not open for visual capture')
+    enter_question(hwnd, 'preview 合成富文本', False)
+    smoke.sample_motion(hwnd, args.output, 'ai-stream-motion', 2.3)
+    wait_text(hwnd, SUCCESS)
+    assert len(calls) == 1 and calls[0]['stream']
+    assert smoke.screenshot(hwnd, args.output / 'm3-code.png', outer_frame=True)
+    event('ai_result', case='complete', calls=len(calls))
+
+
+def preview_shell(args, hwnd, pid):
+    smoke.invoke_named('基础组件', hwnd)
+    wait_text(hwnd, '按钮和表单')
+    assert smoke.screenshot(hwnd, args.output / 'm3-gallery.png', outer_frame=True)
+    click_owned(hwnd, '打开对话框')
+    wait_text(hwnd, '组件确认')
+    assert smoke.screenshot(hwnd, args.output / 'm3-modal.png', outer_frame=True)
+    smoke.keys(0x1B, foreground=hwnd)
+    smoke.wait_for(lambda: not present(hwnd, '组件确认'), 'Escape did not close the modal')
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not return to the conversation')
+    click_owned(hwnd, '切换侧栏')
+    smoke.wait_for(lambda: not smoke.point('新建对话', hwnd), 'Sidebar still visible')
+    assert smoke.screenshot(hwnd, args.output / 'm3-rail.png', outer_frame=True)
+    click_owned(hwnd, '切换侧栏')
+    smoke.wait_for(lambda: smoke.point('新建对话', hwnd), 'Sidebar did not reopen')
+    click_owned(hwnd, '最大化或还原')
+    smoke.wait_for(lambda: smoke.user.IsZoomed(hwnd), 'App title bar did not maximize the HWND')
+    assert smoke.screenshot(hwnd, args.output / 'm3-wide.png', outer_frame=True)
+    click_owned(hwnd, '最大化或还原')
+    smoke.wait_for(lambda: not smoke.user.IsZoomed(hwnd), 'App title bar did not restore the HWND')
+    def logical_width():
+        left, _, right, _ = smoke.rect(hwnd)
+        return (right-left) * 96 / smoke.user.GetDpiForWindow(hwnd)
+
+    click_owned(hwnd, '紧凑模式')
+    smoke.wait_for(lambda: logical_width() <= 520, 'Compact app window did not resize')
+    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-compact.png'),
+                   'Compact window pixels were not available from the owned client area')
+    click_owned(hwnd, '切换侧栏')
+    wait_text(hwnd, '会话导航')
+    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-drawer.png'),
+                   'Compact navigation pixels were not available from the owned client area')
+    smoke.keys(0x1B, foreground=hwnd)
+    smoke.wait_for(lambda: not present(hwnd, '会话导航'), 'Escape did not close compact navigation')
+    click_owned(hwnd, '紧凑模式')
+    smoke.wait_for(lambda: logical_width() > 660, 'Normal app window was not restored')
+    smoke.minimize_restore_checks(hwnd, restore_from_tray=pid, atomic=True)
+    before = smoke.rect(hwnd)
+    smoke.drag_title(hwnd, 18, 20)
+    smoke.wait_for(lambda: smoke.rect(hwnd)[:2] != before[:2], 'Visual title bar did not drag the native HWND')
+    smoke.resize_checks(hwnd)
+    stability.open_settings(hwnd)
+    stability.navigate(hwnd, '通用', lambda: present(hwnd, '唤出时不抢焦点'), 'Window settings did not open')
+    smoke.activation_checks(hwnd, evidence=args.output)
+    event('m3_shell', screenshot_count=9, dpi=smoke.user.GetDpiForWindow(hwnd), geometry='all_edges_and_corners')
 
 
 def sustained(args, hwnd, pid, calls, rng):
@@ -243,10 +369,15 @@ def sustained(args, hwnd, pid, calls, rng):
     previous = None
     baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     while time.perf_counter() - began < args.minutes * 60:
-        new_chat(hwnd, previous)
+        # The soak traverses native semantic controls without moving the
+        # mouse. Physical gestures and page changes have their own probe.
+        new_chat(hwnd, previous, semantic=args.m3)
         label = rng.choice(('answer', 'answer', 'answer', *FAILURES))
         count = len(calls)
         text = f'{label} 合成持续交互 {total}'
+        if args.m3:
+            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, exists=True)
+                           and not smoke.point('设置分类', hwnd, exists=True), 'Chat page was not active immediately before input')
         started = submit_accessibly(hwnd, text)
         smoke.wait_for(lambda: len(calls) > count, 'Submitted question did not reach the synthetic HTTP service')
         wait_text(hwnd, SUCCESS if label == 'answer' else FAILURES[label][1])
@@ -263,12 +394,60 @@ def sustained(args, hwnd, pid, calls, rng):
     event('ai_soak', elapsed_seconds=round(time.perf_counter()-began, 3), iterations=total)
 
 
+def dom_sustained(hwnd, pid, calls):
+    assert not calls
+    click_owned(hwnd, '启动 M3 合成交互')
+    began = time.perf_counter()
+    smoke.wait_for(lambda: present(hwnd, 'M3 桌宠已连接') or present(hwnd, 'M3 合成交互失败'),
+                   'Native scripted run did not report pet readiness', timeout=65)
+    assert not present(hwnd, 'M3 合成交互失败'), 'The renderer could not start the isolated pet'
+    pet = smoke.find('NaiwaDesktop.Source.v1')
+    assert pet and not smoke.user.IsWindowVisible(pet), 'Trusted owned pet did not enter the hidden state'
+    event('ai_pet', connected=True, elapsed_seconds=round(time.perf_counter()-began, 3))
+    next_sample = began + 60
+    baseline = (perf.tree_sample(pid), began, perf.system_cpu())
+    pattern = ('answer', 'auth', 'sse', 'limit', 'answer', 'server', 'timeout')
+    counted = 0
+    check_status_at = began + 30
+    while time.perf_counter()-began < 1920:
+        smoke.checkpoint()
+        now = time.perf_counter()
+        while counted < len(calls):
+            entry = calls[counted]
+            label = pattern[counted % len(pattern)]
+            assert entry['stream'] and len(entry['messages']) == 2
+            assert entry['messages'][-1]['content'] == f'{label} M3-合成持续验收-{counted}'
+            counted += 1
+            event('ai_iteration', iteration=counted, elapsed_seconds=round(now-began, 3), case=label)
+        # Query accessibility only for periodic health and the actual terminal.
+        # Per-request receipts come from the loopback server without UIA churn.
+        if now >= check_status_at:
+            if present(hwnd, 'M3 合成交互失败'):
+                raise AssertionError('WebView2 reported a scripted composer assertion failure')
+            if now-began >= 1800 and present(hwnd, 'M3 合成交互完成'):
+                elapsed = round(time.perf_counter()-began, 3)
+                assert counted >= 30
+                event('m3_dom_verified', checked_calls=counted,
+                      ambient_input_observed=bool(present(hwnd, 'M3 外部输入已隔离')))
+                event('ai_soak', elapsed_seconds=elapsed, iterations=counted)
+                return
+            check_status_at = now + (5 if now-began >= 1800 else 30)
+        if now >= next_sample:
+            baseline = stability.stats(pid, hwnd, pet, *baseline)
+            next_sample += 60
+        time.sleep(2)
+    raise AssertionError('WebView2 did not report a completed 30-minute scripted soak')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--production', action='store_true')
     parser.add_argument('--pet', action='store_true')
+    parser.add_argument('--dom-soak', action='store_true')
+    parser.add_argument('--visual', action='store_true')
+    parser.add_argument('--m3', action='store_true')
     parser.add_argument('--minutes', type=int, default=0)
     run(parser.parse_args())
 

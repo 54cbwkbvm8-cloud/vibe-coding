@@ -2,6 +2,14 @@
 
 更新：2026-12-05。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
+## M3 React 设计系统与原生界面 · 核心验证通过，待阶段审核
+
+- 用户审核 M2 本地验收并有条件封板，`baseline/modern-stack-m2` 指向 `2c3a7e7`。M2 包和两份原有未跟踪虚拟机脚本保留。真实付费 API、物理 x64、混合/低于 200% 的真实 DPI 和真实中文候选词继续延期。M2 的退出观测与默认日志隔离列入 M3 回归。
+- M3 保留 M2 正式请求、会话和窗口入口。已完成公共组件、应用标题栏、收合侧栏、对话布局与 10 个设置分类。正式接线仍包含文字问答及停止、凭据状态和保存、外观、绑定过的窗口策略及桌宠基本动作。会话持久化、附件、截图、语音及个性化底层功能按 M4 等原阶段迁移。
+- Chromium 已完成主题、设置导航、MathML、代码、表格、窄窗抽屉、合成输入法事件和 10/50/100/300 条消息验证。Windows 已产出独立 AMD64 验收版，真实 200% 初次探针完成首问和追问，后来一轮 Unicode 编辑未确认，归档试次后区分输入探针和产品行为。生产 AMD64 ZIP 已生成，在中文路径复验 86 个载荷和 62 个 AMD64 PE32+ 文件。原生矩阵及 30 分钟长测的终态已归档。
+- 当前分支 `feat/modern-stack-migration`。Windows AMD64 Rust 16 项、无 Qt Python 19 项、Vitest 19 项、来宾运行器 12 项、Chromium 7 组交互通过。设置矩阵有 40 张浏览器截图。当前生产包启动、可信桌宠及托盘退出通过，单次生产烟测拥有的 14 个进程全部结束。预览已复核 19 项原生画面和动效及两张总览。
+- 实体按键及指针生产矩阵 `717db0d3d9ebd179c47f113d18170fd7` 在真实 200% 完成 20/20 轮和 3/3 组固定种子操作，17 个已追踪进程全部结束。生产式不抢焦点专项通过，另有 9 个已追踪进程正常结束。WebView2 正式 Provider 回环试次 `52f87ff5ef0307b7b760d51819340387` 在同一 DPI 连续运行 1,833.96 秒，237 个请求，489 个已追踪进程全部结束。证据集中在 [M3 验收](baseline/migration/m3/REPORT.md)。独立异常恢复补验验证 Python 退出提示和下一次请求恢复。其后验收版托盘最小化恢复未确认，已保留完整原始试次。M4 等待用户另行确认。
+
 ## M2 Python AI 核心与正式接线 · 本地验收通过
 
 - 用户审核通过 M1.2，确认 M1 有条件封板并开始 M2。本地回滚标签 `baseline/modern-stack-m1` 指向 `c9a16cc`。M1.2 [原始报告](baseline/migration/m1.2/REPORT.md) 继续保留延期事项及失败证据。
@@ -89,7 +97,7 @@
 日志保留在 `docs/baseline/p3/suite-radius2/baseline{,2}/`。
 
 运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
-同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `%USERPROFILE%\work\merged`）。
+同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `C:\Users\LOCAL_USER\work\merged`）。
 
 说明：本次 Python 套件中两个 `test_pet_token_stdin` 用例**实际运行**（exe 在测试前已复制到
 `pet-src\奶蛙桌宠.exe`），不再跳过。此前 P2a 日志的 2 个 skip 是“先跑测试后构建”的顺序造成的。

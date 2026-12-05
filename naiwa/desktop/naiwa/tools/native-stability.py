@@ -15,6 +15,7 @@ perf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(perf)
 smoke = perf.smoke
 user = smoke.user
+M3 = False
 
 def event(kind, **values):
     print(json.dumps({'event': kind, **values}, ensure_ascii=True), flush=True)
@@ -39,10 +40,23 @@ def hotkey_state(hwnd, visible):
 def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
     if not invoke_even_if_arrived and arrived():
         return
-    smoke.invoke_named(control, hwnd)
+    if M3:
+        def target():
+            coords = smoke.point(control, hwnd, scroll=True, clickable=True)
+            return coords if coords and user.GetForegroundWindow() == hwnd and smoke.root_hit(coords) == hwnd else None
+
+        coords = smoke.wait_for(target, f'Owned navigation control not hit: {control}')
+        event('navigation_target', control=control, coordinates=coords, window=smoke.window_snapshot(hwnd))
+        smoke.click_owned_control(hwnd, coords)
+    else:
+        smoke.invoke_named(control, hwnd)
     try:
         smoke.wait_for(arrived, failure, timeout=5)
     except AssertionError:
+        if M3:
+            event('navigation_unconfirmed', control=control,
+                  control_exists=bool(smoke.point(control, hwnd, exists=True)),
+                  window=smoke.window_snapshot(hwnd))
         # Independently focus the real navigation control before sending Enter.
         smoke.wait_for(lambda: smoke.point(control, hwnd, focus_target=True),
                        f'Navigation control did not receive focus: {control}')
@@ -52,11 +66,16 @@ def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
 
 def open_settings(hwnd, scroll_to_pet=False):
     def settings_arrived():
+        if M3:
+            return bool(smoke.point('设置分类', hwnd, exists=True))
         return (smoke.point('Windows 窗口', hwnd, exists=True)
                 and not smoke.point('对话', hwnd, exists=True)
                 and not smoke.point('按钮和表单', hwnd, exists=True))
 
     navigate(hwnd, '设置', settings_arrived, 'Settings did not replace the prior page')
+    if M3 and scroll_to_pet:
+        navigate(hwnd, '桌宠', lambda: smoke.point('启动桌宠', hwnd), 'Pet settings category did not open')
+        return
     if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
         return
     # Focusing the known control scrolls its own WebView2 container without
@@ -74,6 +93,12 @@ def open_settings(hwnd, scroll_to_pet=False):
 
 
 def select_theme(hwnd, theme):
+    if M3:
+        open_settings(hwnd)
+        navigate(hwnd, '外观', lambda: smoke.point('深色', hwnd), 'Appearance category did not open')
+        smoke.click_named(theme, hwnd)
+        smoke.wait_for(lambda: smoke.point(theme, hwnd, selected=True), f'Theme radio selection was not confirmed: {theme}')
+        return
     def select():
         return smoke.point(theme, hwnd, scroll=True, select=True)
 
@@ -100,6 +125,11 @@ def pet_start(hwnd, *, expected=None):
     return pet, round(time.perf_counter()-before, 3)
 
 def chat_active(hwnd):
+    if M3:
+        return (smoke.point('对话内容', hwnd, exists=True)
+                and smoke.point('输入你的问题', hwnd)
+                and not smoke.point('设置分类', hwnd, exists=True)
+                and not smoke.point('按钮和表单', hwnd, exists=True))
     return (smoke.point('对话', hwnd, exists=True)
             and not smoke.point('按钮和表单', hwnd, exists=True)
             and not smoke.point('Windows 窗口', hwnd, exists=True))
@@ -210,12 +240,21 @@ def idle_soak(root, hwnd, pet, seconds):
 
 
 def compact_checks(hwnd):
-    open_settings(hwnd)
-    smoke.click_named('紧凑窗口', hwnd)
+    if not M3:
+        open_settings(hwnd)
+    label = '紧凑模式' if M3 else '紧凑窗口'
+    def click():
+        if M3:
+            point = smoke.wait_for(lambda: smoke.point(label, hwnd), label)
+            smoke.click_owned_control(hwnd, point)
+        else:
+            smoke.click_named(label, hwnd)
+
+    click()
     compact = user.GetDpiForWindow(hwnd) * 500 / 96
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
                    'Compact window is too wide')
-    smoke.click_named('紧凑窗口', hwnd)
+    click()
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
                    'Window did not leave compact mode')
 
@@ -227,8 +266,8 @@ def window_combinations(hwnd, pid, seed):
 
     operations = [
         ('shortcut', toggle_hotkey),
-        ('maximize_restore', lambda: smoke.maximize_restore_checks(hwnd)),
-        ('minimize_restore', lambda: smoke.minimize_restore_checks(hwnd, pid)),
+        ('maximize_restore', lambda: smoke.maximize_restore_checks(hwnd, atomic=M3)),
+        ('minimize_restore', lambda: smoke.minimize_restore_checks(hwnd, pid, atomic=M3)),
         ('compact', lambda: compact_checks(hwnd)),
     ]
     rng = random.Random(seed)
@@ -365,15 +404,29 @@ def run(exe, output, args, sample):
                         hotkey_state(hwnd, False)
                         hotkey_state(hwnd, True)
                         open_settings(hwnd)
+                        if M3:
+                            navigate(hwnd, '通用', lambda: smoke.point('唤出时不抢焦点', hwnd),
+                                     'Native window settings category did not open')
                         smoke.activation_checks(hwnd)
                         direction = 1 if iteration % 2 else -1
                         smoke.geometry_checks(hwnd, restore_from_tray=process.pid,
-                                              drag_offset=(18*direction, 20*direction))
+                                              drag_offset=(18*direction, 20*direction), atomic=M3)
                         compact_checks(hwnd)
-                        smoke.click_named(rng.choice(('浅色','深色','跟随系统')), hwnd)
+                        theme = rng.choice(('浅色','深色','跟随系统'))
+                        if M3:
+                            select_theme(hwnd, theme)
+                        else:
+                            smoke.click_named(theme, hwnd)
                         event('window_round_pass', iteration=iteration, bounds=smoke.rect(hwnd),
                               window=smoke.window_snapshot(hwnd))
                     window_combinations(hwnd, process.pid, args.seed)
+                if args.focus_preview:
+                    open_settings(hwnd)
+                    navigate(hwnd, '通用', lambda: smoke.point('唤出时不抢焦点', hwnd),
+                             'Native window settings category did not open')
+                    smoke.activation_checks(hwnd, evidence=output)
+                    assert (output / 'native-passive.png').is_file(), 'Owned passive window capture missing'
+                    event('window_focus_preview', dpi=user.GetDpiForWindow(hwnd), window=smoke.window_snapshot(hwnd))
                 if args.navigation_check:
                     navigation_check(hwnd)
                 if args.idle_minutes:
@@ -463,6 +516,7 @@ def run(exe, output, args, sample):
 
 @smoke.exclusive_native_desktop()
 def main():
+    global M3
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('output', type=Path)
@@ -477,7 +531,10 @@ def main():
     parser.add_argument('--exit', choices=('tray','crash-host','during-stream'), default='tray')
     parser.add_argument('--diagnostic-hold', action='store_true')
     parser.add_argument('--navigation-check', action='store_true')
+    parser.add_argument('--focus-preview', action='store_true')
+    parser.add_argument('--m3', action='store_true')
     args = parser.parse_args()
+    M3 = args.m3
     if args.diagnostic_hold and args.exit != 'during-stream':
         parser.error('The independent hold fixture is only for active stream exit')
     if args.runs < 1 or min(args.window_rounds, args.sample_seconds, args.idle_minutes, args.interactive_minutes) < 0 or not 0 <= args.fresh_runs <= args.runs:

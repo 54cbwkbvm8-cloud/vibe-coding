@@ -91,3 +91,9 @@ Python 测试夹具与 Rust 通过父进程独占的匿名标准输入输出通�
 本地 WebView 网络继续由 CSP 和导航白名单限制。主窗口仅增加开始、取消、状态和保存密钥四个封闭命令。不能选择程序、文件、代理或 URL。Python 在打开网络前复验 DeepSeek 官方 HTTPS 来源，默认 TLS 验证、禁用环境代理和 HTTP 重定向。API Key 由 Python 使用用户级 DPAPI 读写，状态查询不解密。密钥、问题、响应和任意服务端错误文本不写协议诊断或应用日志。
 
 控制输入需通过大小、格式、身份、版本和上下文校验。子进程仅由 Rust 创建，独占 Job 限制崩溃后的残留。生产冻结文件以入口和归档清单隔离测试 HTTP。无法可靠实测的跨用户 ACL、真实付费 API、混合 DPI 等继续遵循 [M1.2 延期记录](baseline/migration/m1.2/REPORT.md)。
+
+## M3 不可信模型内容
+
+助手回复进入 React Markdown 白名单，过滤 HTML、资源加载和交互链接。代码语言在本地允许列表内高亮，AST 只渲染 React 文本和样式跨度。MathML 由固定版本 KaTeX 渲染，关闭信任，限制输入长度、宏展开和尺寸，无权调用 Tauri API。屏蔽文件、数据和间接脚本 URL。操作剪贴板仅由用户明确点击触发。应用令牌与消息渲染没有新增窗口 capability 或 CSP 指令。
+
+生产 npm 依赖无已知漏洞。上游 KaTeX 的信任边界问题通过直接及间接依赖统一选择 0.19.1 规避。已记录开发依赖低风险发现和验收夹具隔离情况。见 [KaTeX 安全公告](https://github.com/KaTeX/KaTeX/security/advisories/GHSA-238p-pmpm-9mq7) 和 [M3 验收](baseline/migration/m3/REPORT.md)。

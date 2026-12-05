@@ -54,6 +54,13 @@ def synthetic_http(mode="answer", *, isolate_profile=True):
                     self.wfile.write(chunk("### 奶蛙合成流式验收 🐸\n\n"))
                     self.wfile.flush()
                     time.sleep(.68 if scenario == "native_preview" else .18)
+                    if scenario == "native_preview":
+                        self.wfile.write(chunk("这是用于预览的合成数据。\n\n| 概念 | 要点 |\n| --- | --- |\n| 进程 | 地址空间独立 |\n| 线程 | 共享进程资源 |\n\n"))
+                        self.wfile.flush()
+                        time.sleep(.28)
+                        self.wfile.write(chunk("$$\n\\frac{T}{n}\n$$\n\n```python\nprint(sum([2, 3]))\n```\n\n"))
+                        self.wfile.flush()
+                        time.sleep(.28)
                     self.wfile.write(chunk("正式 Provider 已接收网络回复。") + b"data: [DONE]\n\n")
                     return
                 if scenario == "empty":

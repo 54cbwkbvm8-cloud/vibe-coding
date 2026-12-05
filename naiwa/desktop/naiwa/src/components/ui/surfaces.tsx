@@ -1,4 +1,4 @@
-import { Dialog as RadixDialog, DropdownMenu as RadixMenu, ScrollArea as RadixScroll,
+import { AlertDialog as RadixAlert, ContextMenu as RadixContext, Dialog as RadixDialog, DropdownMenu as RadixMenu, Popover as RadixPopover, ScrollArea as RadixScroll, RadioGroup as RadixRadio,
   Select as RadixSelect, Slider as RadixSlider, Tabs as RadixTabs, Tooltip as RadixTooltip } from 'radix-ui'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { Button } from './controls'
@@ -25,12 +25,19 @@ export function Slider({ label, value, onChange }: { label: string; value: numbe
   </RadixSlider.Root>
 }
 
-export function Dialog({ title, description, trigger, children }: { title: string; description: string; trigger: ReactElement; children?: ReactNode }) {
-  return <RadixDialog.Root>
-    <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>
+export function ModalScrim() {
+  return <RadixDialog.Overlay className="ui-overlay" />
+}
+
+export function Dialog({ title, description, trigger, children, open, onOpenChange, variant }: {
+  title: string; description: string; trigger?: ReactElement; children?: ReactNode
+  open?: boolean; onOpenChange?: (open: boolean) => void; variant?: 'drawer'
+}) {
+  return <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="ui-overlay" />
-      <RadixDialog.Content className="ui-dialog">
+      <ModalScrim />
+      <RadixDialog.Content className={variant === 'drawer' ? 'ui-dialog ui-drawer' : 'ui-dialog'}>
         <RadixDialog.Title>{title}</RadixDialog.Title>
         <RadixDialog.Description>{description}</RadixDialog.Description>
         {children}
@@ -69,4 +76,39 @@ export function ScrollArea({ children }: { children: ReactNode }) {
     <RadixScroll.Viewport className="ui-scroll-view">{children}</RadixScroll.Viewport>
     <RadixScroll.Scrollbar orientation="vertical" className="ui-scrollbar"><RadixScroll.Thumb className="ui-scroll-thumb" /></RadixScroll.Scrollbar>
   </RadixScroll.Root>
+}
+
+export function SegmentedControl({ options, label, value, onValueChange }: { options: Option[]; label: string; value: string; onValueChange: (value: string) => void }) {
+  const index = options.findIndex(option => option.value === value)
+  return <RadixRadio.Root aria-label={label} className="ui-segment" value={value} onValueChange={onValueChange}
+    style={{ '--index': index, '--segments': options.length } as React.CSSProperties}>
+    <span aria-hidden="true" className="ui-segment-highlight" />
+    {options.map(option => <RadixRadio.Item key={option.value} value={option.value}>{option.label}</RadixRadio.Item>)}
+  </RadixRadio.Root>
+}
+
+export function AlertDialog({ title, description, confirm, trigger, onConfirm }: { title: string; description: string; confirm: string; trigger: ReactElement; onConfirm: () => void }) {
+  return <RadixAlert.Root><RadixAlert.Trigger asChild>{trigger}</RadixAlert.Trigger>
+    <RadixAlert.Portal><RadixAlert.Overlay className="ui-overlay" />
+      <RadixAlert.Content className="ui-dialog">
+        <RadixAlert.Title>{title}</RadixAlert.Title><RadixAlert.Description>{description}</RadixAlert.Description>
+        <footer><RadixAlert.Cancel asChild><Button>取消</Button></RadixAlert.Cancel>
+          <RadixAlert.Action asChild><Button className="ui-danger" onClick={onConfirm}>{confirm}</Button></RadixAlert.Action></footer>
+      </RadixAlert.Content>
+    </RadixAlert.Portal>
+  </RadixAlert.Root>
+}
+
+export function Popover({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
+  return <RadixPopover.Root><RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+    <RadixPopover.Portal><RadixPopover.Content className="ui-popover" sideOffset={6}>{children}</RadixPopover.Content></RadixPopover.Portal>
+  </RadixPopover.Root>
+}
+
+export function ContextMenu({ trigger, items }: { trigger: ReactElement; items: (Option & { run: () => void })[] }) {
+  return <RadixContext.Root><RadixContext.Trigger asChild>{trigger}</RadixContext.Trigger>
+    <RadixContext.Portal><RadixContext.Content className="ui-popover">
+      {items.map(item => <RadixContext.Item className="ui-menu-item" key={item.value} onSelect={item.run}>{item.label}</RadixContext.Item>)}
+    </RadixContext.Content></RadixContext.Portal>
+  </RadixContext.Root>
 }

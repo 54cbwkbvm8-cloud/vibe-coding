@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "奶蛙的荣光 M1",
+  "productName": "奶蛙的荣光",
   "version": "0.2.2",
   "identifier": "com.naiwa.glory.migration",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "奶蛙的荣光 M1",
+        "title": "超级奶蛙助手",
         "width": 1000,
         "height": 700,
         "minWidth": 460,

@@ -21,13 +21,14 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
-AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production')
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual', 'm3-dom-soak')
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
 INTERACTION_ACTIONS = {'wake', 'theme', 'pet_visibility', 'stream', 'drag',
                        'scroll_chat', 'tray_restore', 'pet_reconnect', 'new_chat'}
-SCENARIOS = ('pulse', 'smoke', 'windows', 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
+M3_WINDOWS = ('m3-windows', 'm3-focus-preview')
+SCENARIOS = ('pulse', 'smoke', 'windows', *M3_WINDOWS, 'interaction', 'navigation', *LEGACY_CYCLES, *EXIT_MATRICES, *EXCEPTIONAL_EXITS, *AI_SUITES)
 PROGRESS_EVENTS = {
     'preflight', 'startup', 'navigation_verified', 'window_round_start', 'window_round_pass', 'window_combination_step',
     'window_combination_pass', 'interaction_step', 'interaction', 'resource_sample', 'soak_complete',
@@ -35,8 +36,9 @@ PROGRESS_EVENTS = {
     'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
-    'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_production_boundary',
-    'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'pulse',
+    'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
+    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified',
+    'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
 
@@ -107,8 +109,9 @@ def mirror_progress(source, target):
                 shutil.copyfile(events, temporary)
                 os.replace(temporary, target / events.name)
         atomic_json(target / name, record)
-    for name in ('ai-stream-light.png', 'ai-stream-dark.png', 'ai-context.png', 'ai-error.png', 'ai-recover.png',
-                 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
+    for name in ('m3-welcome.png', 'm3-settings.png', 'm3-gallery.png', 'm3-code.png', 'm3-compact.png', 'm3-wide.png', 'm3-rail.png',
+                 'm3-modal.png', 'm3-drawer.png', 'native-passive.png', 'ai-stream-light.png', 'ai-stream-dark.png', 'ai-context.png', 'ai-error.png', 'ai-recover.png',
+                 'failed-01.png', 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
         image = source / 'captures' / name
         if image.is_file() and image.stat().st_size <= 8 * 1024 * 1024:
             stash = target / ('.' + name + '.tmp')
@@ -202,13 +205,23 @@ def planned_suite(root, suite, modern, legacy):
     if suite == 'smoke':
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
-        options = ['--minutes', '30'] if suite == 'ai-soak' else []
-        if suite == 'ai-production':
+        options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
+        if suite.startswith('m3-'):
+            options.append('--m3')
+        if suite == 'm3-visual':
+            options.append('--visual')
+        if suite == 'm3-dom-soak':
+            options.append('--dom-soak')
+        if suite in ('ai-production', 'm3-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
-    if suite == 'windows':
+    if suite in ('windows', 'm3-windows'):
         args += ['A', '--window-rounds', '20']
+        if suite == 'm3-windows':
+            args.append('--m3')
+    elif suite == 'm3-focus-preview':
+        args += ['A', '--m3', '--focus-preview']
     elif suite == 'interaction':
         args += ['C', '--interactive-minutes', '30']
     elif suite == 'navigation':
@@ -290,11 +303,11 @@ class ProbeLog:
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
-        elif name in ('diagnostic_chunk_visible', 'navigation_verified'):
+        elif name in ('diagnostic_chunk_visible', 'navigation_verified', 'window_focus_preview'):
             self.markers.add(name)
         elif name == 'ai_result':
             self.markers.add('ai_' + str(data.get('case')))
-        elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary'):
+        elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary', 'm3_shell', 'm3_dom_verified'):
             self.markers.add(name)
         elif name == 'ai_exit' and data.get('clean') is True:
             observed = data.get('observed', ())
@@ -322,13 +335,19 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
-        if suite == 'ai-production':
+        if suite in ('ai-production', 'm3-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
-        if suite == 'ai-probe':
+        if suite == 'm3-visual':
+            return self.markers >= {'ai_ready', 'ai_complete', 'ai_pet', 'm3_shell', 'ai_exit'}
+        if suite in ('ai-probe', 'm3-probe'):
             required = {'ai_ready', 'ai_pet', 'ai_complete', 'ai_context', 'ai_cancel', 'ai_http_error',
                         'ai_recovery', 'ai_exit'}
+            if suite == 'm3-probe':
+                required.add('m3_shell')
             return self.markers >= required
-        if suite == 'ai-soak':
+        if suite in ('ai-soak', 'm3-soak', 'm3-dom-soak'):
+            if suite == 'm3-dom-soak' and 'm3_dom_verified' not in self.markers:
+                return False
             outcomes = set(self.ai_iterations.values())
             return (self.markers >= {'ai_ready', 'ai_pet', 'ai_exit'} and self.soak_seconds >= 1800
                     and len(self.ai_iterations) >= 30 and 'answer' in outcomes and len(outcomes) >= 2
@@ -337,12 +356,14 @@ class ProbeLog:
             return self.markers >= {'legacy_cycles_' + str(LEGACY_CYCLES[suite]), 'legacy_exit'}
         if suite == 'smoke':
             return 'smoke_exit' in self.markers
-        if suite == 'windows' and (
+        if suite in ('windows', 'm3-windows') and (
                 self.iterations != set(range(1, 21)) or self.combinations != {1, 2, 3}):
             return False
         if suite == 'interaction' and self.soak_seconds < 1800:
             return False
         if suite == 'navigation' and 'navigation_verified' not in self.markers:
+            return False
+        if suite == 'm3-focus-preview' and 'window_focus_preview' not in self.markers:
             return False
         summary = self.last_summary
         if suite == 'exit-stream-held' and 'diagnostic_chunk_visible' not in self.markers:
@@ -401,7 +422,7 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with pet_path.open('rb') as pet:
                 journal.update(bundle_pet_sha256=hashlib.file_digest(pet, 'sha256').hexdigest())
-            worker = 'naiwa-ai.exe' if args.suite in AI_SUITES else 'm1-python.exe'
+            worker = 'naiwa-ai.exe' if args.suite in (*AI_SUITES, *M3_WINDOWS) else 'm1-python.exe'
             worker_path = bundle / 'sidecars' / 'python' / worker
             if not worker_path.is_file():
                 journal.update(blockers=['candidate_worker_missing'])

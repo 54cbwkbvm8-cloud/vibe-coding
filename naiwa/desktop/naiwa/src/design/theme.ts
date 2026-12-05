@@ -14,3 +14,25 @@ export function setDesignTokens(mode: 'light' | 'dark', reduced: boolean) {
   root.dataset.theme = mode
   root.dataset.reduceMotion = reduced ? 'yes' : 'no'
 }
+
+const preferencesKey = 'naiwa.appearance.v1'
+
+export function readAppearance(storage: Pick<Storage, 'getItem'>): { theme: Theme; reduced: boolean } {
+  try {
+    const value = JSON.parse(storage.getItem(preferencesKey) ?? 'null') as { theme?: unknown; reduced?: unknown } | null
+    const theme = value?.theme
+    return { theme: theme === 'light' || theme === 'dark' ? theme : 'system', reduced: value?.reduced === true }
+  } catch {
+    return { theme: 'system', reduced: false }
+  }
+}
+
+export function saveAppearance(storage: Pick<Storage, 'setItem'>, theme: Theme, reduced: boolean) {
+  try { storage.setItem(preferencesKey, JSON.stringify({ theme, reduced })) } catch { /* Optional persistence. */ }
+}
+
+export function initialAppearance() {
+  const preferences = readAppearance(window.localStorage)
+  const override = import.meta.env.DEV ? new URLSearchParams(location.search).get('theme') : null
+  return { ...preferences, theme: override === 'light' || override === 'dark' ? override : preferences.theme } as const
+}

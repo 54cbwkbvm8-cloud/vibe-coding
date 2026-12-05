@@ -70,7 +70,8 @@ class GuiThreadInfo(ctypes.Structure):
 
 user.GetGUIThreadInfo.argtypes = (w.DWORD, ctypes.POINTER(GuiThreadInfo))
 
-TITLE = '奶蛙的荣光 M1'
+TITLE = '奶蛙的荣光 M1'  # Existing tray tooltip.
+MODERN_WINDOW_TITLES = ('超级奶蛙助手', TITLE)
 HOTKEY = (0x11, 0x12, 0x79)
 NO_ACTIVATE = 0x08000000
 TOPMOST = 0x8
@@ -78,6 +79,7 @@ TOPMOST = 0x8
 UIA = r'''
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+if(__CLICKABLE__){Add-Type -AssemblyName WindowsBase}
 $root=if(__HANDLE__){[Windows.Automation.AutomationElement]::FromHandle([IntPtr]__HANDLE__)}else{[Windows.Automation.AutomationElement]::RootElement}
 $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'__NAME__')
 $fallback=$null
@@ -147,6 +149,21 @@ foreach($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$cond
    }
    continue
  }
+ if(__CLICKABLE__){
+   if(!$node.Current.IsEnabled -or !$node.Current.IsKeyboardFocusable){continue}
+   $position = New-Object System.Windows.Point
+   if(!$node.TryGetClickablePoint([ref]$position)){continue}
+   $hit=[Windows.Automation.AutomationElement]::FromPoint($position)
+   $walker=[Windows.Automation.TreeWalker]::RawViewWalker
+   while($hit -and !$hit.Equals($node) -and $hit.Current.ProcessId -eq $node.Current.ProcessId){
+     $hit=$walker.GetParent($hit)
+   }
+   if($hit -and $hit.Equals($node)){
+     Write-Output ('{0}|{1}' -f ([int]$position.X),([int]$position.Y))
+     return
+   }
+   continue
+ }
  $r=$node.Current.BoundingRectangle
  if($r.Width -gt 0 -and $r.Height -gt 0){
    $coords=('{0}|{1}' -f ([int]($r.X+$r.Width/2)),([int]($r.Y+$r.Height/2)))
@@ -171,13 +188,14 @@ def wait_for(predicate, label, timeout=20):
     raise AssertionError(label)
 
 
-def find(title=TITLE, pid=None):
-    hwnd = user.FindWindowW(None, title)
-    owner = w.DWORD()
-    if hwnd:
-        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if pid is None or owner.value == pid:
-            return hwnd
+def find(title=None, pid=None):
+    for label in (title,) if title is not None else MODERN_WINDOW_TITLES:
+        hwnd = user.FindWindowW(None, label)
+        owner = w.DWORD()
+        if hwnd:
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if pid is None or owner.value == pid:
+                return hwnd
     return None
 
 
@@ -264,7 +282,7 @@ def sample_motion(hwnd, output, name, seconds):
 
 
 def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=False, select=False,
-          focused=False, exists=False, focus_target=False, value=None, set_value=None):
+          focused=False, exists=False, focus_target=False, value=None, set_value=None, clickable=False):
     script = (
         UIA.replace('__HANDLE__', str(hwnd or 0))
         .replace('__NAME__', name.replace("'", "''"))
@@ -278,6 +296,7 @@ def point(name, hwnd=None, scroll=False, invoke=False, selected=False, focus=Fal
         .replace('__MATCH_VALUE__', '$true' if value is not None else '$false')
         .replace('__VALUE__', (set_value or value or '').replace("'", "''"))
         .replace('__FOCUS_TARGET__', '$true' if focus_target else '$false')
+        .replace('__CLICKABLE__', '$true' if clickable else '$false')
         .replace('__SELECT__', '$true' if select else '$false')
     )
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
@@ -355,6 +374,24 @@ class InputData(ctypes.Union):
 
 class Input(ctypes.Structure):
     _fields_ = [('kind', w.DWORD), ('data', InputData)]
+
+
+def click_owned_control(hwnd, coordinates):
+    x, y = coordinates
+    if root_hit(coordinates) != hwnd:
+        raise AssertionError('The target control is covered by another window')
+    left, top, width, height = (user.GetSystemMetrics(code) for code in (76, 77, 78, 79))
+    assert width > 1 and height > 1 and left <= x < left+width and top <= y < top+height
+    normalized_x = round((x-left) * 65535 / (width-1))
+    normalized_y = round((y-top) * 65535 / (height-1))
+    # Keep pointer movement and button input in one SendInput packet.
+    moves = (
+        Mouse(normalized_x, normalized_y, 0, 0xC001, 0, 0),
+        Mouse(0, 0, 0, 2, 0, 0),
+        Mouse(0, 0, 0, 4, 0, 0),
+    )
+    values = (Input * len(moves))(*(Input(0, InputData(mouse=move)) for move in moves))
+    assert user.SendInput(len(values), values, ctypes.sizeof(Input)) == len(values)
 
 
 def shortcut_unavailable():
@@ -842,8 +879,12 @@ def resize_checks(hwnd):
         print('PASS resize', name, before, rect(hwnd), flush=True)
 
 
-def maximize_restore_checks(hwnd, evidence=None):
-    click_named('最大化或还原', hwnd)
+def maximize_restore_checks(hwnd, evidence=None, *, atomic=False):
+    if atomic:
+        control = wait_for(lambda: point('最大化或还原', hwnd), 'Maximize control is unavailable')
+        click_owned_control(hwnd, control)
+    else:
+        click_named('最大化或还原', hwnd)
     wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
     def restore_point():
         coords = point('最大化或还原', hwnd)
@@ -854,15 +895,22 @@ def maximize_restore_checks(hwnd, evidence=None):
     control = wait_for(restore_point, 'Restore control is not available on the maximized HWND', timeout=12)
     if evidence:
         screenshot(hwnd, evidence / 'native-maximized.png')
-    click(*control)
+    if atomic:
+        click_owned_control(hwnd, control)
+    else:
+        click(*control)
     wait_for(lambda: not user.IsZoomed(hwnd), 'Restore did not change native HWND')
     if evidence:
         wait_for(restore_point, 'Title control did not settle after restoring the HWND')
         screenshot(hwnd, evidence / 'native-restored.png')
 
 
-def minimize_restore_checks(hwnd, restore_from_tray=None):
-    click_named('最小化', hwnd)
+def minimize_restore_checks(hwnd, restore_from_tray=None, *, atomic=False):
+    if atomic:
+        control = wait_for(lambda: point('最小化', hwnd), 'Minimize control is unavailable')
+        click_owned_control(hwnd, control)
+    else:
+        click_named('最小化', hwnd)
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
     if restore_from_tray is None:
         keys(*HOTKEY)
@@ -873,9 +921,9 @@ def minimize_restore_checks(hwnd, restore_from_tray=None):
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
 
 
-def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20)):
-    maximize_restore_checks(hwnd, evidence)
-    minimize_restore_checks(hwnd, restore_from_tray)
+def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20), *, atomic=False):
+    maximize_restore_checks(hwnd, evidence, atomic=atomic)
+    minimize_restore_checks(hwnd, restore_from_tray, atomic=atomic)
     wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Restored window did not acquire focus')
     left, top, right, bottom = rect(hwnd)
     drag_title(hwnd, *drag_offset)
