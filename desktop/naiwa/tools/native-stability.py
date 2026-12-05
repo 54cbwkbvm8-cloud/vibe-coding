@@ -237,7 +237,13 @@ def compact_checks(hwnd):
     if not M3:
         open_settings(hwnd)
     label = '紧凑模式' if M3 else '紧凑窗口'
-    click = (lambda: smoke.click_owned_control(hwnd, smoke.wait_for(lambda: smoke.point(label, hwnd), label))) if M3 else (lambda: smoke.click_named(label, hwnd))
+    def click():
+        if M3:
+            point = smoke.wait_for(lambda: smoke.point(label, hwnd), label)
+            smoke.click_owned_control(hwnd, point)
+        else:
+            smoke.click_named(label, hwnd)
+
     click()
     compact = user.GetDpiForWindow(hwnd) * 500 / 96
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
