@@ -2,6 +2,13 @@
 
 更新：2026-12-05。接手以本节和 `docs/DECISIONS.md` 的最新决定为准，下面的日期和“下一步”均属于历史记录。
 
+## M3 React 设计系统与原生界面 · 验收中
+
+- 用户审核 M2 本地验收并有条件封板，`baseline/modern-stack-m2` 指向 `2c3a7e7`。M2 包和两份原有未跟踪虚拟机脚本保留。真实付费 API、物理 x64、混合/低于 200% 的真实 DPI 和真实中文候选词继续延期。M2 的退出观测与默认日志隔离列入 M3 回归。
+- M3 保留 M2 正式请求、会话和窗口入口。已完成公共组件、应用标题栏、收合侧栏、对话布局与 10 个设置分类。正式接线仍包含文字问答及停止、凭据状态和保存、外观、绑定过的窗口策略及桌宠基本动作。会话持久化、附件、截图、语音及个性化底层功能按 M4 等原阶段迁移。
+- Chromium 已完成主题、设置导航、MathML、代码、表格、窄窗抽屉、合成输入法事件和 10/50/100/300 条消息验证。Windows 已产出独立 AMD64 验收版，真实 200% 初次探针完成首问和追问，后来一轮 Unicode 编辑未确认，归档试次后区分输入探针和产品行为。生产 AMD64 ZIP 已生成，在中文路径复验 86 个载荷和 62 个 AMD64 PE32+ 文件。原生验收仍在进行，回归按试次归档。
+- 当前分支 `feat/modern-stack-migration`。当前代码检查点 `e03c660`。Windows Rust 独占复测 16 项通过，Python 无 Qt 18 项，Vitest 19 项，Chromium 7 组与 40 个设置视图。两次生产式包均通过生存周期检查，当前包拥有的 14 个进程均已退出。独立综合长测试次 `5bf9ad3a4ab41772c0f82e5a01accaa6` 运行中，仍需检查终态。证据集中在 [M3 验收](baseline/migration/m3/REPORT.md)。M4 等待用户另行确认。
+
 ## M2 Python AI 核心与正式接线 · 本地验收通过
 
 - 用户审核通过 M1.2，确认 M1 有条件封板并开始 M2。本地回滚标签 `baseline/modern-stack-m1` 指向 `c9a16cc`。M1.2 [原始报告](baseline/migration/m1.2/REPORT.md) 继续保留延期事项及失败证据。
@@ -89,7 +96,7 @@
 日志保留在 `docs/baseline/p3/suite-radius2/baseline{,2}/`。
 
 运行入口：`tools/vm/run_all_tests.ps1`（构建 → 复制 exe → Python → `--self-test` → `--bridge-self-test` → `SUMMARY.txt`）。
-同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `%USERPROFILE%\work\merged`）。
+同步入口：`tools/vm/sync-all.ps1`（Mac 工作树 → 虚拟机 `C:\Users\LOCAL_USER\work\merged`）。
 
 说明：本次 Python 套件中两个 `test_pet_token_stdin` 用例**实际运行**（exe 在测试前已复制到
 `pet-src\奶蛙桌宠.exe`），不再跳过。此前 P2a 日志的 2 个 skip 是“先跑测试后构建”的顺序造成的。

@@ -66,3 +66,11 @@ Windows 来宾运行器在本机用户会话启动固定审核场景，保存运
 ## M2 正式 AI 路径
 
 原版 Qt 和新版 Python 入口共用 `ProviderExecution`、Provider 注册和配置解析。新版通过 [Python AI 服务协议 v2](AI_SERVICE_PROTOCOL.md) 继承 stdin/stdout。Rust 负责请求单飞、顺序核对、时间预算与 Job 回收。Python 从旧配置读取模式及模型，构造系统提示词、人设与 HTTP 请求。React 保留成功对话轮次并在新建对话时轮换会话标识。浏览器示例与原生入口各走独立路径。配置和测试对照见 [依赖与复用](baseline/migration/m2/DEPENDENCIES.md)。
+
+## M3 渲染层
+
+`pages/app.tsx` 保留 M2 状态机及安全 API 调用，`components/layout.tsx` 提供与窗口控制职责分开的视觉框架。React 更新标题栏图标前从现有窗口接口取得实际状态。窗口、命名管道及退出管理继续由原生宿主承担。
+
+消息组件按消息对象记忆化，仅活动消息随流式分片更新。分片与终态按相同的 React 调度优先级处理，Rust 通道和 reducer 继续按标识和序号防止过期数据进入当前对话。在滚动区域附近才跟随内容，用户向上阅读时可以显式返回底部。无登录及本地凭据旁路。
+
+`pages/settings.tsx` 通过设置行和分类显示实际外观及现有受控能力。组件验证和合成布局样例由构建模式隔离。正式版只使用随包素材和原有 Sidecar。

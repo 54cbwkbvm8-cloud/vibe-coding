@@ -1,4 +1,41 @@
-# 设计规范（P4 返工版）
+# 设计系统
+
+## M3 React 客户端
+
+`desktop/naiwa/src/design/tokens.css` 定义新版客户端的语义令牌。`style.css` 将令牌映射到 Radix 共用界面、消息区域和窗口框架。Windows 标题栏继续调用原有原生命令。浅色以微暖白、低饱和灰分隔标题、会话和正文，深色用近黑底和较浅的控件背景。沿用本地奶蛙品牌图。
+
+| 语义 | 令牌 | 浅色 | 深色 |
+| --- | --- | --- | --- |
+| 阅读区 | `app-canvas` | `#FAF9F7` | `#1B1A19` |
+| 侧栏和标题栏 | `app-rail` | `#F1F0ED` | `#151514` |
+| 编辑器、设置卡片和弹层 | `app-panel` | `#FFFFFF` | `#222120` |
+| 输入辅助表面及代码背景 | `app-well` | `#F6F5F3` | `#242321` |
+| 用户消息、选中项 | `app-active` | `#E5E3E0` | `#373634` |
+| 正文及次要文字 | `app-text` / `app-muted` | `#232321` / `#5C5B57` | `#F3F2EE` / `#B7B5AE` |
+| 分隔线和控件边缘 | `app-edge` | `#E3E1DD` | `#363533` |
+| 主要操作和文字 | `app-primary` / `app-on-primary` | `#3F3E3A` / `#FFFFFF` | `#CDCBC4` / `#252422` |
+| 键盘焦点 | `app-focus` | `#686761` | `#A8A69E` |
+| 危险操作和报错 | `app-danger` / `app-danger-bg` | `#9E322B` / `#FCF2EF` | `#F2A8A1` / `#362725` |
+
+普通文字和操作文字以 4.5:1 为下限，当前会话行及其对应的用户气泡以 7:1 为下限，焦点以 3:1 为下限。自动检查用 sRGB 相对亮度计算实际令牌。危险操作同时使用文字和图标。禁用控件仍保留可识别提示；尚未接入的 Compose 工具用不可激活的语义按钮提示。
+
+- 窗口、卡片及弹层 12 px 圆角，常规控件 8 px，头像按用途采用圆形或圆角品牌底。常规控件 34 px，会话导航 40 px，分段控件至少 36 px，设置行至少 64 px，默认图标 17 px。
+- 字体依次使用 Segoe UI Variable Text、Microsoft YaHei UI、PingFang SC 和系统字体。正文基准 14 px / 1.55，聊天正文行高 1.72，常用标题 22 px、设置说明 12 px，代码使用 Cascadia Mono / Consolas。Markdown 段落、公式及长代码由独立阅读样式控制。代码块和表格横向滚动限于各自区域。
+- 内容阅读栏最高 760 px，应用侧栏宽 224 px，设置内容最高 720 px。660 px 以下使用按需弹出的会话抽屉及横向设置导航。对于短窗口，减少欢迎间距，输入高度不超过窗口高度的 30%。紧凑窗口的物理大小由现有 Rust 窗口策略设置。
+- 按下缩放 0.98、控件反馈 120 ms、页面及消息过渡 140 ms，侧栏及分段滑块 190 ms。系统和应用减少动画均能关闭过渡。文档隐藏时暂停思考及状态动效。主题只更新 CSS Variables，避免对旧页面截图或叠加旧主题。打开菜单、工具提示、遮罩和对话框各有独立层级，普通对话框以内优先于侧栏、以外低于菜单和工具提示。
+- 可见文本、选中态及可访问性名称分担状态反馈。分段组件使用单选语义，Radix 处理浮层焦点和 Esc。应用内的屏幕阅读器结构和键盘用例已列入回归，真实中文候选词和完整屏幕阅读器朗读属于后续验收。
+
+### 组件入口
+
+`components/ui/controls.tsx` 提供 Button、IconButton、Toggle、Switch、Checkbox、RadioGroup、Input、Textarea、SearchInput、Avatar 与 Badge。业务页面使用同一按钮变体和焦点样式。`surfaces.tsx` 提供 Slider、Select、SegmentedControl、Tabs、ScrollArea、Dialog、AlertDialog、Popover、DropdownMenu、ContextMenu、Tooltip、ModalScrim。`status.tsx` 提供 StatusIndicator、Progress、LoadingIndicator、EmptyState、ErrorState、Skeleton、ConnectionStatus 和 Toast。
+
+`components/layout.tsx` 提供 AppSidebar、WindowTitleBar、NavigationItem、SettingsNavigation、SettingsSection、SettingsRow、Divider、Card。`chat.tsx` 提供 ChatMessage、UserMessage、AssistantMessage、Composer、AttachmentChip、ScreenshotPreview、ThinkingIndicator、StreamingIndicator、StopGeneratingButton、ScrollToBottom 和 MessageActions。`markdown.tsx` 提供 MarkdownRenderer、CodeBlock 和 MathBlock。
+
+组件验证页由 Vite 开发模式或独立验收编译启用。应用启动从浏览器存储读出外观选项，先设定主题再挂载 React。存储项只包含主题和减少动画偏好。实际消息、模型凭据及账户数据沿用 M2 边界。视觉回归方法及证据见 [M3 验收](baseline/migration/m3/REPORT.md)。
+
+---
+
+# 旧版设计规范（P4 返工版）
 
 黑白灰、分层、可点击；视觉方向参考 Claude / Codex 桌面客户端的留白与
 Composer 结构，但不复制品牌、图标、文案或品牌色。唯一数据源是

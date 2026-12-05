@@ -8,7 +8,7 @@
 | --- | --- |
 | `app/` | 项目 A「奶蛙的荣光」v1.0.0 源码（Python 3.11 + PySide6） |
 | `pet-src/` | 项目 B「奶蛙桌宠」v2.5.1 源码（C# / .NET Framework 4.0） |
-| `desktop/naiwa/` | M1 Tauri/React 现代桌面基础工程 |
+| `desktop/naiwa/` | Tauri/React 客户端、M2 Python 业务接线和 M3 设计系统 |
 | `tools/` | 构建、素材、虚拟机脚本 |
 | `docs/` | 设计、基线报告、验收记录 |
 | `vendor/` | 发布包与体积较大的素材（**不进入 git**） |
@@ -78,3 +78,8 @@ dotnet build pet-src\源码\奶蛙桌宠.csproj -c Release
 ## M2 现代版 AI 服务
 
 新版 Tauri 的文本聊天走独立 Python AI 进程，和原版 PySide6 共用 DeepSeek Provider。配置和凭据沿用原版：有效的原设置只读继承，主动输入新 Key 时由 Python 通过 DPAPI 保存。[协议与限制](docs/AI_SERVICE_PROTOCOL.md) · [迁移进度](docs/PROGRESS.md)
+
+
+## 新版客户端
+
+在 `desktop/naiwa` 安装锁定依赖后运行开发服务器可查看本地合成界面。正式 Windows x64 客户端使用现有 Rust 宿主和随包 Python/C# 服务。开发画廊、响应式和正式 Provider 的验证入口见 [M3 验收](docs/baseline/migration/m3/REPORT.md)，组件和主题见 [设计系统](docs/DESIGN_SYSTEM.md)。
