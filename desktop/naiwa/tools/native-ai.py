@@ -318,15 +318,19 @@ def tray_recovery(args, hwnd, pid, calls):
     wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
     assert not smoke.user.IsWindowVisible(pet), 'Trusted pet window did not hide'
     stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not reopen')
-    crash_and_recover(hwnd, pid, calls, args.output)
+    if not args.recover_every_round:
+        crash_and_recover(hwnd, pid, calls, args.output)
 
     compact_drawer_checks(hwnd)
 
     for iteration in range(1, args.tray_recovery_rounds + 1):
+        if args.recover_every_round:
+            crash_and_recover(hwnd, pid, calls, args.output)
         assert smoke.find('NaiwaDesktop.Source.v1') == pet, 'Trusted pet window changed during the tray sequence'
         tooltip = smoke.minimize_restore_checks(hwnd, restore_from_tray=pid, atomic=True)
         smoke.wait_for(lambda: smoke.user.GetForegroundWindow() == hwnd, 'Tray restore did not acquire focus')
-        event('tray_recovery_round', iteration=iteration, tooltip=tooltip, window=smoke.window_snapshot(hwnd))
+        event('tray_recovery_round', iteration=iteration, tooltip=tooltip, window=smoke.window_snapshot(hwnd),
+              recovery_before_restore=args.recover_every_round)
         assert tooltip == 'brand', 'Native tray tooltip still uses the historical product label'
     wait_text(hwnd, SUCCESS)
 
@@ -478,6 +482,7 @@ def main():
     parser.add_argument('--m3', action='store_true')
     parser.add_argument('--minutes', type=int, default=0)
     parser.add_argument('--tray-recovery-rounds', type=int, default=0)
+    parser.add_argument('--recover-every-round', action='store_true')
     run(parser.parse_args())
 
 

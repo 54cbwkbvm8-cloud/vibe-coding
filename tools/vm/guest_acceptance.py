@@ -22,9 +22,10 @@ RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 M4_TRAY_RECOVERY = 'm4-tray-recovery'
-TRAY_RECOVERY_ROUNDS = 5
+M41_TRAY_RECOVERY = 'm41-tray-recovery'
+TRAY_RECOVERY_ROUNDS = {M4_TRAY_RECOVERY: 5, M41_TRAY_RECOVERY: 10}
 AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual',
-             'm3-dom-soak', 'm4-production', M4_TRAY_RECOVERY)
+             'm3-dom-soak', 'm4-production', 'm41-production', *TRAY_RECOVERY_ROUNDS)
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -209,15 +210,17 @@ def planned_suite(root, suite, modern, legacy):
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
         options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
-        if suite.startswith(('m3-', 'm4-')):
+        if suite.startswith(('m3-', 'm4-', 'm41-')):
             options.append('--m3')
-        if suite == M4_TRAY_RECOVERY:
-            options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS)]
+        if suite in TRAY_RECOVERY_ROUNDS:
+            options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS[suite])]
+        if suite == M41_TRAY_RECOVERY:
+            options.append('--recover-every-round')
         if suite == 'm3-visual':
             options.append('--visual')
         if suite == 'm3-dom-soak':
             options.append('--dom-soak')
-        if suite in ('ai-production', 'm3-production', 'm4-production'):
+        if suite in ('ai-production', 'm3-production', 'm4-production', 'm41-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
@@ -249,6 +252,7 @@ class ProbeLog:
         self.recent = []
         self.markers = set()
         self.tray_recovery_rounds = []
+        self.tray_recovered_rounds = []
         self.iterations = set()
         self.combinations = set()
         self.soak_seconds = 0
@@ -328,6 +332,8 @@ class ProbeLog:
             iteration = data.get('iteration')
             branded = data.get('tooltip') == 'brand'
             self.tray_recovery_rounds.append(iteration if type(iteration) is int and restored and branded else None)
+            if data.get('recovery_before_restore') is True:
+                self.tray_recovered_rounds.append(iteration)
         elif name == 'ai_iteration':
             self.ai_iterations[data.get('iteration')] = data.get('case')
         elif name == 'ai_soak':
@@ -348,10 +354,12 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
-        if suite == M4_TRAY_RECOVERY:
+        if suite in TRAY_RECOVERY_ROUNDS:
+            rounds = TRAY_RECOVERY_ROUNDS[suite]
             return (self.markers >= {'ai_ready', 'ai_pet', 'ai_recovery', 'ai_exit'}
-                    and self.tray_recovery_rounds == list(range(1, TRAY_RECOVERY_ROUNDS + 1)))
-        if suite in ('ai-production', 'm3-production', 'm4-production'):
+                    and self.tray_recovery_rounds == list(range(1, rounds + 1))
+                    and (suite != M41_TRAY_RECOVERY or self.tray_recovered_rounds == list(range(1, rounds + 1))))
+        if suite in ('ai-production', 'm3-production', 'm4-production', 'm41-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
         if suite == 'm3-visual':
             return self.markers >= {'ai_ready', 'ai_complete', 'ai_pet', 'm3_shell', 'ai_exit'}

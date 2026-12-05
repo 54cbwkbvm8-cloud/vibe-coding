@@ -162,6 +162,28 @@ class GuestAcceptanceTests(unittest.TestCase):
                     ]}))
                     self.assertEqual(log.verified('m4-tray-recovery'), expected)
 
+    def test_m41_tray_requires_crash_recovery_in_all_ten_cycles(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, options = planned_suite(root, 'm41-tray-recovery', root / 'bundle', None)
+            self.assertEqual(options[-4:], ['--m3', '--tray-recovery-rounds', '10', '--recover-every-round'])
+            for skipped in (None, 4):
+                log = ProbeLog(StringIO(), Journal(root, {'id': 'a' * 32}))
+                for name in ('ai_ready', 'ai_pet'):
+                    log.process(json.dumps({'event': name}))
+                for step in range(1, 11):
+                    if step != skipped:
+                        log.process(json.dumps({'event': 'ai_result', 'case': 'recovery'}))
+                    log.process(json.dumps({'event': 'tray_recovery_round', 'iteration': step, 'tooltip': 'brand',
+                                            'recovery_before_restore': step != skipped,
+                                            'window': {'hwnd': 1, 'foreground_hwnd': 1, 'visible': True,
+                                                       'minimized': False}}))
+                self.assertFalse(log.verified('m41-tray-recovery'))
+                log.process(json.dumps({'event': 'ai_exit', 'clean': True, 'observed': [
+                    {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')
+                ]}))
+                self.assertEqual(log.verified('m41-tray-recovery'), skipped is None)
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

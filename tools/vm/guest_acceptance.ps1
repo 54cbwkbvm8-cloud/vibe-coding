@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','Collect')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId,
-    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held','ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual','m3-dom-soak','m3-windows','m3-focus-preview','m4-tray-recovery','m4-production')][string]$Suite='pulse',
+    [ValidateSet('pulse','smoke','legacy','legacy-basic','windows','interaction','navigation','exit-a','exit-b','exit-c','exit-crash','exit-stream','exit-stream-held','ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual','m3-dom-soak','m3-windows','m3-focus-preview','m4-tray-recovery','m4-production','m41-tray-recovery','m41-production')][string]$Suite='pulse',
     [string]$Workspace=(Join-Path $env:USERPROFILE 'work\codex-naiwa'),
     [string]$Destination,
     [switch]$Candidate,
@@ -67,9 +67,9 @@ if ($Mirror) {
     $options+=@('--mirror',(Join-Path $source 'vendor\m12\mirrored'))
 }
 if ($Suite -notin @('pulse','legacy','legacy-basic')) {
-    if ($Suite -in @('ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual','m3-dom-soak','m3-windows','m3-focus-preview','m4-tray-recovery','m4-production')) {
-        $mode=if ($Suite -in @('ai-production','m3-production','m3-windows','m3-focus-preview','m4-production')) {'production'} elseif ($Suite -eq 'm3-dom-soak') {'soak'} else {'acceptance'}
-        $stageRoot=if ($Suite -eq 'm4-tray-recovery') {'m4-tray'} elseif ($Suite -eq 'm4-production') {'m4'} elseif ($Suite.StartsWith('m3-')) {'m3'} else {'m2-final'}
+    if ($Suite -in @('ai-probe','ai-soak','ai-production','m3-probe','m3-soak','m3-production','m3-visual','m3-dom-soak','m3-windows','m3-focus-preview','m4-tray-recovery','m4-production','m41-tray-recovery','m41-production')) {
+        $mode=if ($Suite -in @('ai-production','m3-production','m3-windows','m3-focus-preview','m4-production','m41-production')) {'production'} elseif ($Suite -eq 'm3-dom-soak') {'soak'} else {'acceptance'}
+        $stageRoot=if ($Suite.StartsWith('m41-')) {'m4.1'} elseif ($Suite -eq 'm4-tray-recovery') {'m4-tray'} elseif ($Suite -eq 'm4-production') {'m4'} elseif ($Suite.StartsWith('m3-')) {'m3'} else {'m2-final'}
         $record=Get-Content -LiteralPath (Join-Path $Workspace "$stageRoot\$mode-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json
         $options+=@('--modern',$record.bundle,'--image-sha256',$record.image_sha256)
     } elseif ($Candidate) {
