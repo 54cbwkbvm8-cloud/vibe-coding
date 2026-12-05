@@ -110,7 +110,7 @@ def mirror_progress(source, target):
         atomic_json(target / name, record)
     for name in ('m3-welcome.png', 'm3-settings.png', 'm3-gallery.png', 'm3-code.png', 'm3-compact.png', 'm3-wide.png', 'm3-rail.png',
                  'm3-modal.png', 'm3-drawer.png', 'native-passive.png', 'ai-stream-light.png', 'ai-stream-dark.png', 'ai-context.png', 'ai-error.png', 'ai-recover.png',
-                 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
+                 'failed-01.png', 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
         image = source / 'captures' / name
         if image.is_file() and image.stat().st_size <= 8 * 1024 * 1024:
             stash = target / ('.' + name + '.tmp')

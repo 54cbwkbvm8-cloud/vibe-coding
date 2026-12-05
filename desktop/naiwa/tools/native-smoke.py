@@ -359,6 +359,24 @@ class Input(ctypes.Structure):
     _fields_ = [('kind', w.DWORD), ('data', InputData)]
 
 
+def click_owned_control(hwnd, coordinates):
+    x, y = coordinates
+    if root_hit(coordinates) != hwnd:
+        raise AssertionError('The title control is covered by another window')
+    left, top, width, height = (user.GetSystemMetrics(code) for code in (76, 77, 78, 79))
+    assert width > 1 and height > 1 and left <= x < left+width and top <= y < top+height
+    normalized_x = round((x-left) * 65535 / (width-1))
+    normalized_y = round((y-top) * 65535 / (height-1))
+    # Keep pointer movement and button input in one SendInput packet.
+    moves = (
+        Mouse(normalized_x, normalized_y, 0, 0xC001, 0, 0),
+        Mouse(0, 0, 0, 2, 0, 0),
+        Mouse(0, 0, 0, 4, 0, 0),
+    )
+    values = (Input * len(moves))(*(Input(0, InputData(mouse=move)) for move in moves))
+    assert user.SendInput(len(values), values, ctypes.sizeof(Input)) == len(values)
+
+
 def shortcut_unavailable():
     ctypes.set_last_error(0)
     if user.RegisterHotKey(None, 754, 3, HOTKEY[-1]):
@@ -844,8 +862,12 @@ def resize_checks(hwnd):
         print('PASS resize', name, before, rect(hwnd), flush=True)
 
 
-def maximize_restore_checks(hwnd, evidence=None):
-    click_named('最大化或还原', hwnd)
+def maximize_restore_checks(hwnd, evidence=None, *, atomic=False):
+    if atomic:
+        control = wait_for(lambda: point('最大化或还原', hwnd), 'Maximize control is unavailable')
+        click_owned_control(hwnd, control)
+    else:
+        click_named('最大化或还原', hwnd)
     wait_for(lambda: user.IsZoomed(hwnd), 'Maximize did not change native HWND')
     def restore_point():
         coords = point('最大化或还原', hwnd)
@@ -856,15 +878,22 @@ def maximize_restore_checks(hwnd, evidence=None):
     control = wait_for(restore_point, 'Restore control is not available on the maximized HWND', timeout=12)
     if evidence:
         screenshot(hwnd, evidence / 'native-maximized.png')
-    click(*control)
+    if atomic:
+        click_owned_control(hwnd, control)
+    else:
+        click(*control)
     wait_for(lambda: not user.IsZoomed(hwnd), 'Restore did not change native HWND')
     if evidence:
         wait_for(restore_point, 'Title control did not settle after restoring the HWND')
         screenshot(hwnd, evidence / 'native-restored.png')
 
 
-def minimize_restore_checks(hwnd, restore_from_tray=None):
-    click_named('最小化', hwnd)
+def minimize_restore_checks(hwnd, restore_from_tray=None, *, atomic=False):
+    if atomic:
+        control = wait_for(lambda: point('最小化', hwnd), 'Minimize control is unavailable')
+        click_owned_control(hwnd, control)
+    else:
+        click_named('最小化', hwnd)
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
     if restore_from_tray is None:
         keys(*HOTKEY)
@@ -875,9 +904,9 @@ def minimize_restore_checks(hwnd, restore_from_tray=None):
     wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
 
 
-def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20)):
-    maximize_restore_checks(hwnd, evidence)
-    minimize_restore_checks(hwnd, restore_from_tray)
+def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20), *, atomic=False):
+    maximize_restore_checks(hwnd, evidence, atomic=atomic)
+    minimize_restore_checks(hwnd, restore_from_tray, atomic=atomic)
     wait_for(lambda: user.GetForegroundWindow() == hwnd, 'Restored window did not acquire focus')
     left, top, right, bottom = rect(hwnd)
     drag_title(hwnd, *drag_offset)

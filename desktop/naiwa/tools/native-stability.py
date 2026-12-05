@@ -237,11 +237,12 @@ def compact_checks(hwnd):
     if not M3:
         open_settings(hwnd)
     label = '紧凑模式' if M3 else '紧凑窗口'
-    smoke.click_named(label, hwnd)
+    click = (lambda: smoke.click_owned_control(hwnd, smoke.wait_for(lambda: smoke.point(label, hwnd), label))) if M3 else (lambda: smoke.click_named(label, hwnd))
+    click()
     compact = user.GetDpiForWindow(hwnd) * 500 / 96
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] <= compact,
                    'Compact window is too wide')
-    smoke.click_named(label, hwnd)
+    click()
     smoke.wait_for(lambda: smoke.rect(hwnd)[2]-smoke.rect(hwnd)[0] > compact,
                    'Window did not leave compact mode')
 
@@ -253,8 +254,8 @@ def window_combinations(hwnd, pid, seed):
 
     operations = [
         ('shortcut', toggle_hotkey),
-        ('maximize_restore', lambda: smoke.maximize_restore_checks(hwnd)),
-        ('minimize_restore', lambda: smoke.minimize_restore_checks(hwnd, pid)),
+        ('maximize_restore', lambda: smoke.maximize_restore_checks(hwnd, atomic=M3)),
+        ('minimize_restore', lambda: smoke.minimize_restore_checks(hwnd, pid, atomic=M3)),
         ('compact', lambda: compact_checks(hwnd)),
     ]
     rng = random.Random(seed)
@@ -397,7 +398,7 @@ def run(exe, output, args, sample):
                         smoke.activation_checks(hwnd)
                         direction = 1 if iteration % 2 else -1
                         smoke.geometry_checks(hwnd, restore_from_tray=process.pid,
-                                              drag_offset=(18*direction, 20*direction))
+                                              drag_offset=(18*direction, 20*direction), atomic=M3)
                         compact_checks(hwnd)
                         theme = rng.choice(('浅色','深色','跟随系统'))
                         if M3:
