@@ -1,10 +1,11 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Workspace,
-    [Parameter(Mandatory)][string]$PackageDirectory
+    [Parameter(Mandatory)][string]$PackageDirectory,
+    [ValidateSet('M3','M4')][string]$Phase='M3'
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-$base=Join-Path $Workspace 'm3'
+$base=Join-Path $Workspace ($Phase.ToLowerInvariant())
 $dir=$PackageDirectory
 $zip=@(Get-ChildItem -LiteralPath $dir -File -Filter '*.zip')
 if($zip.Count -ne 1){throw 'Expected one verified production ZIP'}
@@ -12,7 +13,7 @@ $sha=(Get-Content -LiteralPath ($zip[0].FullName+'.sha256') -Encoding UTF8 -Tota
 if((Get-FileHash -LiteralPath $zip[0].FullName).Hash -ne $sha){throw 'ZIP integrity mismatch'}
 $target=Join-Path $base ('中文路径-最终验收-'+[Guid]::NewGuid().ToString('n'))
 Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $target
-$root=Join-Path $target '奶蛙-M3-Windows-x64'
+$root=Join-Path $target "奶蛙-$Phase-Windows-x64"
 $payloads=0; $amd64=0
 foreach($row in Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt') -Encoding UTF8){
     $hash,$filename=$row -split '  ',2
