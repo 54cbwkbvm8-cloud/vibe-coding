@@ -160,9 +160,12 @@ def run(args):
                     raise AssertionError('Owned desktop pet covered the verified tray target')
                 assert app.wait(12) == 0, 'Native host did not exit normally'
                 evidence = trace.finish()
+                remaining = [
+                    record for record in evidence['observed'] if record['state'] != 'exited'
+                ]
+                event('ai_exit', **evidence, clean=not trace.errors and not remaining)
                 assert not trace.errors, 'Process instrumentation failed'
-                assert all(record['state'] == 'exited' for record in evidence['observed']), 'An owned process remained active'
-                event('ai_exit', **evidence, clean=True)
+                assert not remaining, 'An owned process remained active'
         except Exception:
             if hwnd:
                 smoke.screenshot(hwnd, args.output / 'ai-failure.png')
