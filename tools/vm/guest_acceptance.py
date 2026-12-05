@@ -417,7 +417,7 @@ def run_suite(root, args, journal):
                 return 'environment_blocked', None, False
             with pet_path.open('rb') as pet:
                 journal.update(bundle_pet_sha256=hashlib.file_digest(pet, 'sha256').hexdigest())
-            worker = 'naiwa-ai.exe' if args.suite in AI_SUITES else 'm1-python.exe'
+            worker = 'naiwa-ai.exe' if args.suite in (*AI_SUITES, 'm3-windows') else 'm1-python.exe'
             worker_path = bundle / 'sidecars' / 'python' / worker
             if not worker_path.is_file():
                 journal.update(blockers=['candidate_worker_missing'])

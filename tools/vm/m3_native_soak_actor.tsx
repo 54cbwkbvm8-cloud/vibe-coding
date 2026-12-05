@@ -9,6 +9,9 @@ const outcomes = [
   ['server', 'DeepSeek 服务暂时不可用，请稍后重试。'],
   ['timeout', '等待 DeepSeek 回复超时，请重试。'],
 ] as const
+// The worker can take 8 s to handshake, 1 s to read the loopback API,
+// and another second to exit. Allow 2 s for rendering under VM load.
+const terminalBudget = 12_000
 const interval = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 async function observed(condition: () => boolean, stage: string, limit = 8000) {
@@ -63,7 +66,7 @@ async function exercise(update: (text: string) => void) {
     await observed(() => Boolean(document.querySelector('button[aria-label="发送"]:not(:disabled)')), 'draft')
     button('发送').click()
     await observed(() => Boolean(document.querySelector('.chat-pane')?.textContent?.includes(message)) &&
-      !document.querySelector('button[aria-label="停止生成"]'), 'terminal')
+      !document.querySelector('button[aria-label="停止生成"]'), 'terminal', terminalBudget)
     turns++
     await interval(6000)
   }

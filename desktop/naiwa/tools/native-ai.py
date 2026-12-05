@@ -397,10 +397,9 @@ def dom_sustained(hwnd, pid, calls):
     baseline = (perf.tree_sample(pid), began, perf.system_cpu())
     pattern = ('answer', 'auth', 'sse', 'limit', 'answer', 'server', 'timeout')
     counted = 0
+    check_status_at = began + 30
     while time.perf_counter()-began < 1920:
         smoke.checkpoint()
-        if present(hwnd, 'M3 合成交互失败'):
-            raise AssertionError('WebView2 reported a scripted composer assertion failure')
         now = time.perf_counter()
         while counted < len(calls):
             entry = calls[counted]
@@ -409,16 +408,22 @@ def dom_sustained(hwnd, pid, calls):
             assert entry['messages'][-1]['content'] == f'{label} M3-合成持续验收-{counted}'
             counted += 1
             event('ai_iteration', iteration=counted, elapsed_seconds=round(now-began, 3), case=label)
-        if present(hwnd, 'M3 合成交互完成'):
-            elapsed = round(time.perf_counter()-began, 3)
-            assert counted >= 30 and elapsed >= 1800
-            event('m3_dom_verified', checked_calls=counted)
-            event('ai_soak', elapsed_seconds=elapsed, iterations=counted)
-            return
+        # Query accessibility only for periodic health and the actual terminal.
+        # Per-request receipts come from the loopback server without UIA churn.
+        if now >= check_status_at:
+            if present(hwnd, 'M3 合成交互失败'):
+                raise AssertionError('WebView2 reported a scripted composer assertion failure')
+            if now-began >= 1800 and present(hwnd, 'M3 合成交互完成'):
+                elapsed = round(time.perf_counter()-began, 3)
+                assert counted >= 30
+                event('m3_dom_verified', checked_calls=counted)
+                event('ai_soak', elapsed_seconds=elapsed, iterations=counted)
+                return
+            check_status_at = now + (5 if now-began >= 1800 else 30)
         if now >= next_sample:
             baseline = stability.stats(pid, hwnd, pet, *baseline)
             next_sample += 60
-        time.sleep(5)
+        time.sleep(2)
     raise AssertionError('WebView2 did not report a completed 30-minute scripted soak')
 
 
