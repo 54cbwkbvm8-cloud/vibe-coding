@@ -139,6 +139,29 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"ai_result","case":"recovery"}')
             self.assertTrue(log.verified('ai-probe'))
 
+    def test_tray_recovery_requires_each_branded_restore_and_clean_exit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, options = planned_suite(root, 'm4-tray-recovery', root / 'bundle', None)
+            self.assertEqual(path.name, 'native-ai.py')
+            self.assertEqual(options[-3:], ['--m3', '--tray-recovery-rounds', '5'])
+            for last_tooltip, last_focus, expected in (('brand', True, True), ('historical', True, False),
+                                                       ('brand', False, False)):
+                with self.subTest(last_tooltip=last_tooltip, last_focus=last_focus):
+                    log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+                    for event in ({'event': 'ai_ready'}, {'event': 'ai_pet'}, {'event': 'ai_result', 'case': 'recovery'}):
+                        log.process(json.dumps(event))
+                    for iteration in range(1, 6):
+                        log.process(json.dumps({'event': 'tray_recovery_round', 'iteration': iteration,
+                                                'tooltip': last_tooltip if iteration == 5 else 'brand',
+                                                'window': {'hwnd': 1, 'visible': True, 'minimized': False,
+                                                           'foreground_hwnd': 1 if iteration < 5 or last_focus else 2}}))
+                    self.assertFalse(log.verified('m4-tray-recovery'))
+                    log.process(json.dumps({'event': 'ai_exit', 'clean': True, 'observed': [
+                        {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')
+                    ]}))
+                    self.assertEqual(log.verified('m4-tray-recovery'), expected)
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

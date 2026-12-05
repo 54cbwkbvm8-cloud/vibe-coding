@@ -187,6 +187,8 @@ def run(args):
                     sustained(args, hwnd, app.pid, calls, rng)
                 elif args.visual:
                     visual(args, hwnd, app.pid, calls)
+                elif args.tray_recovery_rounds:
+                    tray_recovery(args, hwnd, app.pid, calls)
                 else:
                     primary(args, hwnd, app.pid, calls)
                 if not args.production:
@@ -309,6 +311,26 @@ def visual(args, hwnd, pid, calls):
     event('ai_result', case='complete', calls=len(calls))
 
 
+def tray_recovery(args, hwnd, pid, calls):
+    pet, handshake = stability.pet_start(hwnd)
+    event('ai_pet', connected=True, elapsed_seconds=handshake)
+    click_owned(hwnd, '切换显隐')
+    wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    assert not smoke.user.IsWindowVisible(pet), 'Trusted pet window did not hide'
+    stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat did not reopen')
+    crash_and_recover(hwnd, pid, calls, args.output)
+
+    compact_drawer_checks(hwnd)
+
+    for iteration in range(1, args.tray_recovery_rounds + 1):
+        assert smoke.find('NaiwaDesktop.Source.v1') == pet, 'Trusted pet window changed during the tray sequence'
+        tooltip = smoke.minimize_restore_checks(hwnd, restore_from_tray=pid, atomic=True)
+        smoke.wait_for(lambda: smoke.user.GetForegroundWindow() == hwnd, 'Tray restore did not acquire focus')
+        event('tray_recovery_round', iteration=iteration, tooltip=tooltip, window=smoke.window_snapshot(hwnd))
+        assert tooltip == 'brand', 'Native tray tooltip still uses the historical product label'
+    wait_text(hwnd, SUCCESS)
+
+
 def preview_shell(args, hwnd, pid):
     smoke.invoke_named('基础组件', hwnd)
     wait_text(hwnd, '按钮和表单')
@@ -329,22 +351,7 @@ def preview_shell(args, hwnd, pid):
     assert smoke.screenshot(hwnd, args.output / 'm3-wide.png', outer_frame=True)
     click_owned(hwnd, '最大化或还原')
     smoke.wait_for(lambda: not smoke.user.IsZoomed(hwnd), 'App title bar did not restore the HWND')
-    def logical_width():
-        left, _, right, _ = smoke.rect(hwnd)
-        return (right-left) * 96 / smoke.user.GetDpiForWindow(hwnd)
-
-    click_owned(hwnd, '紧凑模式')
-    smoke.wait_for(lambda: logical_width() <= 520, 'Compact app window did not resize')
-    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-compact.png'),
-                   'Compact window pixels were not available from the owned client area')
-    click_owned(hwnd, '切换侧栏')
-    wait_text(hwnd, '会话导航')
-    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-drawer.png'),
-                   'Compact navigation pixels were not available from the owned client area')
-    smoke.keys(0x1B, foreground=hwnd)
-    smoke.wait_for(lambda: not present(hwnd, '会话导航'), 'Escape did not close compact navigation')
-    click_owned(hwnd, '紧凑模式')
-    smoke.wait_for(lambda: logical_width() > 660, 'Normal app window was not restored')
+    compact_drawer_checks(hwnd, args.output)
     smoke.minimize_restore_checks(hwnd, restore_from_tray=pid, atomic=True)
     before = smoke.rect(hwnd)
     smoke.drag_title(hwnd, 18, 20)
@@ -354,6 +361,27 @@ def preview_shell(args, hwnd, pid):
     stability.navigate(hwnd, '通用', lambda: present(hwnd, '唤出时不抢焦点'), 'Window settings did not open')
     smoke.activation_checks(hwnd, evidence=args.output)
     event('m3_shell', screenshot_count=9, dpi=smoke.user.GetDpiForWindow(hwnd), geometry='all_edges_and_corners')
+
+
+def compact_drawer_checks(hwnd, output=None):
+    def logical_width():
+        left, _, right, _ = smoke.rect(hwnd)
+        return (right - left) * 96 / smoke.user.GetDpiForWindow(hwnd)
+
+    click_owned(hwnd, '紧凑模式')
+    smoke.wait_for(lambda: logical_width() <= 520, 'Compact app window did not resize')
+    if output:
+        smoke.wait_for(lambda: smoke.screenshot(hwnd, output / 'm3-compact.png'),
+                       'Compact window pixels were not available from the owned client area')
+    click_owned(hwnd, '切换侧栏')
+    wait_text(hwnd, '会话导航')
+    if output:
+        smoke.wait_for(lambda: smoke.screenshot(hwnd, output / 'm3-drawer.png'),
+                       'Compact navigation pixels were not available from the owned client area')
+    smoke.keys(0x1B, foreground=hwnd)
+    smoke.wait_for(lambda: not present(hwnd, '会话导航'), 'Escape did not close compact navigation')
+    click_owned(hwnd, '紧凑模式')
+    smoke.wait_for(lambda: logical_width() > 660, 'Normal app window was not restored')
 
 
 def sustained(args, hwnd, pid, calls, rng):
@@ -449,6 +477,7 @@ def main():
     parser.add_argument('--visual', action='store_true')
     parser.add_argument('--m3', action='store_true')
     parser.add_argument('--minutes', type=int, default=0)
+    parser.add_argument('--tray-recovery-rounds', type=int, default=0)
     run(parser.parse_args())
 
 

@@ -2,6 +2,7 @@
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$Source,
     [ValidateSet('acceptance','production','soak')][string]$Mode='production',
+    [ValidateSet('m3','m4-tray')][string]$StageName='m3',
     [string]$Export,
     [switch]$Checks
 )
@@ -9,7 +10,7 @@ $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $m1=Join-Path $Workspace 'm1'
 $m2=Join-Path $Workspace 'm2-final'
-$m3=Join-Path $Workspace 'm3'
+$m3=Join-Path $Workspace $StageName
 $snapshot=Join-Path $m3 "source-$Mode"
 $project=Join-Path $snapshot 'desktop\naiwa'
 $env:APPDATA=Join-Path $m3 'isolation\Roaming'

@@ -21,7 +21,10 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
-AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual', 'm3-dom-soak')
+M4_TRAY_RECOVERY = 'm4-tray-recovery'
+TRAY_RECOVERY_ROUNDS = 5
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual',
+             'm3-dom-soak', M4_TRAY_RECOVERY)
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -35,7 +38,7 @@ PROGRESS_EVENTS = {
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
     'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
-    'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
+    'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
     'm3_sidebar_check', 'm3_shell', 'm3_dom_verified',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
@@ -206,8 +209,10 @@ def planned_suite(root, suite, modern, legacy):
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
         options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
-        if suite.startswith('m3-'):
+        if suite.startswith('m3-') or suite == M4_TRAY_RECOVERY:
             options.append('--m3')
+        if suite == M4_TRAY_RECOVERY:
+            options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS)]
         if suite == 'm3-visual':
             options.append('--visual')
         if suite == 'm3-dom-soak':
@@ -243,6 +248,7 @@ class ProbeLog:
         self.last_summary = None
         self.recent = []
         self.markers = set()
+        self.tray_recovery_rounds = []
         self.iterations = set()
         self.combinations = set()
         self.soak_seconds = 0
@@ -315,6 +321,13 @@ class ProbeLog:
                 item['component'] for item in observed
             } >= {'tauri', 'webview2', 'python', 'pet'}:
                 self.markers.add(name)
+        elif name == 'tray_recovery_round':
+            window = data.get('window')
+            restored = (isinstance(window, dict) and window.get('visible') is True and window.get('minimized') is False
+                        and window.get('hwnd') and window['hwnd'] == window.get('foreground_hwnd'))
+            iteration = data.get('iteration')
+            branded = data.get('tooltip') == 'brand'
+            self.tray_recovery_rounds.append(iteration if type(iteration) is int and restored and branded else None)
         elif name == 'ai_iteration':
             self.ai_iterations[data.get('iteration')] = data.get('case')
         elif name == 'ai_soak':
@@ -335,6 +348,9 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
+        if suite == M4_TRAY_RECOVERY:
+            return (self.markers >= {'ai_ready', 'ai_pet', 'ai_recovery', 'ai_exit'}
+                    and self.tray_recovery_rounds == list(range(1, TRAY_RECOVERY_ROUNDS + 1)))
         if suite in ('ai-production', 'm3-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
         if suite == 'm3-visual':

@@ -70,8 +70,8 @@ class GuiThreadInfo(ctypes.Structure):
 
 user.GetGUIThreadInfo.argtypes = (w.DWORD, ctypes.POINTER(GuiThreadInfo))
 
-TITLE = '奶蛙的荣光 M1'  # Existing tray tooltip.
-MODERN_WINDOW_TITLES = ('超级奶蛙助手', TITLE)
+TRAY_LABELS = {'奶蛙的荣光': 'brand', '奶蛙的荣光 M1': 'historical'}
+MODERN_WINDOW_TITLES = ('超级奶蛙助手', '奶蛙的荣光 M1')
 HOTKEY = (0x11, 0x12, 0x79)
 NO_ACTIVATE = 0x08000000
 TOPMOST = 0x8
@@ -376,7 +376,7 @@ class Input(ctypes.Structure):
     _fields_ = [('kind', w.DWORD), ('data', InputData)]
 
 
-def click_owned_control(hwnd, coordinates):
+def click_owned_control(hwnd, coordinates, *, right=False):
     x, y = coordinates
     if root_hit(coordinates) != hwnd:
         raise AssertionError('The target control is covered by another window')
@@ -385,10 +385,11 @@ def click_owned_control(hwnd, coordinates):
     normalized_x = round((x-left) * 65535 / (width-1))
     normalized_y = round((y-top) * 65535 / (height-1))
     # Keep pointer movement and button input in one SendInput packet.
+    down, up = (8, 16) if right else (2, 4)
     moves = (
         Mouse(normalized_x, normalized_y, 0, 0xC001, 0, 0),
-        Mouse(0, 0, 0, 2, 0, 0),
-        Mouse(0, 0, 0, 4, 0, 0),
+        Mouse(0, 0, 0, down, 0, 0),
+        Mouse(0, 0, 0, up, 0, 0),
     )
     values = (Input * len(moves))(*(Input(0, InputData(mouse=move)) for move in moves))
     assert user.SendInput(len(values), values, ctypes.sizeof(Input)) == len(values)
@@ -472,7 +473,37 @@ def tray_controls():
     # root without making it a descendant of the taskbar's HWND element.
     chevron = next((p for scope in (taskbar, None) for title in caret_names
                     if (p := point(title, scope)) and root_hit(p) == taskbar), None)
-    return taskbar, chevron, point(TITLE, taskbar) if taskbar else None
+    return taskbar, chevron
+
+
+def tray_tooltip_at(coords, shell):
+    shell_pid = hwnd_pid(shell)
+    if not shell_pid:
+        return None
+    x, y = coords
+    checks = ' '.join(f"if($name -ceq '{text}'){{'{label}'; return}}" for text, label in TRAY_LABELS.items())
+    script = f'''
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+$position=[System.Windows.Point]::new({x},{y})
+$walker=[Windows.Automation.TreeWalker]::RawViewWalker
+$node=[Windows.Automation.AutomationElement]::FromPoint($position)
+while($node -and $node.Current.ProcessId -eq {shell_pid}){{
+    $name=$node.Current.Name
+    if(!$node.Current.IsOffscreen -and $node.Current.IsEnabled){{
+        {checks}
+    }}
+    $node=$walker.GetParent($node)
+}}
+'''
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    try:
+        response = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+                                  capture_output=True, timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return None
+    if response.returncode == 0:
+        return next((label for label in TRAY_LABELS.values() if response.stdout.strip() == label.encode('ascii')), None)
+    return None
 
 
 def keyboard_tray_context(shell, bounds):
@@ -480,11 +511,13 @@ def keyboard_tray_context(shell, bounds):
     if not shell_pid:
         return False
     left, top, right, bottom = bounds
+    labels = ','.join(f"'{name}'" for name in TRAY_LABELS)
     script = f"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $root=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{shell})
+foreach($label in @({labels})){{
 $name=[Windows.Automation.PropertyCondition]::new(
-    [Windows.Automation.AutomationElement]::NameProperty,'{TITLE}')
+    [Windows.Automation.AutomationElement]::NameProperty,$label)
 foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name)){{
     if($icon.Current.ProcessId -ne {shell_pid} -or $icon.Current.IsOffscreen -or
        !$icon.Current.IsEnabled -or !$icon.Current.IsKeyboardFocusable){{continue}}
@@ -494,6 +527,7 @@ foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name
     $icon.SetFocus()
     $focused=[Windows.Automation.AutomationElement]::FocusedElement
     if($focused -eq $icon -and $focused.Current.ProcessId -eq {shell_pid}){{'owned'; return}}
+}}
 }}
 """
     encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
@@ -518,7 +552,7 @@ class OwnedPetCoversTray(AssertionError):
 
 def click_tray_icon(pid, *, right, controls=None):
     wait_for(lambda: tray_rect(pid), 'Owned Tauri tray icon not found')
-    taskbar, chevron, taskbar_icon = controls if controls is not None else tray_controls()
+    taskbar, chevron = controls if controls is not None else tray_controls()
     overflow_class = 'TopLevelWindowForOverflowXamlIsland'
 
     def locate():
@@ -531,11 +565,8 @@ def click_tray_icon(pid, *, right, controls=None):
         midpoint = ((left + right) // 2, (top + bottom) // 2)
         hit = root_hit(midpoint)
         overflow = user.FindWindowW(overflow_class, None)
-        if hit and hit == overflow:
+        if hit and hit in (taskbar, overflow) and hwnd_pid(hit) == hwnd_pid(taskbar):
             return midpoint, bounds, hit
-        if (hit and hit == taskbar and taskbar_icon and root_hit(taskbar_icon) == taskbar
-                and left < taskbar_icon[0] < right and top < taskbar_icon[1] < bottom):
-            return taskbar_icon, bounds, hit
         return None
 
     # Explorer can report the last flyout rectangle while the flyout is closed.
@@ -550,28 +581,17 @@ def click_tray_icon(pid, *, right, controls=None):
         initial = locate()
         if not initial:
             return None
-        coords, _, _ = initial
-        # Shell XAML can move the registered icon while settling the taskbar.
-        # Recheck the matching region after pointer movement before dispatch.
-        if not user.SetCursorPos(*coords):
+        coords, bounds, target = initial
+        tooltip = tray_tooltip_at(coords, target)
+        # Explorer can report a cached rectangle while its XAML layout moves.
+        # Require both the registered ownership and the exact element at the point.
+        if not tooltip or locate() != initial:
             return None
-        ctypes.windll.dwmapi.DwmFlush()
-        cursor = w.POINT()
-        current = locate()
-        if not current or not user.GetCursorPos(ctypes.byref(cursor)):
-            return None
-        _, bounds, target = current
-        left, top, right_bound, bottom = bounds
-        actual = cursor.x, cursor.y
-        if not (left < cursor.x < right_bound and top < cursor.y < bottom and root_hit(actual) == target):
-            return None
-        for event in ((8, 16) if right else (2, 4)):
-            user.mouse_event(event, 0, 0, 0, 0)
-            time.sleep(0.03)
-        return actual, bounds, target
+        click_owned_control(target, coords, right=right)
+        return coords, bounds, target, tooltip
 
     try:
-        return wait_for(click_when_settled, 'M1 tray item is not interactable', timeout=13)
+        return wait_for(click_when_settled, 'Owned tray item is not interactable', timeout=13)
     except AssertionError as error:
         overflow = user.FindWindowW(overflow_class, None)
         bounds = tray_rect(pid)
@@ -585,7 +605,7 @@ def click_tray_icon(pid, *, right, controls=None):
             if (right and bounds and owner == hwnd_pid(pet) and overflow
                     and user.IsWindowVisible(overflow) and hwnd_pid(overflow) == hwnd_pid(taskbar)):
                 if keyboard_tray_context(overflow, bounds):
-                    return midpoint, bounds, overflow
+                    return midpoint, bounds, overflow, None
                 raise OwnedPetCoversTray('Owned pet covers the registered tray icon') from error
         component = known_owners.get(owner, 'other process') if owner else 'no window'
         placement = 'taskbar' if hit and hit == taskbar else 'overflow' if hit and hit == overflow else 'other'
@@ -629,7 +649,7 @@ def select_tray_item(pid, item, before_selection=None, *, controls=None):
         return None
 
     for attempt in range(2):
-        coords, original_bounds, target = click_tray_icon(pid, right=True, controls=controls)
+        coords, original_bounds, target, _ = click_tray_icon(pid, right=True, controls=controls)
         try:
             popup = wait_for(owned_menu, 'Owned tray popup not opened', timeout=8)
             break
@@ -642,7 +662,7 @@ def select_tray_item(pid, item, before_selection=None, *, controls=None):
             if attempt == 0 and current_icon == original_bounds and keyboard_tray_context(target, current_icon):
                 popup = wait_for(owned_menu, 'Owned tray popup did not open through the keyboard', timeout=8)
                 break
-            labelled = point(TITLE, target)
+            labelled = tray_tooltip_at(coords, target)
             raise AssertionError(
                 f'{error}; click={coords}, initial_rect={original_bounds}, '
                 f'current_rect={current_icon}, exact_label={labelled}'
@@ -914,11 +934,17 @@ def minimize_restore_checks(hwnd, restore_from_tray=None, *, atomic=False):
     wait_for(lambda: user.IsIconic(hwnd), 'Minimize did not change native HWND')
     if restore_from_tray is None:
         keys(*HOTKEY)
-    else:
-        cursor, bounds, target = click_tray_icon(restore_from_tray, right=False)
-        print(json.dumps({'event': 'tray_restore_dispatched', 'point': cursor, 'icon_rect': bounds,
-                          'shell_pid': hwnd_pid(target), 'window': window_snapshot(hwnd)}), flush=True)
-    wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
+        wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
+        return None
+    before = window_snapshot(hwnd)
+    cursor, bounds, target, tooltip = click_tray_icon(restore_from_tray, right=False)
+    print(json.dumps({'event': 'tray_restore_dispatched', 'point': cursor, 'icon_rect': bounds,
+                      'shell_pid': hwnd_pid(target), 'tooltip': tooltip, 'window': before}), flush=True)
+    try:
+        wait_for(lambda: user.IsWindowVisible(hwnd) and not user.IsIconic(hwnd), 'Minimized window did not restore')
+    finally:
+        print(json.dumps({'event': 'tray_restore_result', 'window': window_snapshot(hwnd)}), flush=True)
+    return tooltip
 
 
 def geometry_checks(hwnd, restore_from_tray=None, evidence=None, drag_offset=(18, 20), *, atomic=False):
