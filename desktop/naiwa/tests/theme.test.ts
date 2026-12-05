@@ -18,3 +18,14 @@ it('applies different legacy token sets and reduced motion state', () => {
   expect(dark).not.toBe(root.style.getPropertyValue('--surface'))
   expect(root.dataset.reduceMotion).toBe('no')
 })
+
+it('stores only appearance and falls back safely for malformed or unavailable data', async () => {
+  const { readAppearance, saveAppearance } = await import('../src/design/theme')
+  const storage = new Map<string, string>()
+  const client = { setItem: (key: string, value: string) => storage.set(key, value), getItem: (key: string) => storage.get(key) ?? null }
+  saveAppearance(client, 'dark', true)
+  expect([...storage.values()].map(value => JSON.parse(value))).toEqual([{ theme: 'dark', reduced: true }])
+  expect(readAppearance(client)).toEqual({ theme: 'dark', reduced: true })
+  expect(readAppearance({ getItem: () => '{' })).toEqual({ theme: 'system', reduced: false })
+  expect(readAppearance({ getItem: () => { throw new Error('blocked') } })).toEqual({ theme: 'system', reduced: false })
+})

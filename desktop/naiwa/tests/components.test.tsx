@@ -25,3 +25,17 @@ it('disables invalid input and exposes a dedicated stop action', () => {
   fireEvent.click(screen.getByRole('button', { name: '停止生成' }))
   expect(stop).toHaveBeenCalledOnce()
 })
+
+it('suppresses send during composition and keeps Shift+Enter available for new lines', () => {
+  const send = vi.fn(event => event.preventDefault())
+  render(<Composer draft="合成输入" invalid={false} busy={false} onDraft={vi.fn()} onSend={send} onStop={vi.fn()} />)
+  const editor = screen.getByRole('textbox', { name: '输入你的问题' })
+  fireEvent.compositionStart(editor)
+  expect(fireEvent.keyDown(editor, { key: 'Enter' })).toBe(true)
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.compositionEnd(editor)
+  expect(fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true })).toBe(true)
+  expect(send).not.toHaveBeenCalled()
+  expect(fireEvent.keyDown(editor, { key: 'Enter' })).toBe(false)
+  expect(send).toHaveBeenCalledOnce()
+})

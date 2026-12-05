@@ -1,46 +1,60 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AnimatePresence, motion, MotionConfig, useAnimationControls, useReducedMotion } from 'motion/react'
-import { lazy, Suspense, useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
-import { ChatBubble, Composer } from '../components/chat'
+import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState, type FormEvent } from 'react'
+import { ChatMessage, Composer, ScrollToBottom } from '../components/chat'
 import { Icon } from '../components/icons'
-import { Button, IconButton } from '../components/ui/controls'
-import { getAiStatus, inputFits, native, safeMessage, streamAnswer, updateWindow, type AiStatus } from '../desktop/api'
-import { resolveTheme, setDesignTokens, type Theme } from '../design/theme'
-import { contextFor, conversation, type Message } from '../state/conversation'
+import { Button } from '../components/ui/controls'
+import { AppSidebar, MobileSidebar, WindowTitleBar } from '../components/layout'
+import { ConnectionStatus, EmptyState, ErrorState } from '../components/ui/status'
+import { syntheticConversation } from './sample'
+import { getAiStatus, getWindowOptions, inputFits, native, safeMessage, streamAnswer, updateWindow, type AiStatus } from '../desktop/api'
+import { initialAppearance, resolveTheme, saveAppearance, setDesignTokens, type Theme } from '../design/theme'
+import { contextFor, conversation } from '../state/conversation'
 import { Settings } from './settings'
 
-const sample: Message[] = [
-  { id: 1, author: 'user', body: '怎样区分线程与进程？给我一个实用的判断方法。' },
-  { id: 2, author: 'assistant', body: '### 先看它们是否共享内存\n\n进程通常拥有独立的地址空间，线程则共享所属进程的内存。\n\n- **需要隔离故障**，例如运行独立的桌宠，优先考虑进程。\n- **需要共享工作状态**，例如等待网络时保持界面响应，可以使用线程。\n\n记住一句话：进程管资源，线程负责执行。' },
-]
 const nativeWindow = native ? getCurrentWindow() : null
-const Gallery = lazy(() => import('./gallery'))
+const galleryEnabled = import.meta.env.DEV || import.meta.env.VITE_M3_PREVIEW === '1'
+const Gallery = galleryEnabled ? lazy(() => import('./gallery')) : null
+const welcomePrompts = ['解释一个概念', '拆解一道题', '帮我梳理思路']
+const compactQuery = '(max-width: 660px)'
+
+function demoConversation() {
+  if (!galleryEnabled) return []
+  const count = Number(new URLSearchParams(location.search).get('messages') ?? (!native ? 2 : 0))
+  return syntheticConversation(Number.isInteger(count) && count >= 0 ? Math.min(count, 300) : 0)
+}
+
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0]
 const resizeDirections: ResizeDirection[] = ['North', 'East', 'South', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest']
 type Page = 'chat' | 'settings' | 'gallery'
 
 export function App() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const initial = new URLSearchParams(location.search).get('theme')
-    return initial === 'light' || initial === 'dark' ? initial : 'system'
-  })
+  const [theme, setTheme] = useState<Theme>(() => initialAppearance().theme)
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [lessMotion, setLessMotion] = useState(false)
+  const [lessMotion, setLessMotion] = useState(() => initialAppearance().reduced)
   const systemReduce = useReducedMotion()
   const shellMotion = useAnimationControls()
   const isClosing = useRef(false)
   const [page, setPage] = useState<Page>('chat')
-  const [{ messages, exchange }, dispatch] = useReducer(conversation, { messages: native ? [] : sample, exchange: null })
+  const [{ messages, exchange }, dispatch] = useReducer(conversation, null, () => ({ messages: demoConversation(), exchange: null }))
   const [sidebar, setSidebar] = useState(true)
+  const [drawer, setDrawer] = useState(false)
+  const [narrow, setNarrow] = useState(() => matchMedia(compactQuery).matches)
+  const [maximized, setMaximized] = useState(false)
+  const [compacted, setCompacted] = useState(false)
+  const [query, setQuery] = useState('')
+  const [awayFromBottom, setAwayFromBottom] = useState(false)
   const [draft, setDraft] = useState('')
   const [notice, setNotice] = useState('')
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [serviceLabel, setServiceLabel] = useState('正在检查 AI 服务…')
   const [stopping, setStopping] = useState(false)
-  const nextId = useRef(3)
+  const nextId = useRef(messages.length + 1)
   const session = useRef(1)
   const active = useRef<{ id: number; controller: AbortController } | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  const followBottom = useRef(true)
+  const sidebarToggle = useRef<HTMLButtonElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const reduced = lessMotion || Boolean(systemReduce)
   const mode = resolveTheme(theme, systemDark)
@@ -54,7 +68,31 @@ export function App() {
     return () => media.removeEventListener('change', sync)
   }, [])
 
-  useEffect(() => { setDesignTokens(mode, reduced) }, [mode, reduced])
+  useLayoutEffect(() => { setDesignTokens(mode, reduced) }, [mode, reduced])
+  useEffect(() => { saveAppearance(globalThis.localStorage, theme, lessMotion) }, [theme, lessMotion])
+  useEffect(() => {
+    const media = matchMedia(compactQuery)
+    const sync = () => { setNarrow(media.matches); setDrawer(false) }
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  useEffect(() => {
+    if (!nativeWindow) return
+    const window = nativeWindow
+    let alive = true
+    let ticket = 0
+    function sync() {
+      const current = ++ticket
+      void Promise.all([window.isMaximized(), getWindowOptions()]).then(([isMaximized, options]) => {
+        if (!alive || current !== ticket) return
+        setMaximized(isMaximized)
+        setCompacted(options.compact)
+      }).catch(() => undefined)
+    }
+    sync()
+    globalThis.addEventListener('resize', sync)
+    return () => { alive = false; globalThis.removeEventListener('resize', sync) }
+  }, [])
   useEffect(() => {
     if (!nativeWindow) return
     if (reduced) shellMotion.set({ opacity: 1, scale: 1 })
@@ -62,8 +100,29 @@ export function App() {
   }, [reduced, shellMotion])
   useEffect(() => () => active.current?.controller.abort(), [])
   useEffect(() => {
-    if (busy && list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [messages, busy])
+    const sync = () => { document.documentElement.dataset.inactive = document.hidden ? 'yes' : 'no' }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [])
+  useLayoutEffect(() => {
+    const scroller = list.current
+    const content = scroller?.firstElementChild
+    if (!scroller || !content || page !== 'chat') return
+    let frame = 0
+    const update = () => {
+      if (frame) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (followBottom.current) scroller.scrollTop = scroller.scrollHeight
+      })
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return () => cancelAnimationFrame(frame)
+    const observer = new ResizeObserver(update)
+    observer.observe(content)
+    observer.observe(scroller)
+    return () => { cancelAnimationFrame(frame); observer.disconnect() }
+  }, [page])
 
   useEffect(() => {
     if (!native) return
@@ -93,11 +152,13 @@ export function App() {
     active.current = { id, controller }
     setDraft('')
     setNotice('')
+    followBottom.current = true
+    setAwayFromBottom(false)
     const currentSession = session.current
     dispatch({ type: 'start', userId, replyId: id, session: currentSession, text })
     let complete = false
     void streamAnswer({ id, session: currentSession, text, history: contextFor(messages) }, chunk => {
-      dispatch({ type: 'chunk', chunk })
+      startTransition(() => dispatch({ type: 'chunk', chunk }))
     }, controller.signal).then(result => {
       if (session.current !== currentSession || controller.signal.aborted) return
       if (result.status === 'completed') {
@@ -113,13 +174,17 @@ export function App() {
       if (active.current?.id !== id) return
       active.current = null
       setStopping(false)
-      dispatch({ type: 'finish', id, complete })
+      startTransition(() => dispatch({ type: 'finish', id, complete }))
     })
   }
 
   function newChat() {
     stop()
     session.current += 1
+    followBottom.current = true
+    setAwayFromBottom(false)
+    setQuery('')
+    setDrawer(false)
     dispatch({ type: 'clear' })
     setDraft('')
     setNotice('')
@@ -144,41 +209,74 @@ export function App() {
     }
   }
 
+  function navigate(next: Page) {
+    setDrawer(false)
+    setPage(next)
+  }
+
+  function scrollToLatest() {
+    followBottom.current = true
+    setAwayFromBottom(false)
+    const scroller = list.current
+    if (scroller) scroller.scrollTop = scroller.scrollHeight
+  }
+
+  const topic = messages.find(message => message.author === 'user')?.body.split('\n')[0].slice(0, 48) || '当前对话'
+  const modeLabel = aiStatus?.mode === 'quiz' ? '搜题模式' : '助手模式'
+  const window = nativeWindow
+  const navigation = <AppSidebar page={page} gallery={galleryEnabled} mode={modeLabel} topic={topic} query={query} onQuery={setQuery}
+    onChat={() => navigate('chat')} onNewChat={newChat} onSettings={() => navigate('settings')} onGallery={() => navigate('gallery')}
+    onCopy={() => { void navigator.clipboard?.writeText(topic).catch(() => setNotice('无法复制会话标题。')) }} />
+
   return <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
-    <motion.div initial={nativeWindow && !reduced ? { opacity: 0, scale: 0.98 } : false} animate={shellMotion} className="shell flex h-dvh flex-col overflow-hidden" data-native={nativeWindow ? 'yes' : undefined}>
-      {nativeWindow && resizeDirections.map(direction => <div aria-hidden="true" key={direction} className={`resize resize-${direction.toLowerCase()}`}
-        onPointerDown={event => { if (event.button === 0) runWindowAction(() => nativeWindow.startResizeDragging(direction)) }} />)}
-      <header className="title flex shrink-0 items-center justify-between" data-tauri-drag-region>
-        <div className="flex items-center gap-3"><IconButton aria-label="切换侧栏" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}><Icon name="panel" /></IconButton>
-          <strong data-tauri-drag-region>奶蛙的荣光</strong></div>
-        {nativeWindow && <div className="flex gap-1"><IconButton aria-label="最小化" onClick={() => runWindowAction(() => nativeWindow.minimize())}><Icon name="minus" /></IconButton>
-          <IconButton aria-label="最大化或还原" onClick={() => runWindowAction(() => nativeWindow.toggleMaximize())}><Icon name="maximize" /></IconButton>
-          <IconButton aria-label="关闭窗口" onClick={() => runWindowAction(closeWindow)}><Icon name="close" /></IconButton></div>}
-      </header>
-      {notice && <p role="status" className="window-error">{notice}</p>}
-      <div className="workspace flex min-h-0 flex-1">
-        {sidebar && <aside className="flex shrink-0 flex-col" aria-label="导航">
-          <Button className="nav" onClick={newChat}><Icon name="plus" />新建对话</Button>
-          <Button variant="ghost" className="nav" aria-current={page === 'chat' ? 'page' : undefined} onClick={() => setPage('chat')}><Icon name="chat" /><span className="truncate">当前对话</span></Button>
-          <div className="mt-auto flex flex-col gap-1">
-            <Button variant="ghost" className="nav" aria-current={page === 'gallery' ? 'page' : undefined} onClick={() => setPage('gallery')}><Icon name="gallery" />基础组件</Button>
-            <Button variant="ghost" className="nav" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => setPage('settings')}><Icon name="settings" />设置</Button>
-          </div>
-        </aside>}
-        <main className="min-w-0 flex-1" id="main">
+    <motion.div initial={window && !reduced ? { opacity: 0, scale: 0.98 } : false} animate={shellMotion} className="shell" data-native={window ? 'yes' : undefined}>
+      {window && resizeDirections.map(direction => <div aria-hidden="true" key={direction} className={`resize resize-${direction.toLowerCase()}`}
+        onPointerDown={event => { if (event.button === 0) runWindowAction(() => window.startResizeDragging(direction)) }} />)}
+      <WindowTitleBar sidebar={narrow ? drawer : sidebar} onSidebar={() => narrow ? setDrawer(value => !value) : setSidebar(value => !value)}
+        toggleRef={sidebarToggle} actions={window ? {
+          maximize: () => runWindowAction(() => window.toggleMaximize()), minimize: () => runWindowAction(() => window.minimize()),
+          close: () => runWindowAction(closeWindow),
+          compact: () => runWindowAction(async () => {
+            const options = await getWindowOptions()
+            await updateWindow('compact', !options.compact)
+          }),
+          maximized, compacted,
+        } : undefined} />
+      <div className="workspace">
+        {!narrow && <div className="sidebar-slot" data-open={sidebar} inert={!sidebar}>{navigation}</div>}
+        {narrow && <MobileSidebar open={drawer} onClose={() => {
+          setDrawer(false)
+          requestAnimationFrame(() => sidebarToggle.current?.focus())
+        }}>{navigation}</MobileSidebar>}
+        <main className="app-main" id="main">
           <AnimatePresence mode="wait" initial={false}>
-            <motion.section key={page} className={page === 'chat' ? 'pane flex h-full flex-col' : 'pane settings h-full'}
+            <motion.section key={page} className={page === 'chat' ? 'pane chat-pane' : 'pane page-pane'}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : 0.14 }}>
               {page === 'chat' && <>
-                <div className="conversation" ref={list} aria-label="对话内容">
-                  <div className="column flex flex-col gap-6">
-                    <div><h1>对话</h1><p className="muted">{native ? serviceLabel : '浏览器验证 · 合成答案'}</p></div>
-                    {messages.map(message => <ChatBubble key={message.id} message={message} />)}
+                <header className="chat-header"><div className="chat-header-inner">
+                  <h1>{topic}</h1><ConnectionStatus state={busy ? 'busy' : 'idle'}>{native ? serviceLabel : '浏览器验证 · 合成答案'}</ConnectionStatus>
+                </div></header>
+                <div className="chat-body">
+                  <div className="conversation" ref={list} aria-label="对话内容" role="region" tabIndex={0}
+                    onScroll={event => {
+                      const node = event.currentTarget
+                      const atEnd = node.scrollHeight - node.scrollTop - node.clientHeight < 56
+                      followBottom.current = atEnd
+                      setAwayFromBottom(!atEnd)
+                    }}>
+                    <div className="column message-list" data-empty={!messages.length}>
+                      {messages.length > 0 ? messages.map(message => <ChatMessage key={message.id} message={message} streaming={message.id === exchange?.id} />)
+                        : <EmptyState title="今天想聊什么？"><div className="welcome-prompts">
+                          {welcomePrompts.map(prompt => <Button key={prompt} onClick={() => { setDraft(prompt); editor.current?.focus() }}>{prompt}<Icon name="chevron" /></Button>)}
+                        </div></EmptyState>}
+                    </div>
                   </div>
+                  {awayFromBottom && <ScrollToBottom onClick={scrollToLatest} />}
                 </div>
                 <div className="composer-region">
-                  {invalid && <p role="status" className="muted column">问题超过 2,000 字节，请缩短后发送。</p>}
+                  {(notice || invalid) && <div className="column"><ErrorState>{notice || '问题超过 2,000 字节，请缩短后发送。'}</ErrorState></div>}
                   <Composer draft={draft} busy={busy} stopping={stopping} invalid={invalid} onDraft={setDraft} onSend={send} onStop={stop} editor={editor}
+                    model={aiStatus ? `${modeLabel} · ${aiStatus.model}` : modeLabel}
                     onIntent={native ? () => { void updateWindow('activate', true).then(() => editor.current?.focus()).catch(() => undefined) } : undefined} />
                 </div>
               </>}
@@ -187,7 +285,7 @@ export function App() {
                   setServiceLabel('AI 服务就绪')
                   void getAiStatus().then(setAiStatus).catch(error => setNotice(safeMessage(error)))
                 }} />}
-              {page === 'gallery' && <Suspense fallback={<p className="muted">正在打开基础组件…</p>}><Gallery /></Suspense>}
+              {page === 'gallery' && Gallery && <Suspense fallback={<p className="muted">正在打开基础组件…</p>}><div className="gallery"><Gallery /></div></Suspense>}
             </motion.section>
           </AnimatePresence>
         </main>

@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Avatar as RadixAvatar, Slot, Switch as RadixSwitch } from 'radix-ui'
+import { Avatar as RadixAvatar, Checkbox as RadixCheckbox, RadioGroup as RadixRadio, Slot, Switch as RadixSwitch, Toggle as RadixToggle } from 'radix-ui'
 import type { ComponentProps } from 'react'
+import { Icon } from '../icons'
 import { cn } from '../../design/classes'
 
 // The shadcn Radix Button pattern shares variants with IconButton and slot-based triggers.
@@ -35,13 +36,36 @@ export function Switch({ className, ...props }: ComponentProps<typeof RadixSwitc
   return <RadixSwitch.Root className={cn('ui-switch', className)} {...props}><RadixSwitch.Thumb className="ui-thumb" /></RadixSwitch.Root>
 }
 
-export function Avatar() {
-  return <RadixAvatar.Root className="ui-avatar">
-    <RadixAvatar.Image src="./naiwa.png" alt="" />
-    <RadixAvatar.Fallback aria-hidden="true">蛙</RadixAvatar.Fallback>
+export function Avatar({ user = false, className }: { user?: boolean; className?: string }) {
+  return <RadixAvatar.Root className={cn('ui-avatar', className)}>
+    {!user && <img src="./naiwa.png" alt="" />}
+    {user && <Icon name="user" />}
   </RadixAvatar.Root>
 }
 
 export function Badge({ className, ...props }: ComponentProps<'span'>) {
   return <span className={cn('ui-badge', className)} {...props} />
+}
+
+export function Toggle({ className, ...props }: ComponentProps<typeof RadixToggle.Root>) {
+  return <RadixToggle.Root className={cn('ui-button ui-soft ui-toggle', className)} {...props} />
+}
+
+export function Checkbox({ className, ...props }: ComponentProps<typeof RadixCheckbox.Root>) {
+  return <RadixCheckbox.Root className={cn('ui-checkbox', className)} {...props}>
+    <RadixCheckbox.Indicator><Icon name="check" /></RadixCheckbox.Indicator>
+  </RadixCheckbox.Root>
+}
+
+export function RadioGroup({ label, options, ...props }: ComponentProps<typeof RadixRadio.Root> & { label: string; options: { value: string; label: string }[] }) {
+  return <RadixRadio.Root aria-label={label} className="ui-radio-group" {...props}>
+    {options.map(option => <label key={option.value}>
+      <RadixRadio.Item value={option.value} className="ui-radio"><RadixRadio.Indicator /></RadixRadio.Item>
+      {option.label}
+    </label>)}
+  </RadixRadio.Root>
+}
+
+export function SearchInput({ className, ...props }: ComponentProps<'input'>) {
+  return <div className={cn('ui-search', className)}><Icon name="search" /><Input type="search" {...props} /></div>
 }

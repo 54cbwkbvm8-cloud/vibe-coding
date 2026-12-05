@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light;
+  font: 14px/1.55 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+  --app-canvas: #faf9f7;
+  --app-panel: #fff;
+  --app-rail: #f1f0ed;
+  --app-well: #f6f5f3;
+  --app-hover: #ebeae7;
+  --app-active: #e5e3e0;
+  --app-segment: #fff;
+  --app-edge: #e3e1dd;
+  --app-text: #232321;
+  --app-muted: #5c5b57;
+  --app-muted-more: #696862;
+  --app-primary: #3f3e3a;
+  --app-primary-hover: #4b4a46;
+  --app-on-primary: #fff;
+  --app-focus: #686761;
+  --app-danger: #9e322b;
+  --app-danger-bg: #fcf2ef;
+  --app-shadow: 0 5px 18px #25231e16;
+  --app-code-keyword: #763e61;
+  --app-code-string: #41614d;
+  --app-code-number: #78502a;
+  --app-code-comment: #676761;
+
+  --radius-window: 12px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-modal: 12px;
+  --page-pad: clamp(16px, 4vw, 48px);
+  --rail-width: 224px;
+  --reading-width: 760px;
+  --settings-width: 720px;
+  --title-height: 44px;
+  --ui-heading-size: 16px;
+  --ui-gap: 8px;
+  --ui-control-height: 34px;
+  --ui-icon: 17px;
+  --ui-row: 40px;
+  --ui-transition: 120ms;
+  --ui-ease: cubic-bezier(.2,.8,.2,1);
+  --ui-fade: 140ms;
+  --ui-layout: 190ms;
+  --ui-layer-rail: 5;
+  --ui-layer-menu: 46;
+  --ui-layer-modal: 30;
+  --ui-layer-toast: 55;
+  --font-mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --app-canvas: #1b1a19;
+  --app-panel: #222120;
+  --app-rail: #151514;
+  --app-well: #242321;
+  --app-hover: #2e2d2b;
+  --app-active: #373634;
+  --app-segment: #3c3a37;
+  --app-edge: #363533;
+  --app-text: #f3f2ee;
+  --app-muted: #b7b5ae;
+  --app-muted-more: #aba9a2;
+  --app-primary: #cdcbc4;
+  --app-primary-hover: #dad8d1;
+  --app-on-primary: #252422;
+  --app-focus: #a8a69e;
+  --app-danger: #f2a8a1;
+  --app-danger-bg: #362725;
+  --app-shadow: 0 8px 22px #0005;
+  --app-code-keyword: #e3aabd;
+  --app-code-string: #a9c7aa;
+  --app-code-number: #dabf9c;
+  --app-code-comment: #b1afa7;
+}
+:root[data-reduce-motion=yes] { --ui-transition: 0ms; --ui-fade: 0ms; --ui-layout: 0ms; }
