@@ -20,6 +20,7 @@
 | M1 / 0.2.0 | 2026-12-02 | Tauri/React 原生窗口、托盘及旧组件协作的早期 Windows 候选。 | `9971b5ba35` | [`b5de4c04f3`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/b5de4c04f34953f7cdc8f2b4a574549fbe8bf72f) | [`naiwa-fusion/v0.2.0-m1`](https://github.com/54cbwkbvm8-cloud/vibe-coding/tree/refs/tags/naiwa-fusion/v0.2.0-m1) |
 | M1.1 / 0.2.1 | 2026-12-03 | 托盘与窗口生命周期深化，记录 60 分钟后台待机及未决验收。 | `4716f2bc13` | [`ded3b7bb30`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/ded3b7bb309cf821d4fec2ae911e067aba69d48a) | [`naiwa-fusion/v0.2.1-m1.1`](https://github.com/54cbwkbvm8-cloud/vibe-coding/tree/refs/tags/naiwa-fusion/v0.2.1-m1.1) |
 | M1.2 / 0.2.2 | 2026-12-04 | 窗口 20/20、退出矩阵、最终长测 31 分 1 秒；核心验收通过，待用户审核。 | `9c138d0e05` | [`e40af2c138`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/e40af2c138f3d3658f23c590f5928c625bed06aa) | [`naiwa-fusion/v0.2.2-m1.2`](https://github.com/54cbwkbvm8-cloud/vibe-coding/tree/refs/tags/naiwa-fusion/v0.2.2-m1.2) |
+| M2 | 2026-12-05 | 新版接通正式 Provider，共用执行器；110 轮隔离长测通过。 | `2c3a7e78d8` | [脱敏归档 `68c28b0c6a`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/68c28b0c6ae90e628f4b9633fe321c9147182779) | [M2 开发预览](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/naiwa-fusion/m2) |
 
 ## 迁移口径
 
