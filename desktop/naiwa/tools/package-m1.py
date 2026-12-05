@@ -40,6 +40,10 @@ Ctrl+Alt+F10 显示或隐藏窗口。从通知区选择「退出奶蛙」可退�
 `SHA256SUMS.txt` 校验包内文件。旁边的 `.sha256` 文件校验 ZIP。
 """
 
+M3_README = M2_README.replace("奶蛙 M2", "奶蛙 M3").replace("设置 → AI 服务", "设置 → AI 模型").replace(
+    "设置 → 桌宠联动", "设置 → 桌宠"
+).replace("主窗口支持文本问答、继续追问、停止生成和新建对话。", "主窗口支持文本问答、继续追问、停止生成、新建对话、Markdown、表格、公式和高亮代码。主题及减少动画选项可保留。")
+
 PET_TEST_MARKERS = (
     '--test-hooks', '--token-probe', '--capture-watchdog-ms', '--bridge-self-test',
     '--self-test', '--menu-probe', '--drop-test', '--demo', '--probe', '--quit', '--hungry',
@@ -57,15 +61,16 @@ def main():
     parser.add_argument('stage', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--date', type=date.fromisoformat, required=True)
-    parser.add_argument('--phase', choices=('M1', 'M1.1', 'M1.2', 'M2'), default='M1')
+    parser.add_argument('--phase', choices=('M1', 'M1.1', 'M1.2', 'M2', 'M3'), default='M1')
     parser.add_argument('--forbid-account', action='append', default=[], help='Account-name marker that must not occur inside shipped binaries.')
     args = parser.parse_args()
     stage = args.stage.resolve()
     root = f'奶蛙-{args.phase}-Windows-x64'
     exe_name = 'naiwa-modern.exe'
-    worker = 'naiwa-ai.exe' if args.phase == 'M2' else 'm1-python.exe'
+    modern_ai = args.phase in ('M2', 'M3')
+    worker = 'naiwa-ai.exe' if modern_ai else 'm1-python.exe'
     fixtures = (f'sidecars/python/{worker}', 'sidecars/pet/奶蛙桌宠.exe')
-    notices = ('sidecars/python/THIRD_PARTY_NOTICES.txt',) if args.phase == 'M2' else ()
+    notices = ('sidecars/python/THIRD_PARTY_NOTICES.txt',) if modern_ai else ()
     for expected in (exe_name, *fixtures, *notices):
         assert (stage / expected).is_file(), f'component missing: {expected}'
     files = [(file, file.relative_to(stage).as_posix()) for file in sorted(stage.rglob('*')) if file.is_file()]
@@ -74,17 +79,17 @@ def main():
         if relative != exe_name and not relative.startswith(('sidecars/python/', 'sidecars/pet/')):
             raise ValueError(f'Unexpected file: {relative}')
         suffix = file.suffix.lower()
-        trusted_ca = args.phase == 'M2' and relative == 'sidecars/python/_internal/certifi/cacert.pem'
+        trusted_ca = modern_ai and relative == 'sidecars/python/_internal/certifi/cacert.pem'
         if file.is_symlink() or (suffix in {'.log', '.ini', '.sqlite', '.pdb', '.ps1', '.pem'} and not trusted_ca):
             raise ValueError(f'Unexpected test package entry: {relative}')
-        if args.phase == 'M2' and relative.startswith('sidecars/python/'):
+        if modern_ai and relative.startswith('sidecars/python/'):
             if relative not in (fixtures[0], *notices) and not relative.startswith('sidecars/python/_internal/'):
                 raise ValueError(f'Unexpected AI service file: {relative}')
             if any(marker in relative.casefold() for marker in ('pyside', 'shiboken', 'qt6', 'fixture', 'config.json', 'api_key')):
                 raise ValueError(f'Non-release AI service file: {relative}')
         if file.suffix.lower() in {'.exe', '.dll', '.pyd'}:
             binary = file.read_bytes()
-            if args.phase in ('M1.2', 'M2') and relative == fixtures[1]:
+            if args.phase in ('M1.2', 'M2', 'M3') and relative == fixtures[1]:
                 found = next((marker for marker in PET_TEST_MARKERS
                               if any(marker.encode(encoding) in binary for encoding in ('utf-8', 'utf-16-le'))), None)
                 if found:
@@ -107,7 +112,8 @@ def main():
     with zipfile.ZipFile(package, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file, relative in files:
             archive.write(file, arcname=f'{root}/{relative}')
-        archive.writestr(f'{root}/README.md', M2_README if args.phase == 'M2' else README.format(phase=args.phase))
+        readme = {'M2': M2_README, 'M3': M3_README}
+        archive.writestr(f'{root}/README.md', readme.get(args.phase, README.format(phase=args.phase)))
         archive.writestr(f'{root}/SHA256SUMS.txt', '\n'.join(records) + '\n')
     with zipfile.ZipFile(package) as archive:
         assert archive.testzip() is None

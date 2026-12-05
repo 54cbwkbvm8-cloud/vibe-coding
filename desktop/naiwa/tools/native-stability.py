@@ -15,6 +15,7 @@ perf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(perf)
 smoke = perf.smoke
 user = smoke.user
+M3 = False
 
 def event(kind, **values):
     print(json.dumps({'event': kind, **values}, ensure_ascii=True), flush=True)
@@ -39,7 +40,14 @@ def hotkey_state(hwnd, visible):
 def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
     if not invoke_even_if_arrived and arrived():
         return
-    smoke.invoke_named(control, hwnd)
+    if M3:
+        def target():
+            coords = smoke.point(control, hwnd, scroll=True)
+            return coords if coords and smoke.root_hit(coords) == hwnd else None
+
+        smoke.click(*smoke.wait_for(target, f'Owned navigation control not hit: {control}'))
+    else:
+        smoke.invoke_named(control, hwnd)
     try:
         smoke.wait_for(arrived, failure, timeout=5)
     except AssertionError:
@@ -52,11 +60,16 @@ def navigate(hwnd, control, arrived, failure, *, invoke_even_if_arrived=False):
 
 def open_settings(hwnd, scroll_to_pet=False):
     def settings_arrived():
+        if M3:
+            return bool(smoke.point('设置分类', hwnd, exists=True))
         return (smoke.point('Windows 窗口', hwnd, exists=True)
                 and not smoke.point('对话', hwnd, exists=True)
                 and not smoke.point('按钮和表单', hwnd, exists=True))
 
     navigate(hwnd, '设置', settings_arrived, 'Settings did not replace the prior page')
+    if M3 and scroll_to_pet:
+        navigate(hwnd, '桌宠', lambda: smoke.point('启动桌宠', hwnd), 'Pet settings category did not open')
+        return
     if not scroll_to_pet or smoke.point('启动桌宠', hwnd):
         return
     # Focusing the known control scrolls its own WebView2 container without
@@ -74,6 +87,12 @@ def open_settings(hwnd, scroll_to_pet=False):
 
 
 def select_theme(hwnd, theme):
+    if M3:
+        open_settings(hwnd)
+        navigate(hwnd, '外观', lambda: smoke.point('深色', hwnd), 'Appearance category did not open')
+        smoke.click_named(theme, hwnd)
+        smoke.wait_for(lambda: smoke.point(theme, hwnd, selected=True), f'Theme radio selection was not confirmed: {theme}')
+        return
     def select():
         return smoke.point(theme, hwnd, scroll=True, select=True)
 
@@ -100,6 +119,11 @@ def pet_start(hwnd, *, expected=None):
     return pet, round(time.perf_counter()-before, 3)
 
 def chat_active(hwnd):
+    if M3:
+        return (smoke.point('对话内容', hwnd, exists=True)
+                and smoke.point('输入你的问题', hwnd)
+                and not smoke.point('设置分类', hwnd, exists=True)
+                and not smoke.point('按钮和表单', hwnd, exists=True))
     return (smoke.point('对话', hwnd, exists=True)
             and not smoke.point('按钮和表单', hwnd, exists=True)
             and not smoke.point('Windows 窗口', hwnd, exists=True))

@@ -70,7 +70,8 @@ class GuiThreadInfo(ctypes.Structure):
 
 user.GetGUIThreadInfo.argtypes = (w.DWORD, ctypes.POINTER(GuiThreadInfo))
 
-TITLE = '奶蛙的荣光 M1'
+TITLE = '奶蛙的荣光 M1'  # Existing tray tooltip.
+MODERN_WINDOW_TITLES = ('超级奶蛙助手', TITLE)
 HOTKEY = (0x11, 0x12, 0x79)
 NO_ACTIVATE = 0x08000000
 TOPMOST = 0x8
@@ -171,13 +172,14 @@ def wait_for(predicate, label, timeout=20):
     raise AssertionError(label)
 
 
-def find(title=TITLE, pid=None):
-    hwnd = user.FindWindowW(None, title)
-    owner = w.DWORD()
-    if hwnd:
-        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if pid is None or owner.value == pid:
-            return hwnd
+def find(title=None, pid=None):
+    for label in (title,) if title is not None else MODERN_WINDOW_TITLES:
+        hwnd = user.FindWindowW(None, label)
+        owner = w.DWORD()
+        if hwnd:
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if pid is None or owner.value == pid:
+                return hwnd
     return None
 
 
