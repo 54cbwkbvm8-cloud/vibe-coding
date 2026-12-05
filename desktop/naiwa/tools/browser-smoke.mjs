@@ -265,9 +265,43 @@ try {
     await wait(() => run('document.querySelectorAll(".conversation-nav").length===1'), 'search filters other session')
     await capture('browser-session-search.png')
     console.log('PASS create, rename and search multiple browser conversations')
+
+    const sendQuestion = async (question, count) => {
+      await run('document.querySelector(".composer textarea").focus()')
+      await cdp('Input.insertText', { text: question })
+      await click('发送')
+      await wait(() => run(`document.querySelectorAll('article.message').length===${count} &&
+        !document.querySelector('button[aria-label="停止生成"]')`), 'question finished')
+    }
+    await sendQuestion('合成首问', 2)
+    await sendQuestion('合成追问', 4)
+    await click('编辑消息')
+    await wait(() => run('!!document.querySelector("textarea[aria-label=修改问题]")'), 'edit form opened')
+    await run('document.querySelector("textarea[aria-label=修改问题]").select()')
+    await cdp('Input.insertText', { text: '合成修订' })
+    await capture('browser-edit-message.png')
+    await click('发送修改')
+    await wait(() => run('document.querySelectorAll("article.message").length===2 && document.querySelector(".message.user").textContent.includes("合成修订") && !document.querySelector("button[aria-label=停止生成]")'), 'edited turn replaced later messages')
+    await click('重新生成或重试')
+    await wait(() => run('!!document.querySelector("[role=dialog]")'), 'regenerate confirmation')
+    await click('确认')
+    await wait(() => run('!!document.querySelector("button[aria-label=停止生成]")'), 'regeneration started')
+    await wait(() => run('!document.querySelector("button[aria-label=停止生成]") && document.querySelectorAll("article.message").length===2'), 'regeneration completed without a duplicate turn')
+    await click('删除消息')
+    await wait(() => run('!!document.querySelector("[role=dialog]")'), 'delete message confirmation')
+    await click('确认')
+    await wait(() => run('document.querySelectorAll("article.message").length===0'), 'removed turn')
+    await click('会话操作 合成改名')
+    await wait(() => run('!!document.querySelector("[role=menuitem]")'), 'delete conversation menu')
+    await run('Array.from(document.querySelectorAll("[role=menuitem]")).find(el=>el.textContent==="删除会话").click()')
+    await wait(() => run('!!document.querySelector("[role=dialog]")'), 'delete conversation confirmation')
+    await capture('browser-delete-conversation.png')
+    await click('确认')
+    await wait(() => run('!document.querySelector("[role=dialog]") && document.querySelectorAll(".conversation-nav").length===0'), 'deleted conversation absent from search')
+    console.log('PASS edit a prior turn, truncate later context, regenerate, delete a turn and delete a conversation')
     if (mode === '--m4-functional') {
       assert.deepEqual(errors, [])
-      await writeFile(join(output, 'functional-result.json'), JSON.stringify({ classification: 'PASS', groups: 6, browser: 'Chromium' }) + '\n')
+      await writeFile(join(output, 'functional-result.json'), JSON.stringify({ classification: 'PASS', groups: 7, browser: 'Chromium' }) + '\n')
     } else {
 
       const measurements = []
