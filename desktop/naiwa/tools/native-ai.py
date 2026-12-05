@@ -49,11 +49,14 @@ def wait_text(hwnd, name):
 
 def click_owned(hwnd, label):
     def owned_point():
-        point = smoke.point(label, hwnd, scroll=True)
+        point = smoke.point(label, hwnd, scroll=True, clickable=stability.M3)
         return point if point and smoke.root_hit(point) == hwnd else None
 
     coordinates = smoke.wait_for(owned_point, f'Could not positively locate {label} in the app window')
-    smoke.click(*coordinates)
+    if stability.M3:
+        smoke.click_owned_control(hwnd, coordinates)
+    else:
+        smoke.click(*coordinates)
 
 
 def new_chat(hwnd, previous=None, *, semantic=False):
@@ -80,7 +83,10 @@ def enter_question(hwnd, text, stop, *, pointer=None):
         hit = smoke.root_hit(coordinates)
         event('ai_focus', visible_hit_owned=hit == hwnd, window=smoke.window_snapshot(hwnd))
         if hit == hwnd:
-            smoke.click(*coordinates)
+            if stability.M3:
+                smoke.click_owned_control(hwnd, coordinates)
+            else:
+                smoke.click(*coordinates)
         if smoke.user.GetForegroundWindow() != hwnd:
             smoke.user.SetForegroundWindow(hwnd)
         if smoke.user.GetForegroundWindow() == hwnd and not focused():
@@ -247,7 +253,10 @@ def primary(args, hwnd, pid, calls):
     hit = smoke.root_hit(point) if point else None
     if hit != hwnd:
         raise AssertionError('Stop position did not belong to the target HWND')
-    smoke.click(*point)
+    if args.m3:
+        smoke.click_owned_control(hwnd, point)
+    else:
+        smoke.click(*point)
     smoke.wait_for(lambda: not present(hwnd, '停止生成'), 'Cancelled request did not restore the composer')
     event('ai_result', case='cancel', upper_seconds=round(time.perf_counter() - started, 3))
     assert not present(hwnd, SUCCESS)
@@ -326,15 +335,17 @@ def preview_shell(args, hwnd, pid):
 
     click_owned(hwnd, '紧凑模式')
     smoke.wait_for(lambda: logical_width() <= 520, 'Compact app window did not resize')
-    assert smoke.screenshot(hwnd, args.output / 'm3-compact.png', outer_frame=True)
+    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-compact.png'),
+                   'Compact window pixels were not available from the owned client area')
     click_owned(hwnd, '切换侧栏')
     wait_text(hwnd, '会话导航')
-    assert smoke.screenshot(hwnd, args.output / 'm3-drawer.png', outer_frame=True)
+    smoke.wait_for(lambda: smoke.screenshot(hwnd, args.output / 'm3-drawer.png'),
+                   'Compact navigation pixels were not available from the owned client area')
     smoke.keys(0x1B, foreground=hwnd)
     smoke.wait_for(lambda: not present(hwnd, '会话导航'), 'Escape did not close compact navigation')
     click_owned(hwnd, '紧凑模式')
     smoke.wait_for(lambda: logical_width() > 660, 'Normal app window was not restored')
-    smoke.minimize_restore_checks(hwnd, restore_from_tray=pid)
+    smoke.minimize_restore_checks(hwnd, restore_from_tray=pid, atomic=True)
     before = smoke.rect(hwnd)
     smoke.drag_title(hwnd, 18, 20)
     smoke.wait_for(lambda: smoke.rect(hwnd)[:2] != before[:2], 'Visual title bar did not drag the native HWND')
