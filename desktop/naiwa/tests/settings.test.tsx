@@ -16,17 +16,31 @@ const ai: AiSettings = {
 
 function setup(historyEnabled = false) {
   const onHistory = vi.fn().mockResolvedValue(true)
+  const onDeleteSavedHistory = vi.fn().mockResolvedValue(true)
   const onKeySaved = vi.fn()
   render(<Settings theme="system" setTheme={vi.fn()} reduced={false} setReduced={vi.fn()} dark={false}
     aiStatus={null} onKeySaved={onKeySaved} historyEnabled={historyEnabled} restoreLast={true} onHistory={onHistory}
+    onDeleteSavedHistory={onDeleteSavedHistory}
     emphasis="lighter" setEmphasis={vi.fn()} fontScale={100} setFontScale={vi.fn()}
     userAvatar={null} onAvatarChange={vi.fn()} />)
-  return { onHistory, onKeySaved }
+  return { onHistory, onKeySaved, onDeleteSavedHistory }
 }
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+it('clears saved conversations independently of the history switch', async () => {
+  const { onHistory, onDeleteSavedHistory } = setup(false)
+  fireEvent.click(screen.getByRole('button', { name: '隐私与安全' }))
+  fireEvent.click(screen.getByRole('button', { name: '清除本机历史' }))
+  const dialog = screen.getByRole('alertdialog')
+  expect(onDeleteSavedHistory).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认清除' }))
+  await screen.findByText('已清除保存的本机历史。')
+  expect(onDeleteSavedHistory).toHaveBeenCalledOnce()
+  expect(onHistory).not.toHaveBeenCalled()
 })
 
 it('saves an edited model and tests only after the user confirms the disclosed request', async () => {
@@ -101,13 +115,13 @@ it.each([false, true])('changes history consent only after confirmation (enabled
   const action = historyEnabled ? '关闭会话保存' : '启用会话保存'
   fireEvent.click(screen.getByRole('button', { name: action }))
   const dialog = screen.getByRole('alertdialog')
-  expect(dialog.textContent).toContain(historyEnabled ? '删除本机已保存的会话' : '会话标题和普通聊天消息以未加密形式保存在这台电脑')
+  expect(dialog.textContent).toContain(historyEnabled ? '已保存的历史会保留在本机' : '会话标题和普通聊天消息以未加密形式保存在这台电脑')
   if (!historyEnabled) expect(dialog.textContent).toContain('提取内容、对该附件的直接回答及 API Key 不写入历史')
   fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
   expect(onHistory).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: action }))
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {
-    name: historyEnabled ? '关闭并删除' : '确认启用',
+    name: historyEnabled ? '确认关闭' : '确认启用',
   }))
   await waitFor(() => expect(onHistory).toHaveBeenCalledWith(!historyEnabled, true))
 })

@@ -20,6 +20,7 @@ type SettingsProps = {
   historyEnabled: boolean
   restoreLast: boolean
   onHistory: (enabled: boolean, restoreLast: boolean) => Promise<boolean>
+  onDeleteSavedHistory: () => Promise<boolean>
   emphasis: Emphasis
   setEmphasis: (value: Emphasis) => void
   fontScale: number
@@ -165,7 +166,7 @@ function AiPreferences({ category, aiStatus, onSaved }: {
 
   return <>
     <SettingsSection title={models ? 'AI 服务' : '回答方式'}>
-      {models && <SettingsRow title="DeepSeek 官方 API" description={aiOrigin} />}
+      {models && <SettingsRow title="DeepSeek 官方 API" description={aiOrigin}><Badge>自定义地址尚未接入</Badge></SettingsRow>}
       <form onSubmit={saveSettings} noValidate>
         {models ? <>
           <SettingsRow id="setting-ai-model" title="模型名称" description="使用 DeepSeek 提供的模型 ID。">
@@ -231,15 +232,16 @@ function modeLabel(mode?: AiStatus['mode']) {
   return mode === 'global_assistant' ? '助手模式' : '搜题模式'
 }
 
-function HistoryPreferences({ historyEnabled, restoreLast, onHistory }: Pick<SettingsProps, 'historyEnabled' | 'restoreLast' | 'onHistory'>) {
+function HistoryPreferences({ historyEnabled, restoreLast, onHistory, onDeleteSavedHistory }:
+  Pick<SettingsProps, 'historyEnabled' | 'restoreLast' | 'onHistory' | 'onDeleteSavedHistory'>) {
   const [working, setWorking] = useState(false)
   const [notice, setNotice] = useState('')
 
-  async function change(enabled: boolean, restore: boolean) {
+  async function update(operation: () => Promise<boolean>, failure: string, success = '') {
     setWorking(true)
     setNotice('')
     try {
-      if (!await onHistory(enabled, restore)) setNotice('无法修改会话保存设置，请稍后重试。')
+      setNotice(await operation() ? success : failure)
     } catch (error) {
       setNotice(safeMessage(error))
     } finally {
@@ -247,14 +249,18 @@ function HistoryPreferences({ historyEnabled, restoreLast, onHistory }: Pick<Set
     }
   }
 
+  function change(enabled: boolean, restore: boolean) {
+    return update(() => onHistory(enabled, restore), '无法修改会话保存设置，请稍后重试。')
+  }
+
   return <>
     <SettingsSection title="数据与权限">
       <SettingsRow title="密钥存储" description="API Key 由当前 Windows 账户加密保存。" />
       <SettingsRow title="会话保存" description={historyEnabled ? '会话标题和消息保存在这台电脑。' : '会话仅留在运行内存中。'}>
         <AlertDialog title={historyEnabled ? '关闭会话保存？' : '启用会话保存？'}
-          description={historyEnabled ? '这会删除本机已保存的会话及消息。之后新会话仅保留在内存中。'
+          description={historyEnabled ? '已保存的历史会保留在本机。关闭后新会话只保留在内存中，重新开启时可查看之前保存的会话。'
             : '开启后，新会话标题和普通聊天消息以未加密形式保存在这台电脑。附件原件、提取内容、对该附件的直接回答及 API Key 不写入历史。'}
-          confirm={historyEnabled ? '关闭并删除' : '确认启用'}
+          confirm={historyEnabled ? '确认关闭' : '确认启用'}
           trigger={<Button disabled={!native || working}>{historyEnabled ? '关闭会话保存' : '启用会话保存'}</Button>}
           onConfirm={() => void change(!historyEnabled, restoreLast)} />
       </SettingsRow>
@@ -262,12 +268,17 @@ function HistoryPreferences({ historyEnabled, restoreLast, onHistory }: Pick<Set
         <Switch aria-labelledby="restore-last-conversation" checked={restoreLast && historyEnabled}
           disabled={!native || working || !historyEnabled} onCheckedChange={checked => void change(true, checked)} />
       </SettingsRow>
+      <SettingsRow title="本机历史" description="会话保存关闭后仍可清除之前保存的历史。">
+        <AlertDialog title="清除保存的本机历史？" description="将删除已写入这台电脑的会话和消息。此操作无法撤销。"
+          confirm="确认清除" trigger={<Button disabled={!native || working}>清除本机历史</Button>}
+          onConfirm={() => void update(onDeleteSavedHistory, '无法清除本机历史，请稍后重试。', '已清除保存的本机历史。')} />
+      </SettingsRow>
     </SettingsSection>
     {notice && <p className="setting-notice" role="status">{notice}</p>}
   </>
 }
 
-export function Settings({ theme, setTheme, reduced, setReduced, dark, aiStatus, onKeySaved, historyEnabled, restoreLast, onHistory,
+export function Settings({ theme, setTheme, reduced, setReduced, dark, aiStatus, onKeySaved, historyEnabled, restoreLast, onHistory, onDeleteSavedHistory,
   emphasis, setEmphasis, fontScale, setFontScale, userAvatar, onAvatarChange }: SettingsProps) {
   const [category, setCategory] = useState('appearance')
   const [options, setOptions] = useState({ topmost: true, passive: false, compact: false, shortcut: true })
@@ -347,7 +358,7 @@ export function Settings({ theme, setTheme, reduced, setReduced, dark, aiStatus,
         <SettingsRow title="奶蛙助手" description="应用品牌头像"><Avatar /></SettingsRow>
         <SettingsRow title="用户头像" description="从本机选择图片作为用户头像。"><ProfileAvatar image={userAvatar} onChange={onAvatarChange} /></SettingsRow>
       </SettingsSection>}
-      {category === 'privacy' && <HistoryPreferences historyEnabled={historyEnabled} restoreLast={restoreLast} onHistory={onHistory} />}
+      {category === 'privacy' && <HistoryPreferences historyEnabled={historyEnabled} restoreLast={restoreLast} onHistory={onHistory} onDeleteSavedHistory={onDeleteSavedHistory} />}
       {category === 'about' && <SettingsSection title="应用信息">
         <SettingsRow title="奶蛙的荣光" description="超级奶蛙助手 · Windows 桌面客户端"><Avatar /></SettingsRow>
         <SettingsRow title="当前版本" description={`v${version}`} />

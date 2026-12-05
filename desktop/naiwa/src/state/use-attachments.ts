@@ -4,7 +4,7 @@ import { manageAttachments, safeMessage, type Attachment } from '../desktop/api'
 export function describeAttachment(item: Attachment) {
   if (item.state === 'queued' || item.state === 'parsing') return '正在解析'
   if (item.state === 'ok') {
-    if (item.kind === 'image') return '仅图片描述'
+    if (item.kind === 'image') return '仅发送图片文件信息'
     return item.truncated ? '就绪，已截断' : '已就绪'
   }
   if (item.state === 'timeout') return '解析超时'
@@ -20,12 +20,17 @@ export function describeAttachment(item: Attachment) {
   }
 }
 
+export function canRetryAttachment(item: Attachment) {
+  return item.state === 'timeout' || item.state === 'crashed' || item.reason === 'parse_failed'
+}
+
 export function useAttachments(notify: (message: string) => void) {
   const [items, setItems] = useState<Attachment[]>([])
   const [detailId, setDetailId] = useState<number | null>(null)
   const [confirmation, setConfirmation] = useState(false)
   const running = useRef(false)
   const generation = useRef(0)
+  const approving = useRef(false)
 
   useEffect(() => {
     const item = items.find(value => value.state === 'queued')
@@ -52,15 +57,26 @@ export function useAttachments(notify: (message: string) => void) {
     try {
       const values = await manageAttachments({ kind: 'choose' })
       if (ticket === generation.current) setItems(values)
-    } catch (error) { notify(safeMessage(error)) }
+    } catch (error) { if (ticket === generation.current) notify(safeMessage(error)) }
   }
 
   async function remove(id: number) {
+    const ticket = generation.current
     try {
       const values = await manageAttachments({ kind: 'remove', id })
-      setItems(values)
-      setDetailId(null)
-    } catch (error) { notify(safeMessage(error)) }
+      if (ticket === generation.current) {
+        setItems(values)
+        setDetailId(null)
+      }
+    } catch (error) { if (ticket === generation.current) notify(safeMessage(error)) }
+  }
+
+  async function retry(id: number) {
+    const ticket = generation.current
+    try {
+      const values = await manageAttachments({ kind: 'retry', id })
+      if (ticket === generation.current) setItems(values)
+    } catch (error) { if (ticket === generation.current) notify(safeMessage(error)) }
   }
 
   async function clear() {
@@ -74,19 +90,22 @@ export function useAttachments(notify: (message: string) => void) {
 
   async function approve(submit: (ids: number[]) => boolean) {
     const ids = items.filter(item => item.state === 'ok').map(item => item.id)
-    if (!ids.length) return
+    if (!ids.length || approving.current) return
+    const ticket = generation.current
+    approving.current = true
     try {
       await manageAttachments({ kind: 'authorize', ids })
-      if (submit(ids)) {
+      if (ticket === generation.current && submit(ids)) {
         generation.current++
         setConfirmation(false)
         setDetailId(null)
         // The Rust start command consumes these exact authorized items.
         setItems(current => current.filter(item => !ids.includes(item.id)))
       }
-    } catch (error) { notify(safeMessage(error)) }
+    } catch (error) { if (ticket === generation.current) notify(safeMessage(error)) }
+    finally { approving.current = false }
   }
 
-  return { items, detail: items.find(item => item.id === detailId), setDetailId, choose, remove, clear, approve,
+  return { items, detail: items.find(item => item.id === detailId), setDetailId, choose, remove, retry, clear, approve,
     confirmation, setConfirmation, parsing: items.some(item => item.state === 'queued' || item.state === 'parsing') }
 }

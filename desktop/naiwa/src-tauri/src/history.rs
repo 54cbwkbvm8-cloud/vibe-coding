@@ -46,6 +46,7 @@ pub enum Action {
         id: u32,
     },
     Clear {},
+    ClearSaved {},
     Preferences {
         enabled: bool,
         restore_last: bool,
@@ -205,10 +206,6 @@ impl Store {
             .disk
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        if !enabled {
-            tx.execute("DELETE FROM conversations", [])
-                .map_err(db_error)?;
-        }
         tx.execute(
             "UPDATE workspace SET enabled=?1, restore_last=?2 WHERE row_id=1",
             params![enabled, restore_last],
@@ -314,6 +311,12 @@ impl Store {
             }
             Action::Clear {} => {
                 self.db()
+                    .execute("DELETE FROM conversations", [])
+                    .map_err(db_error)?;
+                self.workspace()
+            }
+            Action::ClearSaved {} => {
+                self.disk
                     .execute("DELETE FROM conversations", [])
                     .map_err(db_error)?;
                 self.workspace()
@@ -584,7 +587,7 @@ mod tests {
         assert_eq!(restored.messages[1].status, "interrupted");
         assert_eq!(restored.messages[1].body, "已有的片段");
         store.preferences(false, true).unwrap();
-        assert!(list(&store.disk, "").unwrap().is_empty());
+        assert_eq!(list(&store.disk, "").unwrap().len(), 1);
         assert!(list(Store::open(&f.path()).unwrap().db(), "")
             .unwrap()
             .is_empty());
@@ -608,6 +611,35 @@ mod tests {
         assert_ne!(id, second);
         store.apply(Action::Clear {}).unwrap();
         assert!(list(store.db(), "").unwrap().is_empty());
+    }
+
+    #[test]
+    fn pausing_history_and_erasing_saved_history_are_independent() {
+        let f = Fixture::new();
+        let mut store = Store::open(&f.path()).unwrap();
+        store.preferences(true, true).unwrap();
+        let id = create(&mut store);
+        put(store.db(), id, 0, &sample("completed")).unwrap();
+        store.preferences(false, true).unwrap();
+
+        let mut store = Store::open(&f.path()).unwrap();
+        let id = create(&mut store);
+        let mut messages = sample("completed");
+        messages[0].body = "仅驻留内存的测试问题".to_owned();
+        put(store.db(), id, 0, &messages).unwrap();
+        assert!(list(&store.disk, "仅驻留内存").unwrap().is_empty());
+        assert_eq!(list(&store.disk, "合成问题").unwrap().len(), 1);
+        store.apply(Action::ClearSaved {}).unwrap();
+        assert!(list(&store.disk, "").unwrap().is_empty());
+        assert_eq!(list(store.db(), "仅驻留内存").unwrap().len(), 1);
+        drop(store);
+
+        let content = std::fs::read(f.path()).unwrap();
+        for marker in ["合成问题", "仅驻留内存"] {
+            assert!(!content
+                .windows(marker.len())
+                .any(|bytes| bytes == marker.as_bytes()));
+        }
     }
 
     #[test]

@@ -111,6 +111,10 @@ export function useChat(initial: () => Message[], aiStatus: AiStatus | null, onF
     return change(async () => acceptWorkspace(await backend.clear()))
   }
 
+  function clearSavedHistory() {
+    return change(async () => acceptWorkspace(await backend.clearSaved()))
+  }
+
   function setPreferences(enabled: boolean, restoreLast: boolean) {
     return change(async () => acceptWorkspace(await backend.preferences(enabled, restoreLast)))
   }
@@ -220,5 +224,5 @@ export function useChat(initial: () => Message[], aiStatus: AiStatus | null, onF
   return { messages, activeReply, busy: activeReply !== null || active.current !== null, stopping, loading, mutating, notice, setNotice,
     activeSession: workspace.active, sessions: query.trim() ? filtered : workspace.sessions,
     historyEnabled: workspace.enabled, restoreLast: workspace.restore_last, query, setQuery,
-    send, stop, newChat, select, rename, remove, clearHistory, setPreferences, clearMessages, removeTurn, questionFor }
+    send, stop, newChat, select, rename, remove, clearHistory, clearSavedHistory, setPreferences, clearMessages, removeTurn, questionFor }
 }

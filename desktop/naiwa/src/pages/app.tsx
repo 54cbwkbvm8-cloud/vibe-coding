@@ -11,7 +11,7 @@ import { syntheticConversation } from './sample'
 import { appearancePreferences, getAiStatus, getWindowOptions, inputFits, native, safeMessage, updateWindow, type AiStatus } from '../desktop/api'
 import { initialAppearance, resolveTheme, saveAppearance, setDesignTokens, type Appearance } from '../design/theme'
 import { useChat } from '../state/use-chat'
-import { useAttachments, describeAttachment } from '../state/use-attachments'
+import { useAttachments, describeAttachment, canRetryAttachment } from '../state/use-attachments'
 import { loadProfileAvatar } from '../components/profile-avatar'
 import { Settings } from './settings'
 
@@ -176,13 +176,17 @@ export function App() {
     return () => { mounted = false }
   }, [])
 
+  function discardDraft() {
+    setDraft('')
+    if (native) void attachments.clear()
+    setNotice('')
+  }
+
   function prepareChatView() {
     followBottom.current = true
     setAwayFromBottom(false)
     setDrawer(false)
-    setDraft('')
-    if (native) void attachments.clear()
-    setNotice('')
+    discardDraft()
     setPage('chat')
     requestAnimationFrame(() => editor.current?.focus())
   }
@@ -228,9 +232,18 @@ export function App() {
       case 'rename':
         if (!actionValue.trim() || !(await chat.rename(action.id, actionValue))) return
         break
-      case 'delete': if (!(await chat.remove(action.id))) return; break
-      case 'clear_history': if (!(await chat.clearHistory())) return; break
-      case 'clear_messages': if (!(await chat.clearMessages())) return; break
+      case 'delete':
+        if (!(await chat.remove(action.id))) return
+        if (action.id === chat.activeSession?.id) discardDraft()
+        break
+      case 'clear_history':
+        if (!(await chat.clearHistory())) return
+        discardDraft()
+        break
+      case 'clear_messages':
+        if (!(await chat.clearMessages())) return
+        discardDraft()
+        break
       case 'remove': if (!(await chat.removeTurn(action.id))) return; break
       case 'edit':
       case 'regenerate': {
@@ -289,6 +302,7 @@ export function App() {
     rename: '重命名会话', delete: '删除会话', clear_history: '清空所有会话', clear_messages: '清空当前会话',
     remove: '删除此轮消息', edit: '编辑消息', regenerate: '重新生成回答',
   }[chatAction.kind]
+  const attachmentDetail = attachments.detail
 
   return <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
     <motion.div initial={window && !reduced ? { opacity: 0, scale: 0.98 } : false} animate={shellMotion} className="shell" data-native={window ? 'yes' : undefined}>
@@ -351,7 +365,17 @@ export function App() {
               </>}
               {page === 'settings' && <Settings theme={theme} setTheme={choice => applyAppearance({ theme: choice })} reduced={lessMotion} setReduced={choice => applyAppearance({ reduced: choice })} dark={mode === 'dark'} aiStatus={aiStatus}
                 emphasis={emphasis} setEmphasis={choice => applyAppearance({ emphasis: choice })} fontScale={fontScale} setFontScale={choice => applyAppearance({ font_scale: choice })}
-                userAvatar={userAvatar} onAvatarChange={setUserAvatar} historyEnabled={chat.historyEnabled} restoreLast={chat.restoreLast} onHistory={chat.setPreferences}
+                userAvatar={userAvatar} onAvatarChange={setUserAvatar} historyEnabled={chat.historyEnabled} restoreLast={chat.restoreLast}
+                onHistory={async (enabled, restoreLast) => {
+                  const changed = await chat.setPreferences(enabled, restoreLast)
+                  if (changed && enabled !== chat.historyEnabled) discardDraft()
+                  return changed
+                }}
+                onDeleteSavedHistory={async () => {
+                  const cleared = await chat.clearSavedHistory()
+                  if (cleared && chat.historyEnabled) discardDraft()
+                  return cleared
+                }}
                 onKeySaved={() => {
                   setServiceLabel('AI 服务就绪')
                   void getAiStatus().then(setAiStatus).catch(error => setNotice(safeMessage(error)))
@@ -361,14 +385,19 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
-      {attachments.detail && <Dialog open title="附件详情" description={attachments.detail.name}
-        onOpenChange={open => { if (!open) attachments.setDetailId(null) }}>
-        <p>{describeAttachment(attachments.detail)} · {attachments.detail.size_bytes?.toLocaleString() ?? '—'} 字节</p>
-        {attachments.detail.estimated_tokens !== null && <p>预计附件内容约 {attachments.detail.estimated_tokens.toLocaleString()} tokens</p>}
-        {attachments.detail.preview && <pre className="attachment-excerpt">{attachments.detail.preview}</pre>}
+      {attachmentDetail && <Dialog open title="附件详情" description={attachmentDetail.name}
+        onOpenChange={open => { if (!open) attachments.setDetailId(null) }}
+        actions={canRetryAttachment(attachmentDetail) ? <>
+          <Button onClick={() => attachments.setDetailId(null)}>关闭</Button>
+          <Button variant="primary" onClick={() => void attachments.retry(attachmentDetail.id)}>重试解析</Button>
+        </> : undefined}>
+        <p>{describeAttachment(attachmentDetail)} · {attachmentDetail.size_bytes?.toLocaleString() ?? '—'} 字节</p>
+        {attachmentDetail.kind === 'image' && <p>当前版本只发送文件名、格式和大小，不读取图片文字或像素内容。</p>}
+        {attachmentDetail.estimated_tokens !== null && <p>预计附件内容约 {attachmentDetail.estimated_tokens.toLocaleString()} tokens</p>}
+        {attachmentDetail.preview && <pre className="attachment-excerpt">{attachmentDetail.preview}</pre>}
       </Dialog>}
       {attachments.confirmation && <Dialog open title="确认发送附件内容"
-        description="仅发送下面所列文件的本地提取内容或图片描述至已配置的 DeepSeek 服务。预览为开头片段。输入费用是估算，额外的会话内容和回答另计。"
+        description="仅发送下列文件的本地提取内容至 DeepSeek。图片只发送文件名、格式和大小。预览为开头片段，费用是估算。"
         onOpenChange={open => attachments.setConfirmation(open)}
         actions={<><Button onClick={() => attachments.setConfirmation(false)}>取消</Button>
           <Button variant="primary" onClick={() => { void attachments.approve(ids => submit(ids)) }}>确认发送</Button></>}>

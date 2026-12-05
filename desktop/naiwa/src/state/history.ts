@@ -8,7 +8,7 @@ export type Session = Summary & { messages: Message[] }
 type StoredMessage = Omit<Message, 'status' | 'committed' | 'attachmentPrivate'> & { status: MessageStatus }
 export type Workspace = { kind: 'workspace'; enabled: boolean; restore_last: boolean; sessions: Summary[]; active: Session | null }
 
-type Action = { kind: 'open' | 'clear' }
+type Action = { kind: 'open' | 'clear' | 'clear_saved' }
   | { kind: 'list'; query: string }
   | { kind: 'create'; mode: Mode; model: string }
   | { kind: 'open_session' | 'delete'; id: number }
@@ -69,6 +69,7 @@ function browserWorkspace(initial: Message[]) {
         if (active?.id === action.id) active = null
         break
       case 'clear': sessions.clear(); customTitles.clear(); active = null; break
+      case 'clear_saved':
       case 'preferences': throw 'history_storage'
     }
     return { ...blank, active, sessions: list() }
@@ -98,6 +99,7 @@ export function createHistory(initial: Message[]) {
     rename: (id: number, title: string) => workspace({ kind: 'rename', id, title }),
     delete: (id: number) => workspace({ kind: 'delete', id }),
     clear: () => workspace({ kind: 'clear' }),
+    clearSaved: () => workspace({ kind: 'clear_saved' }),
     preferences: (enabled: boolean, restore_last: boolean) => workspace({ kind: 'preferences', enabled, restore_last }),
     async search(query: string) {
       const result = await request({ kind: 'list', query })

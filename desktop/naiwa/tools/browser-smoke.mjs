@@ -291,6 +291,8 @@ try {
     await wait(() => run('!!document.querySelector("[role=dialog]")'), 'delete message confirmation')
     await click('确认')
     await wait(() => run('document.querySelectorAll("article.message").length===0'), 'removed turn')
+    await run('document.querySelector(".composer textarea").focus()')
+    await cdp('Input.insertText', { text: '即将删除会话的草稿' })
     await click('会话操作 合成改名')
     await wait(() => run('!!document.querySelector("[role=menuitem]")'), 'delete conversation menu')
     await run('Array.from(document.querySelectorAll("[role=menuitem]")).find(el=>el.textContent==="删除会话").click()')
@@ -298,6 +300,7 @@ try {
     await capture('browser-delete-conversation.png')
     await click('确认')
     await wait(() => run('!document.querySelector("[role=dialog]") && document.querySelectorAll(".conversation-nav").length===0'), 'deleted conversation absent from search')
+    assert.equal(await run('document.querySelector(".composer textarea").value'), '')
     console.log('PASS edit a prior turn, truncate later context, regenerate, delete a turn and delete a conversation')
     if (mode === '--m4-functional') {
       assert.deepEqual(errors, [])

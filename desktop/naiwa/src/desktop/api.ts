@@ -34,7 +34,7 @@ export type Attachment = {
   reason: string | null; kind: string | null; size_bytes: number | null; estimated_tokens: number | null
   truncated: boolean; preview: string | null; estimated_cny: number | null; pricing_date: string | null
 }
-type AttachmentAction = { kind: 'choose' | 'clear' } | { kind: 'parse' | 'remove'; id: number } | { kind: 'authorize'; ids: number[] }
+type AttachmentAction = { kind: 'choose' | 'clear' } | { kind: 'parse' | 'retry' | 'remove'; id: number } | { kind: 'authorize'; ids: number[] }
 
 export function manageAttachments(action: AttachmentAction) {
   return invoke<Attachment[]>('attachment_manage', { action })

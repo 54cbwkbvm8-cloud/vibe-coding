@@ -12,6 +12,7 @@ pub struct AttachmentStore(Mutex<Deck>);
 #[derive(Default)]
 struct Deck {
     next_id: u32,
+    generation: u64,
     items: Vec<Selected>,
     running: Option<(u32, Option<oneshot::Sender<()>>)>,
     authorized: Vec<u32>,
@@ -92,6 +93,7 @@ impl Preview {
 pub enum Action {
     Choose {},
     Parse { id: u32 },
+    Retry { id: u32 },
     Remove { id: u32 },
     Clear {},
     Authorize { ids: Vec<u32> },
@@ -150,6 +152,7 @@ pub async fn attachment_manage(
     }
     match action {
         Action::Choose {} => {
+            let generation = state.0.lock().map_err(|_| Error::Io)?.generation;
             let selected = file_picker::select_files(
                 window.clone(),
                 "选择要分析的本地文件",
@@ -158,7 +161,7 @@ pub async fn attachment_manage(
             )
             .await?;
             let mut deck = state.0.lock().map_err(|_| Error::Io)?;
-            if window.state::<Shutdown>().started() {
+            if deck.generation != generation || window.state::<Shutdown>().started() {
                 return Err(Error::Cancelled);
             }
             if selected.len() + deck.items.len() > MAX_FILES {
@@ -268,8 +271,26 @@ pub async fn attachment_manage(
             deck.authorized.clear();
             Ok(deck.list())
         }
+        Action::Retry { id } => {
+            let mut deck = state.0.lock().map_err(|_| Error::Io)?;
+            let item = deck
+                .items
+                .iter_mut()
+                .find(|item| item.metadata.id == id)
+                .ok_or(Error::BadInput)?;
+            if !matches!(item.metadata.state.as_str(), "timeout" | "crashed")
+                && item.metadata.reason.as_deref() != Some("parse_failed")
+            {
+                return Err(Error::BadInput);
+            }
+            item.metadata.state = "queued".to_owned();
+            item.metadata.reason = None;
+            deck.authorized.clear();
+            Ok(deck.list())
+        }
         Action::Clear {} => {
             let mut deck = state.0.lock().map_err(|_| Error::Io)?;
+            deck.generation = deck.generation.wrapping_add(1);
             if let Some((_, sender)) = deck.running.as_mut() {
                 if let Some(sender) = sender.take() {
                     let _ = sender.send(());
