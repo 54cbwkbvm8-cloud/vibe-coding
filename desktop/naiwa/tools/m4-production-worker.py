@@ -21,6 +21,16 @@ def records(data):
         data = data[4 + length:]
     return result
 
+def isolation_command(worker, profile, kind, *, excluded_values=(), **fields):
+    message = {"v": 2, "id": 1, "kind": kind, **fields}
+    result = subprocess.run([str(worker.resolve())], input=frame(message), capture_output=True,
+                            env=profile, check=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
+    assert not result.stderr, "Isolated AI Worker wrote unexpected diagnostics"
+    assert all(value.encode() not in result.stdout for value in excluded_values), "Isolated AI Worker echoed a credential"
+    hello, *response = records(result.stdout)
+    assert hello == {"v": 2, "kind": "hello"} and response
+    return response[-1]
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worker", type=Path)
@@ -33,14 +43,7 @@ def main():
         keys = tuple(secrets.token_hex(24) for _ in range(2)) if options.check_dpapi else ()
 
         def call(kind, **fields):
-            message = {"v": 2, "id": 1, "kind": kind, **fields}
-            result = subprocess.run([str(options.worker.resolve())], input=frame(message), capture_output=True,
-                                    env=profile, check=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
-            assert not result.stderr
-            assert all(key.encode() not in result.stdout for key in keys)
-            hello, *response = records(result.stdout)
-            assert hello == {"v": 2, "kind": "hello"}
-            return response[-1]
+            return isolation_command(options.worker, profile, kind, excluded_values=keys, **fields)
 
         details = call("settings_get")
         assert details["kind"] == "settings"

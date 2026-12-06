@@ -55,7 +55,8 @@ $files=@(
     'tools\vm\native_test_session.py','tools\vm\release_smoke.py',
     'desktop\naiwa\tools\native-smoke.py','desktop\naiwa\tools\native-perf.py',
     'desktop\naiwa\tools\native-stability.py',
-    'desktop\naiwa\tools\native-ai.py','desktop\naiwa\tools\native-workspace.py','app\tests\ai_http_fixture.py'
+    'desktop\naiwa\tools\native-ai.py','desktop\naiwa\tools\native-workspace.py',
+    'desktop\naiwa\tools\m4-production-worker.py','app\tests\ai_http_fixture.py'
 )
 foreach ($name in $files) {
     $copy=Join-Path $staged $name

@@ -171,6 +171,10 @@ def run(args):
         if args.dom_soak:
             assert origin and not args.production
             env['NAIWA_M3_SOAK_FIXTURE'] = '1'
+        prepared_key = None
+        if args.workspace and args.minutes:
+            prepared_key = workspace.seed_provider(args.bundle, env, profile)
+            event('m41_seeded', configured=True)
         born = time.perf_counter()
         app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                                cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -178,7 +182,7 @@ def run(args):
         try:
             with perf.ProcessTrace(app.pid) as trace:
                 hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
-                label = 'AI 服务就绪 · 待配置 API Key' if args.production or args.workspace or args.recover_every_round else 'AI 服务就绪'
+                label = 'AI 服务就绪 · 待配置 API Key' if args.production or ((args.workspace or args.recover_every_round) and prepared_key is None) else 'AI 服务就绪'
                 wait_text(hwnd, label)
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
@@ -193,7 +197,7 @@ def run(args):
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
                 elif args.workspace:
-                    _, workspace_key = workspace.run_workspace(sys.modules[__name__], args, hwnd, app.pid, calls)
+                    _, workspace_key = workspace.run_workspace(sys.modules[__name__], args, hwnd, app.pid, calls, prepared_key)
                 elif args.dom_soak:
                     dom_sustained(hwnd, app.pid, calls)
                 elif args.minutes:

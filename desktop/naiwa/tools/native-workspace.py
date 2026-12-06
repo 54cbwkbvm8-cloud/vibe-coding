@@ -2,6 +2,7 @@
 import ctypes
 import base64
 from hashlib import sha256
+import importlib.util
 import json
 from pathlib import Path
 import random
@@ -51,7 +52,31 @@ def configure_provider(api, hwnd):
     return key
 
 
-def run_workspace(api, args, hwnd, pid, calls):
+def seed_provider(bundle, env, profile):
+    assert Path(env['LOCALAPPDATA']).resolve() == (profile / 'Local').resolve()
+    assert Path(env['APPDATA']).resolve() == (profile / 'Roaming').resolve()
+    assert env.get('NAIWA_M4_FIXTURE') == '1' and env.get('NAIWA_M2_FIXTURE_ORIGIN', '').startswith('http://127.0.0.1:')
+    spec = importlib.util.spec_from_file_location('production_worker_probe',
+                                                  Path(__file__).with_name('m4-production-worker.py'))
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    worker = bundle / 'sidecars' / 'python' / 'naiwa-ai.exe'
+    key = secrets.token_hex(24)
+    config = {'schema_version': 1, 'model': 'deepseek-v4-pro', 'mode': 'quiz',
+              'timeout_seconds': 60, 'system_prompt': None}
+
+    def command(kind, **fields):
+        return probe.isolation_command(worker, env, kind, excluded_values=(key,), **fields)
+
+    assert command('settings_get')['data']['credential'] == 'missing', 'Expected a new isolated profile'
+    assert command('settings_update', settings=config)['data']['model'] == config['model']
+    assert command('save_key', key=key)['kind'] == 'saved'
+    settings = command('settings_get')['data']
+    assert settings['credential'] == 'configured' and settings['model'] == config['model']
+    return key
+
+
+def run_workspace(api, args, hwnd, pid, calls, prepared_key):
     smoke, stability = api.smoke, api.stability
 
     def owned(label):
@@ -66,7 +91,7 @@ def run_workspace(api, args, hwnd, pid, calls):
 
     def answer(text, *, motion=False, accessible=False):
         count = len(calls)
-        if accessible:
+        if accessible or prepared_key is not None:
             if smoke.user.GetForegroundWindow() != hwnd:
                 raise AssertionError('The workspace lost foreground before accessible input')
             api.submit_accessibly(hwnd, text)
@@ -111,8 +136,11 @@ def run_workspace(api, args, hwnd, pid, calls):
     ImageDraw.Draw(sample).ellipse((35, 14, 118, 96), fill=(75, 82, 69))
     sample.save(avatar)
 
-    key = configure_provider(api, hwnd)
-    capture('provider-settings')
+    if prepared_key is None:
+        key = configure_provider(api, hwnd)
+        capture('provider-settings')
+    else:
+        key = prepared_key
 
     chat()
     answer('answer M41-VOLATILE-ONLY')
