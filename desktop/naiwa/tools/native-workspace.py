@@ -422,11 +422,14 @@ def verify_history_controls(api, args, hwnd, calls):
 
     def answer(question):
         count = len(calls)
-        api.enter_question(hwnd, question, False)
+        assert smoke.user.GetForegroundWindow() == hwnd, 'The history workflow lost foreground'
+        api.submit_accessibly(hwnd, question)
         smoke.wait_for(lambda: len(calls) == count + 1, 'History control request did not reach the fixture')
         api.wait_text(hwnd, api.SUCCESS)
         smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'History control request remained busy')
-        return calls[-1]['messages']
+        messages = calls[-1]['messages']
+        assert messages[-1]['content'] == question, 'The Provider did not receive the history test question'
+        return messages
 
     def chat():
         stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not reopen the chat')
