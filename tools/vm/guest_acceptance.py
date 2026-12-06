@@ -41,7 +41,7 @@ PROGRESS_EVENTS = {
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
-    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits',
+    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
@@ -119,7 +119,8 @@ def mirror_progress(source, target):
                  'm41-provider-settings.png', 'm41-history-settings.png', 'm41-chat-stream.png', 'm41-stream.gif', 'm41-search.png',
                  'm41-rename.png', 'm41-edit.png', 'm41-regenerate.png', 'm41-attachment-detail.png',
                  'm41-attachment-confirm.png', 'm41-attachment-image.png', 'm41-attachment-rejected.png',
-                 'm41-avatar-crop.png', 'm41-dark-settings.png', 'm41-dark-chat.png', 'm41-restored.png'):
+                 'm41-avatar-crop.png', 'm41-dark-settings.png', 'm41-dark-chat.png', 'm41-restored.png',
+                 'm41-pet-status.png', 'm41-compact.png', 'm41-delete-message.png', 'm41-delete-conversation.png'):
         image = source / 'captures' / name
         if image.is_file() and image.stat().st_size <= 8 * 1024 * 1024:
             stash = target / ('.' + name + '.tmp')
@@ -334,6 +335,8 @@ class ProbeLog:
             self.markers.add(name)
         elif name == 'm41_restart' and data.get('restored') is True and data.get('clean') is True:
             self.markers.add(name)
+        elif name == 'm41_history_controls' and data.get('delete_context') is True and data.get('clear_storage') is True:
+            self.markers.add(name)
         elif name == 'm41_picker' and data.get('parsed') is True:
             self.markers.add(name)
         elif name == 'ai_exit' and data.get('clean') is True:
@@ -384,7 +387,7 @@ class ProbeLog:
             if self.markers < {'ai_ready', 'ai_pet', 'm41_workspace', 'm41_restart', 'ai_exit'}:
                 return False
             if suite == 'm41-workspace':
-                return True
+                return 'm41_history_controls' in self.markers
             outcomes = set(self.ai_iterations.values())
             count = len(self.ai_iterations)
             return (self.soak_seconds >= 1800 and count >= 50 and outcomes >= {'answer', 'stop', 'attachment'}

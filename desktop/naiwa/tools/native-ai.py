@@ -158,11 +158,11 @@ def run(args):
     env = smoke.profile_env(profile)
     workspace = None
     workspace_key = None
-    if args.workspace or args.picker_probe:
+    if args.workspace or args.picker_probe or args.recover_every_round:
         spec = importlib.util.spec_from_file_location('native_workspace', Path(__file__).with_name('native-workspace.py'))
         workspace = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(workspace)
-        if args.workspace:
+        if args.workspace or args.recover_every_round:
             env['NAIWA_M4_FIXTURE'] = '1'
     endpoint = nullcontext((None, [], None)) if args.production else synthetic_http(scenario, isolate_profile=False)
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
@@ -178,7 +178,7 @@ def run(args):
         try:
             with perf.ProcessTrace(app.pid) as trace:
                 hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
-                label = 'AI 服务就绪 · 待配置 API Key' if args.production or args.workspace else 'AI 服务就绪'
+                label = 'AI 服务就绪 · 待配置 API Key' if args.production or args.workspace or args.recover_every_round else 'AI 服务就绪'
                 wait_text(hwnd, label)
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
@@ -192,7 +192,7 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
-                elif workspace:
+                elif args.workspace:
                     _, workspace_key = workspace.run_workspace(sys.modules[__name__], args, hwnd, app.pid, calls)
                 elif args.dom_soak:
                     dom_sustained(hwnd, app.pid, calls)
@@ -201,6 +201,8 @@ def run(args):
                 elif args.visual:
                     visual(args, hwnd, app.pid, calls)
                 elif args.tray_recovery_rounds:
+                    if args.recover_every_round:
+                        workspace.configure_provider(sys.modules[__name__], hwnd)
                     tray_recovery(args, hwnd, app.pid, calls)
                 else:
                     primary(args, hwnd, app.pid, calls)
@@ -238,7 +240,7 @@ def run(args):
                 app.wait(8)
         if args.workspace:
             workspace.inspect_after_exit(profile, workspace_key)
-            workspace.restart(sys.modules[__name__], args, env, profile)
+            workspace.restart(sys.modules[__name__], args, env, profile, calls)
 
 
 def primary(args, hwnd, pid, calls):

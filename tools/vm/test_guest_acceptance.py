@@ -202,6 +202,11 @@ class GuestAcceptanceTests(unittest.TestCase):
             self.assertFalse(log.verified('m41-workspace-soak'))
             log.process('{"event":"m41_restart","restored":true,"clean":true}')
             self.assertTrue(log.verified('m41-workspace-soak'))
+            self.assertFalse(log.verified('m41-workspace'))
+            log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":false}')
+            self.assertFalse(log.verified('m41-workspace'))
+            log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":true}')
+            self.assertTrue(log.verified('m41-workspace'))
 
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:

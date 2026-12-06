@@ -13,6 +13,35 @@ import time
 from PIL import Image, ImageDraw
 
 
+def fill_field(smoke, hwnd, label, text):
+    def focus():
+        if smoke.user.GetForegroundWindow() != hwnd:
+            return False
+        return smoke.point(label, hwnd, focused=True) or smoke.point(label, hwnd, focus_target=True)
+
+    smoke.wait_for(focus, f'Cannot verify focus on owned field: {label}')
+    smoke.keys(0x11, 0x41, foreground=hwnd)
+    if text:
+        smoke.unicode_input(text, hwnd)
+    else:
+        smoke.keys(0x08, foreground=hwnd)
+
+
+def configure_provider(api, hwnd):
+    api.click_owned(hwnd, '设置')
+    api.wait_text(hwnd, '设置分类')
+    api.click_owned(hwnd, '浅色')
+    api.click_owned(hwnd, 'AI 模型')
+    fill_field(api.smoke, hwnd, '模型名称', 'deepseek-v4-pro')
+    api.click_owned(hwnd, '保存 AI 设置')
+    api.wait_text(hwnd, 'AI 设置已保存。')
+    key = secrets.token_hex(24)
+    fill_field(api.smoke, hwnd, 'DeepSeek API Key', key)
+    api.click_owned(hwnd, '保存 Key')
+    api.wait_text(hwnd, 'API Key 已加密保存。')
+    return key
+
+
 def run_workspace(api, args, hwnd, pid, calls):
     smoke, stability = api.smoke, api.stability
 
@@ -20,17 +49,7 @@ def run_workspace(api, args, hwnd, pid, calls):
         api.click_owned(hwnd, label)
 
     def field(label, text):
-        def focus():
-            if smoke.user.GetForegroundWindow() != hwnd:
-                return False
-            return (smoke.point(label, hwnd, focused=True) or smoke.point(label, hwnd, focus_target=True))
-
-        smoke.wait_for(focus, f'Cannot verify focus on owned field: {label}')
-        smoke.keys(0x11, 0x41, foreground=hwnd)
-        if text:
-            smoke.unicode_input(text, hwnd)
-        else:
-            smoke.keys(0x08, foreground=hwnd)
+        fill_field(smoke, hwnd, label, text)
 
     def capture(name):
         assert smoke.screenshot(hwnd, args.output / f'm41-{name}.png', outer_frame=True), f'Could not capture {name}'
@@ -75,17 +94,7 @@ def run_workspace(api, args, hwnd, pid, calls):
     ImageDraw.Draw(sample).ellipse((35, 14, 118, 96), fill=(75, 82, 69))
     sample.save(avatar)
 
-    owned('设置')
-    api.wait_text(hwnd, '设置分类')
-    owned('浅色')
-    owned('AI 模型')
-    field('模型名称', 'deepseek-v4-pro')
-    owned('保存 AI 设置')
-    api.wait_text(hwnd, 'AI 设置已保存。')
-    key = secrets.token_hex(24)
-    field('DeepSeek API Key', key)
-    owned('保存 Key')
-    api.wait_text(hwnd, 'API Key 已加密保存。')
+    key = configure_provider(api, hwnd)
     capture('provider-settings')
 
     chat()
@@ -187,9 +196,19 @@ def run_workspace(api, args, hwnd, pid, calls):
     api.event('ai_pet', connected=True, elapsed_seconds=handshake)
     smoke.invoke_named('切换显隐', hwnd)
     api.wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+    capture('pet-status')
     chat()
     api.wait_text(hwnd, '合成归档会话')
     capture('dark-chat')
+    if not args.minutes:
+        owned('紧凑模式')
+        dpi = smoke.user.GetDpiForWindow(hwnd)
+        smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - smoke.rect(hwnd)[0]) * 96 / dpi <= 500,
+                       'Compact layout did not reach its native width')
+        capture('compact')
+        owned('紧凑模式')
+        smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - smoke.rect(hwnd)[0]) * 96 / dpi > 500,
+                       'Normal window width was not restored')
     if args.minutes:
         started = time.perf_counter()
         sample_due = started + 60
@@ -369,7 +388,81 @@ def has_any_marker(path, markers):
     return False
 
 
-def restart(api, args, env, profile):
+def verify_history_controls(api, args, hwnd, calls):
+    smoke, stability = api.smoke, api.stability
+    saved_title = '合成归档会话'
+    removed = 'answer M41-NATIVE-DELETED-TURN'
+    retained = 'answer 合成删除验证'
+    volatile = 'answer M41-NATIVE-PAUSED'
+
+    def owned(label):
+        api.click_owned(hwnd, label)
+
+    def answer(question):
+        count = len(calls)
+        api.enter_question(hwnd, question, False)
+        smoke.wait_for(lambda: len(calls) == count + 1, 'History control request did not reach the fixture')
+        api.wait_text(hwnd, api.SUCCESS)
+        smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'History control request remained busy')
+        return calls[-1]['messages']
+
+    def chat():
+        stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Could not reopen the chat')
+
+    def privacy():
+        owned('设置')
+        api.wait_text(hwnd, '设置分类')
+        owned('隐私与安全')
+        api.wait_text(hwnd, '清除本机历史')
+
+    chat()
+    api.new_chat(hwnd, 'answer 合成附件追问', semantic=True)
+    answer(removed)
+    owned('删除消息')
+    api.wait_text(hwnd, '删除此轮消息')
+    api.wait_text(hwnd, '确认')
+    assert smoke.screenshot(hwnd, args.output / 'm41-delete-message.png', outer_frame=True)
+    owned('确认')
+    smoke.wait_for(lambda: not api.present(hwnd, removed) and not api.present(hwnd, api.SUCCESS),
+                   'Deleted turn was still displayed')
+    followup = answer(retained)
+    assert [row['role'] for row in followup] == ['system', 'user']
+    assert followup[-1]['content'] == retained
+
+    owned(f'会话操作 {retained}')
+    owned('删除会话')
+    api.wait_text(hwnd, '确认')
+    assert smoke.screenshot(hwnd, args.output / 'm41-delete-conversation.png', outer_frame=True)
+    owned('确认')
+    smoke.wait_for(lambda: not api.present(hwnd, retained), 'Deleted session was still displayed')
+    api.wait_text(hwnd, saved_title)
+
+    privacy()
+    owned('关闭会话保存')
+    owned('确认关闭')
+    api.wait_text(hwnd, '会话仅留在运行内存中。')
+    smoke.wait_for(lambda: not api.present(hwnd, saved_title), 'Saved workspace was still rendered with persistence disabled')
+    chat()
+    answer(volatile)
+    privacy()
+    owned('启用会话保存')
+    owned('确认启用')
+    api.wait_text(hwnd, saved_title)
+    assert not api.present(hwnd, volatile)
+
+    owned('关闭会话保存')
+    owned('确认关闭')
+    api.wait_text(hwnd, '会话仅留在运行内存中。')
+    owned('清除本机历史')
+    owned('确认清除')
+    api.wait_text(hwnd, '已清除保存的本机历史。')
+    owned('启用会话保存')
+    owned('确认启用')
+    api.wait_text(hwnd, '会话标题和消息保存在这台电脑。')
+    assert not any(api.present(hwnd, title) for title in (saved_title, retained, volatile))
+
+
+def restart(api, args, env, profile, calls):
     smoke, perf = api.smoke, api.perf
     app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                            cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -384,11 +477,19 @@ def restart(api, args, env, profile):
             api.click_owned(hwnd, '设置')
             api.click_owned(hwnd, '个性化')
             api.wait_text(hwnd, '当前用户头像')
+            if not args.minutes:
+                verify_history_controls(api, args, hwnd, calls)
             smoke.tray_exit(app.pid, before_selection=trace.mark_exit, controls=smoke.tray_controls())
             assert app.wait(12) == 0
             evidence = trace.finish()
             assert not trace.errors and all(item['state'] == 'exited' for item in evidence['observed'])
             api.event('m41_restart', restored=True, clean=True, **evidence)
+            if not args.minutes:
+                db = profile / 'Local' / 'NaiwaModern' / 'history-v1.sqlite3'
+                with sqlite3.connect(db.as_uri() + '?mode=ro', uri=True) as conn:
+                    assert conn.execute('SELECT count(*) FROM conversations').fetchone() == (0,)
+                    assert conn.execute('SELECT count(*) FROM messages').fetchone() == (0,)
+                api.event('m41_history_controls', delete_context=True, clear_storage=True)
     finally:
         if app.poll() is None:
             app.terminate()
