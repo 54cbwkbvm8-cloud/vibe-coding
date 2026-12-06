@@ -277,9 +277,14 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
                 attachment_operations += 1
             if case == 'stop':
                 count = len(calls)
-                _, stop_point = api.enter_question(hwnd, f'stop 综合合成 {rounds}', True)
+                question = f'stop 综合合成 {rounds}'
+                stop_point = smoke.wait_for(lambda: smoke.point('发送', hwnd),
+                                            'Workspace submit/stop position was unavailable')
+                assert smoke.user.GetForegroundWindow() == hwnd, 'The stop test lost foreground'
+                api.submit_accessibly(hwnd, question)
                 smoke.wait_for(lambda: len(calls) == count + 1, 'Cancellable question did not reach the local HTTP service')
-                assert stop_point and smoke.root_hit(stop_point) == hwnd
+                assert calls[-1]['messages'][-1]['content'] == question
+                assert smoke.root_hit(stop_point) == hwnd
                 smoke.click_owned_control(hwnd, stop_point)
                 api.wait_text(hwnd, '已停止生成')
                 cancelled += 1
