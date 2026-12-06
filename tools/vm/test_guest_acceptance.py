@@ -201,6 +201,8 @@ class GuestAcceptanceTests(unittest.TestCase):
                                         'case': ('answer', 'stop', 'attachment')[index % 3]}))
             self.assertFalse(log.verified('m41-workspace-soak'))
             log.process('{"event":"m41_restart","restored":true,"clean":true}')
+            self.assertFalse(log.verified('m41-workspace-soak'))
+            log.process('{"event":"m41_soak_setup","history":true,"provider":true}')
             self.assertTrue(log.verified('m41-workspace-soak'))
             self.assertFalse(log.verified('m41-workspace'))
             log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":false}')

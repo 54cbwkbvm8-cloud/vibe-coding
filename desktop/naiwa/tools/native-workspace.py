@@ -154,7 +154,11 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
             stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat could not be reopened')
 
     def select_file(label, title, path):
-        owned(label)
+        if prepared_key is not None:
+            chat()
+            smoke.invoke_named(label, hwnd)
+        else:
+            owned(label)
         choose_file(smoke, hwnd, title, path)
         smoke.wait_for(lambda: smoke.find(title, pid=pid) is None, 'The file dialog did not close')
 
@@ -173,116 +177,113 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
     if prepared_key is None:
         key = configure_provider(api, hwnd)
         capture('provider-settings')
-    else:
-        key = prepared_key
+        archive_title = '合成归档会话'
+        chat()
+        answer('answer M41-VOLATILE-ONLY')
+        owned('设置')
+        api.wait_text(hwnd, '设置分类')
 
-    chat()
-    answer('answer M41-VOLATILE-ONLY')
-    owned('设置')
-    api.wait_text(hwnd, '设置分类')
+        owned('隐私与安全')
+        api.wait_text(hwnd, '会话仅留在运行内存中。')
+        owned('启用会话保存')
+        owned('确认启用')
+        api.wait_text(hwnd, '会话标题和消息保存在这台电脑。')
+        capture('history-settings')
+        chat()
 
-    owned('隐私与安全')
-    api.wait_text(hwnd, '会话仅留在运行内存中。')
-    owned('启用会话保存')
-    owned('确认启用')
-    api.wait_text(hwnd, '会话标题和消息保存在这台电脑。')
-    capture('history-settings')
-    chat()
+        answer('preview 合成会话甲', motion=True)
+        capture('chat-stream')
+        new_chat()
+        answer('answer 合成会话乙')
+        field('搜索会话', '合成会话甲')
+        api.wait_text(hwnd, 'preview 合成会话甲')
+        smoke.wait_for(lambda: not api.present(hwnd, '会话操作 answer 合成会话乙'), 'Search did not filter the other conversation')
+        capture('search')
+        field('搜索会话', '')
+        owned('preview 合成会话甲')
+        api.wait_text(hwnd, '会话操作 preview 合成会话甲')
+        owned('会话操作 preview 合成会话甲')
+        owned('重命名会话')
+        field('会话标题', '合成归档会话')
+        smoke.wait_for(lambda: smoke.point('会话标题', hwnd, value='合成归档会话'), 'Rename input did not reflect the new title')
+        capture('rename')
+        owned('保存标题')
+        api.wait_text(hwnd, '合成归档会话')
 
-    answer('preview 合成会话甲', motion=True)
-    capture('chat-stream')
-    new_chat()
-    answer('answer 合成会话乙')
-    field('搜索会话', '合成会话甲')
-    api.wait_text(hwnd, 'preview 合成会话甲')
-    smoke.wait_for(lambda: not api.present(hwnd, '会话操作 answer 合成会话乙'), 'Search did not filter the other conversation')
-    capture('search')
-    field('搜索会话', '')
-    owned('preview 合成会话甲')
-    api.wait_text(hwnd, '会话操作 preview 合成会话甲')
-    owned('会话操作 preview 合成会话甲')
-    owned('重命名会话')
-    field('会话标题', '合成归档会话')
-    smoke.wait_for(lambda: smoke.point('会话标题', hwnd, value='合成归档会话'), 'Rename input did not reflect the new title')
-    capture('rename')
-    owned('保存标题')
-    api.wait_text(hwnd, '合成归档会话')
+        owned('编辑消息')
+        field('修改问题', 'answer 合成修订问题')
+        smoke.wait_for(lambda: smoke.point('修改问题', hwnd, value='answer 合成修订问题'), 'Edit input did not reflect the revised question')
+        capture('edit')
+        previous = len(calls)
+        owned('发送修改')
+        smoke.wait_for(lambda: len(calls) == previous + 1, 'Edited question was not received')
+        api.wait_text(hwnd, api.SUCCESS)
+        assert not any('合成会话甲' in row['content'] for row in calls[-1]['messages'])
+        assert calls[-1]['messages'][-1]['content'] == 'answer 合成修订问题'
+        smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Edited request remained busy')
+        owned('重新生成或重试')
+        api.wait_text(hwnd, '重新生成回答')
+        smoke.wait_for(lambda: smoke.point('确认', hwnd, clickable=True), 'Regeneration dialog did not settle')
+        capture('regenerate')
+        owned('确认')
+        smoke.wait_for(lambda: len(calls) == previous + 2, 'Regenerated question was not received')
+        api.wait_text(hwnd, api.SUCCESS)
+        assert calls[-1]['messages'][-1]['content'] == 'answer 合成修订问题'
+        smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Regenerated request remained busy')
 
-    owned('编辑消息')
-    field('修改问题', 'answer 合成修订问题')
-    smoke.wait_for(lambda: smoke.point('修改问题', hwnd, value='answer 合成修订问题'), 'Edit input did not reflect the revised question')
-    capture('edit')
-    previous = len(calls)
-    owned('发送修改')
-    smoke.wait_for(lambda: len(calls) == previous + 1, 'Edited question was not received')
-    api.wait_text(hwnd, api.SUCCESS)
-    assert not any('合成会话甲' in row['content'] for row in calls[-1]['messages'])
-    assert calls[-1]['messages'][-1]['content'] == 'answer 合成修订问题'
-    smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Edited request remained busy')
-    owned('重新生成或重试')
-    api.wait_text(hwnd, '重新生成回答')
-    smoke.wait_for(lambda: smoke.point('确认', hwnd, clickable=True), 'Regeneration dialog did not settle')
-    capture('regenerate')
-    owned('确认')
-    smoke.wait_for(lambda: len(calls) == previous + 2, 'Regenerated question was not received')
-    api.wait_text(hwnd, api.SUCCESS)
-    assert calls[-1]['messages'][-1]['content'] == 'answer 合成修订问题'
-    smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Regenerated request remained busy')
+        select_file('添加附件', '选择要分析的本地文件', document)
+        api.wait_text(hwnd, '合成文档.txt')
+        api.wait_text(hwnd, '已就绪')
+        owned('合成文档.txt')
+        api.wait_text(hwnd, '附件详情')
+        capture('attachment-detail')
+        owned('关闭')
+        count = len(calls)
+        owned('发送')
+        api.wait_text(hwnd, '确认发送附件内容')
+        capture('attachment-confirm')
+        assert len(calls) == count
+        owned('确认发送')
+        smoke.wait_for(lambda: len(calls) == count + 1, 'Confirmed attachment never reached the Provider')
+        api.wait_text(hwnd, api.SUCCESS)
+        assert 'M41-ATTACHMENT-MARKER' in calls[-1]['messages'][-1]['content']
+        assert sha256(document.read_bytes()).hexdigest() == digest
+        smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Attachment request remained busy')
+        followup = answer('answer 合成附件追问')
+        assert not any('M41-ATTACHMENT-MARKER' in row['content'] for row in followup)
 
-    select_file('添加附件', '选择要分析的本地文件', document)
-    api.wait_text(hwnd, '合成文档.txt')
-    api.wait_text(hwnd, '已就绪')
-    owned('合成文档.txt')
-    api.wait_text(hwnd, '附件详情')
-    capture('attachment-detail')
-    owned('关闭')
-    count = len(calls)
-    owned('发送')
-    api.wait_text(hwnd, '确认发送附件内容')
-    capture('attachment-confirm')
-    assert len(calls) == count
-    owned('确认发送')
-    smoke.wait_for(lambda: len(calls) == count + 1, 'Confirmed attachment never reached the Provider')
-    api.wait_text(hwnd, api.SUCCESS)
-    assert 'M41-ATTACHMENT-MARKER' in calls[-1]['messages'][-1]['content']
-    assert sha256(document.read_bytes()).hexdigest() == digest
-    smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Attachment request remained busy')
-    followup = answer('answer 合成附件追问')
-    assert not any('M41-ATTACHMENT-MARKER' in row['content'] for row in followup)
+        select_file('添加附件', '选择要分析的本地文件', avatar)
+        api.wait_text(hwnd, '仅发送图片文件信息')
+        owned('合成头像.png')
+        api.wait_text(hwnd, '附件详情')
+        capture('attachment-image')
+        owned('关闭')
+        owned('移除 合成头像.png')
+        select_file('添加附件', '选择要分析的本地文件', rejected)
+        api.wait_text(hwnd, '敏感文件已拒绝')
+        capture('attachment-rejected')
+        owned('移除 .env')
+        api.event('m41_workspace', context=True, provider_attachment=True, original_unchanged=True)
 
-    select_file('添加附件', '选择要分析的本地文件', avatar)
-    api.wait_text(hwnd, '仅发送图片文件信息')
-    owned('合成头像.png')
-    api.wait_text(hwnd, '附件详情')
-    capture('attachment-image')
-    owned('关闭')
-    owned('移除 合成头像.png')
-    select_file('添加附件', '选择要分析的本地文件', rejected)
-    api.wait_text(hwnd, '敏感文件已拒绝')
-    capture('attachment-rejected')
-    owned('移除 .env')
-    api.event('m41_workspace', context=True, provider_attachment=True, original_unchanged=True)
-
-    owned('设置')
-    owned('个性化')
-    select_file('选择图片', '选择用户头像', avatar)
-    api.wait_text(hwnd, '裁剪头像')
-    capture('avatar-crop')
-    owned('保存头像')
-    api.wait_text(hwnd, '头像已保存。')
-    owned('外观')
-    owned('深色')
-    smoke.wait_for(lambda: smoke.point('深色', hwnd, selected=True), 'Dark theme selection was not committed')
-    capture('dark-settings')
-    pet, handshake = stability.pet_start(hwnd)
-    api.event('ai_pet', connected=True, elapsed_seconds=handshake)
-    smoke.invoke_named('切换显隐', hwnd)
-    api.wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
-    capture('pet-status')
-    chat()
-    api.wait_text(hwnd, '合成归档会话')
-    capture('dark-chat')
-    if not args.minutes:
+        owned('设置')
+        owned('个性化')
+        select_file('选择图片', '选择用户头像', avatar)
+        api.wait_text(hwnd, '裁剪头像')
+        capture('avatar-crop')
+        owned('保存头像')
+        api.wait_text(hwnd, '头像已保存。')
+        owned('外观')
+        owned('深色')
+        smoke.wait_for(lambda: smoke.point('深色', hwnd, selected=True), 'Dark theme selection was not committed')
+        capture('dark-settings')
+        pet, handshake = stability.pet_start(hwnd)
+        api.event('ai_pet', connected=True, elapsed_seconds=handshake)
+        smoke.invoke_named('切换显隐', hwnd)
+        api.wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+        capture('pet-status')
+        chat()
+        api.wait_text(hwnd, '合成归档会话')
+        capture('dark-chat')
         owned('紧凑模式')
         dpi = smoke.user.GetDpiForWindow(hwnd)
         smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - smoke.rect(hwnd)[0]) * 96 / dpi <= 500,
@@ -291,6 +292,30 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
         owned('紧凑模式')
         smoke.wait_for(lambda: (smoke.rect(hwnd)[2] - smoke.rect(hwnd)[0]) * 96 / dpi > 500,
                        'Normal window width was not restored')
+    else:
+        key = prepared_key
+        archive_title = 'answer 合成附件追问'
+        smoke.invoke_named('设置', hwnd)
+        api.wait_text(hwnd, '设置分类')
+        smoke.invoke_named('外观', hwnd)
+        api.wait_text(hwnd, '深色')
+        owned('深色')
+        smoke.wait_for(lambda: smoke.point('深色', hwnd, selected=True), 'Dark theme setup did not commit')
+        smoke.invoke_named('隐私与安全', hwnd)
+        api.wait_text(hwnd, '会话仅留在运行内存中。')
+        smoke.invoke_named('启用会话保存', hwnd)
+        smoke.invoke_named('确认启用', hwnd)
+        api.wait_text(hwnd, '会话标题和消息保存在这台电脑。')
+
+        pet, handshake = stability.pet_start(hwnd)
+        api.event('ai_pet', connected=True, elapsed_seconds=handshake)
+        smoke.invoke_named('切换显隐', hwnd)
+        api.wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
+        chat()
+        first = answer(archive_title, accessible=True)
+        assert [entry['role'] for entry in first] == ['system', 'user']
+        api.event('m41_soak_setup', history=True, provider=True)
+
     if args.minutes:
         started = time.perf_counter()
         sample_due = started + 60
@@ -306,7 +331,7 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
             if case == 'attachment':
                 select_file('添加附件', '选择要分析的本地文件', document)
                 api.wait_text(hwnd, '已就绪')
-                owned('移除 合成文档.txt')
+                smoke.invoke_named('移除 合成文档.txt', hwnd)
                 smoke.wait_for(lambda: not api.present(hwnd, '合成文档.txt'), 'Removed attachment stayed in composer')
                 attachment_operations += 1
             if case == 'stop':
@@ -345,10 +370,11 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
         assert rounds >= 50 and cancelled > 0 and attachment_operations > 0
         api.event('ai_soak', elapsed_seconds=round(time.perf_counter() - started, 3), iterations=rounds,
                   attached_and_removed=attachment_operations, cancelled=cancelled)
-        field('搜索会话', '合成归档会话')
-        owned('合成归档会话')
+        smoke.wait_for(lambda: smoke.point('搜索会话', hwnd, set_value=archive_title),
+                       'Could not isolate the original persisted session by title')
+        smoke.invoke_named(archive_title, hwnd)
         api.wait_text(hwnd, 'answer 合成附件追问')
-    return pet, key
+    return pet, key, archive_title
 
 
 def picker_probe(api, args, hwnd, pid):
@@ -457,12 +483,12 @@ def choose_file(smoke, owner, title, path, *, diagnostics=False):
     assert user.PostMessageW(dialog, 0x0111, 1, ok)
 
 
-def inspect_after_exit(profile, key):
+def inspect_after_exit(profile, key, archive_title, *, check_avatar):
     root = profile / 'Local' / 'NaiwaModern'
     db = root / 'history-v1.sqlite3'
     assert db.is_file()
     with sqlite3.connect(db.as_uri() + '?mode=ro', uri=True) as conn:
-        assert conn.execute("SELECT title FROM conversations WHERE custom_title=1").fetchone() == ('合成归档会话',)
+        assert conn.execute("SELECT id FROM conversations WHERE title=?", (archive_title,)).fetchone()
         assert not conn.execute("SELECT count(*) FROM messages WHERE status='pending'").fetchone()[0]
     markers = [key.encode('utf-8'), key.encode('utf-16-le')]
     for path in profile.rglob('*'):
@@ -471,7 +497,8 @@ def inspect_after_exit(profile, key):
         if path.is_file() and (path == db or path.name.startswith(db.name + '-')):
             saved = ['M41-ATTACHMENT-MARKER', 'M41-VOLATILE-ONLY', '合成会话甲']
             assert not has_any_marker(path, [value.encode() for value in saved]), 'Unexpected content in saved history'
-    assert (root / 'personalization' / 'user-avatar.png').is_file()
+    if check_avatar:
+        assert (root / 'personalization' / 'user-avatar.png').is_file()
 
 
 def has_any_marker(path, markers):
@@ -563,22 +590,22 @@ def verify_history_controls(api, args, hwnd, calls):
     assert not any(api.present(hwnd, title) for title in (saved_title, retained, volatile))
 
 
-def restart(api, args, env, profile, calls):
+def restart(api, args, env, profile, calls, archive_title):
     smoke, perf = api.smoke, api.perf
     app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                            cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         with perf.ProcessTrace(app.pid) as trace:
             hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'The restored native window did not open')
-            api.wait_text(hwnd, '合成归档会话')
+            api.wait_text(hwnd, archive_title)
             api.wait_text(hwnd, 'answer 合成附件追问')
             appearance = profile / 'Local' / 'NaiwaModern' / 'appearance-v1.json'
             assert json.loads(appearance.read_text(encoding='utf-8'))['theme'] == 'dark'
             assert smoke.screenshot(hwnd, args.output / 'm41-restored.png')
-            api.click_owned(hwnd, '设置')
-            api.click_owned(hwnd, '个性化')
-            api.wait_text(hwnd, '当前用户头像')
             if not args.minutes:
+                api.click_owned(hwnd, '设置')
+                api.click_owned(hwnd, '个性化')
+                api.wait_text(hwnd, '当前用户头像')
                 verify_history_controls(api, args, hwnd, calls)
             smoke.tray_exit(app.pid, before_selection=trace.mark_exit, controls=smoke.tray_controls())
             assert app.wait(12) == 0

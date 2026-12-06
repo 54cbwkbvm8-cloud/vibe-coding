@@ -157,7 +157,6 @@ def run(args):
     profile = args.output / 'profile'
     env = smoke.profile_env(profile)
     workspace = None
-    workspace_key = None
     if args.workspace or args.picker_probe or args.recover_every_round:
         spec = importlib.util.spec_from_file_location('native_workspace', Path(__file__).with_name('native-workspace.py'))
         workspace = importlib.util.module_from_spec(spec)
@@ -197,7 +196,8 @@ def run(args):
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
                 elif args.workspace:
-                    _, workspace_key = workspace.run_workspace(sys.modules[__name__], args, hwnd, app.pid, calls, prepared_key)
+                    _, workspace_key, archive_title = workspace.run_workspace(
+                        sys.modules[__name__], args, hwnd, app.pid, calls, prepared_key)
                 elif args.dom_soak:
                     dom_sustained(hwnd, app.pid, calls)
                 elif args.minutes:
@@ -243,8 +243,8 @@ def run(args):
                 app.terminate()
                 app.wait(8)
         if args.workspace:
-            workspace.inspect_after_exit(profile, workspace_key)
-            workspace.restart(sys.modules[__name__], args, env, profile, calls)
+            workspace.inspect_after_exit(profile, workspace_key, archive_title, check_avatar=not args.minutes)
+            workspace.restart(sys.modules[__name__], args, env, profile, calls, archive_title)
 
 
 def primary(args, hwnd, pid, calls):

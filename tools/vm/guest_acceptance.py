@@ -41,7 +41,7 @@ PROGRESS_EVENTS = {
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
-    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls', 'm41_soak_input', 'm41_seeded', 'm41_soak_navigation',
+    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls', 'm41_soak_input', 'm41_seeded', 'm41_soak_navigation', 'm41_soak_setup',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
@@ -331,6 +331,8 @@ class ProbeLog:
             self.markers.add('ai_' + str(data.get('case')))
         elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary', 'm3_shell', 'm3_dom_verified'):
             self.markers.add(name)
+        elif name == 'm41_soak_setup' and data.get('history') is True and data.get('provider') is True:
+            self.markers.add(name)
         elif name == 'm41_workspace' and all(data.get(key) is True for key in ('context', 'provider_attachment', 'original_unchanged')):
             self.markers.add(name)
         elif name == 'm41_restart' and data.get('restored') is True and data.get('clean') is True:
@@ -384,10 +386,12 @@ class ProbeLog:
         if suite == 'm41-picker':
             return self.markers >= {'ai_ready', 'm41_picker', 'ai_pet', 'ai_exit'}
         if suite in ('m41-workspace', 'm41-workspace-soak'):
-            if self.markers < {'ai_ready', 'ai_pet', 'm41_workspace', 'm41_restart', 'ai_exit'}:
+            if self.markers < {'ai_ready', 'ai_pet', 'm41_restart', 'ai_exit'}:
                 return False
             if suite == 'm41-workspace':
-                return 'm41_history_controls' in self.markers
+                return self.markers >= {'m41_workspace', 'm41_history_controls'}
+            if 'm41_soak_setup' not in self.markers:
+                return False
             outcomes = set(self.ai_iterations.values())
             count = len(self.ai_iterations)
             return (self.soak_seconds >= 1800 and count >= 50 and outcomes >= {'answer', 'stop', 'attachment'}
