@@ -89,12 +89,39 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
         assert smoke.screenshot(hwnd, args.output / f'm41-{name}.png', outer_frame=True), f'Could not capture {name}'
         api.event('m41_step', scene=name)
 
+    def submit_chat(text):
+        editor = '输入你的问题'
+        count = len(calls)
+
+        def owned_page():
+            return smoke.user.GetForegroundWindow() == hwnd
+
+        def settings_selected():
+            return owned_page() and not api.present(hwnd, editor) and api.present(hwnd, '设置分类')
+
+        def reopen_current():
+            api.event('m41_soak_navigation', window=smoke.window_snapshot(hwnd), settings_visible=True)
+            smoke.invoke_named('当前对话', hwnd)
+            smoke.wait_for(lambda: owned_page() and stability.chat_active(hwnd),
+                           'The current session did not return to the foreground chat')
+
+        if not owned_page():
+            raise AssertionError('The workspace lost foreground before accessible input')
+        reopened = bool(settings_selected())
+        if reopened:
+            reopen_current()
+        try:
+            api.submit_accessibly(hwnd, text)
+        except AssertionError:
+            if reopened or len(calls) != count or not settings_selected():
+                raise
+            reopen_current()
+            api.submit_accessibly(hwnd, text)
+
     def answer(text, *, motion=False, accessible=False):
         count = len(calls)
         if accessible or prepared_key is not None:
-            if smoke.user.GetForegroundWindow() != hwnd:
-                raise AssertionError('The workspace lost foreground before accessible input')
-            api.submit_accessibly(hwnd, text)
+            submit_chat(text)
         else:
             field('输入你的问题', text)
             smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text),
@@ -117,7 +144,14 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
                        and not api.present(hwnd, api.SUCCESS), 'New persisted session did not become active')
 
     def chat():
-        stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat could not be reopened')
+        if prepared_key is not None:
+            if smoke.user.GetForegroundWindow() != hwnd:
+                raise AssertionError('The app lost foreground during chat navigation')
+            if not stability.chat_active(hwnd):
+                smoke.invoke_named('当前对话', hwnd)
+            smoke.wait_for(lambda: stability.chat_active(hwnd), 'Chat could not be reopened by accessibility')
+        else:
+            stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat could not be reopened')
 
     def select_file(label, title, path):
         owned(label)
@@ -281,7 +315,7 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
                 stop_point = smoke.wait_for(lambda: smoke.point('发送', hwnd),
                                             'Workspace submit/stop position was unavailable')
                 assert smoke.user.GetForegroundWindow() == hwnd, 'The stop test lost foreground'
-                api.submit_accessibly(hwnd, question)
+                submit_chat(question)
                 smoke.wait_for(lambda: len(calls) == count + 1, 'Cancellable question did not reach the local HTTP service')
                 assert calls[-1]['messages'][-1]['content'] == question
                 assert smoke.root_hit(stop_point) == hwnd
