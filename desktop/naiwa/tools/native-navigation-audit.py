@@ -1,12 +1,88 @@
 """Compare real Windows page, theme and focus with a known synthetic action sequence."""
+from collections import deque
+from contextlib import contextmanager
+import ctypes
 import json
 import random
+from threading import Event, Thread
 import time
 
 SEED = 4150
 
 
+@contextmanager
+def own_window_mouse(smoke, hwnd):
+    """Observe button-down provenance only inside this isolated top-level window."""
+    user, w = smoke.user, smoke.w
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, w.WPARAM, w.LPARAM)
+
+    class MouseEvent(ctypes.Structure):
+        _fields_ = [('position', w.POINT), ('data', w.DWORD), ('flags', w.DWORD),
+                    ('time', w.DWORD), ('marker', ctypes.c_size_t)]
+
+    kernel.GetModuleHandleW.argtypes = (w.LPCWSTR,)
+    kernel.GetModuleHandleW.restype = w.HMODULE
+    user.SetWindowsHookExW.argtypes = (ctypes.c_int, callback_type, w.HMODULE, w.DWORD)
+    user.SetWindowsHookExW.restype = w.HANDLE
+    user.UnhookWindowsHookEx.argtypes = (w.HANDLE,)
+    user.CallNextHookEx.argtypes = (w.HANDLE, ctypes.c_int, w.WPARAM, w.LPARAM)
+    user.CallNextHookEx.restype = ctypes.c_ssize_t
+    user.GetMessageW.argtypes = (ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT)
+    user.GetMessageW.restype = ctypes.c_int
+    user.PostThreadMessageW.argtypes = (w.DWORD, w.UINT, w.WPARAM, w.LPARAM)
+    button_down = {0x201, 0x204, 0x207, 0x20B}
+    events = deque(maxlen=32)
+    started = Event()
+    thread_id, issues = [], []
+
+    @callback_type
+    def callback(code, message, raw):
+        try:
+            if code == 0 and message in button_down and user.GetForegroundWindow() == hwnd:
+                item = ctypes.cast(raw, ctypes.POINTER(MouseEvent)).contents
+                if smoke.root_hit((item.position.x, item.position.y)) == hwnd:
+                    origin = ('tagged_probe' if item.marker == smoke.OWNED_POINTER_TAG and item.flags & 1 else
+                              'other_injection' if item.flags & 1 else 'unmarked')
+                    events.append({'moment': round(time.monotonic(), 3), 'origin': origin})
+        except (OSError, ValueError) as error:
+            issues.append(type(error).__name__)
+        return user.CallNextHookEx(None, code, message, raw)
+
+    def monitor():
+        msg = w.MSG()
+        user.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+        thread_id.append(kernel.GetCurrentThreadId())
+        hook = user.SetWindowsHookExW(14, callback, kernel.GetModuleHandleW(None), 0)
+        if not hook:
+            issues.append('mouse_observer_unavailable')
+        started.set()
+        if not hook:
+            return
+        try:
+            while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                user.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            user.UnhookWindowsHookEx(hook)
+
+    thread = Thread(target=monitor, daemon=True)
+    thread.start()
+    try:
+        assert started.wait(5) and not issues, 'The isolated pointer observer did not start'
+        yield events
+        assert not issues, 'The isolated pointer observer failed'
+    finally:
+        if thread_id:
+            user.PostThreadMessageW(thread_id[0], 0x12, 0, 0)
+            thread.join(5)
+
+
 def run(api, workspace, args, hwnd, pid, calls, profile):
+    with own_window_mouse(api.smoke, hwnd) as mouse:
+        inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse)
+
+
+def inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse):
     smoke, stability = api.smoke, api.stability
     appearance = profile / 'Local' / 'NaiwaModern' / 'appearance-v1.json'
     file = args.output / 'm5-合成附件.txt'
@@ -30,7 +106,8 @@ def run(api, workspace, args, hwnd, pid, calls, profile):
                 snapshot['foreground_hwnd'] != hwnd or snapshot['maximized'] or smoke.user.IsWindowVisible(pet)):
             api.event('m5_nav_drift', expected_page=page, settings=settings, editor=editor, expected_theme=theme,
                       actual_theme=actual, window=snapshot, pet_visible=bool(smoke.user.IsWindowVisible(pet)),
-                      preference_modified_ns=appearance.stat().st_mtime_ns)
+                      preference_modified_ns=appearance.stat().st_mtime_ns,
+                      recent_pointer=list(mouse)[-8:])
             raise AssertionError('Navigation, theme, focus or visibility departed from the declared action')
 
     def chat():
@@ -116,4 +193,5 @@ def run(api, workspace, args, hwnd, pid, calls, profile):
         record(i, 'send', 'composer', 'uia')
         answer(f'answer M5 合成问答 {i}')
         verify('chat')
-        api.event('m5_nav_round', iteration=i, route_matches=True, theme_matches=True, action=action, seed=SEED)
+        api.event('m5_nav_round', iteration=i, route_matches=True, theme_matches=True, action=action, seed=SEED,
+                  recent_pointer=list(mouse)[-8:])

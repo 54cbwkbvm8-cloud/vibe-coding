@@ -75,6 +75,7 @@ MODERN_WINDOW_TITLES = ('超级奶蛙助手', '奶蛙的荣光 M1')
 HOTKEY = (0x11, 0x12, 0x79)
 NO_ACTIVATE = 0x08000000
 TOPMOST = 0x8
+OWNED_POINTER_TAG = 0x4E41495741
 
 UIA = r'''
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
@@ -387,9 +388,9 @@ def click_owned_control(hwnd, coordinates, *, right=False):
     # Keep pointer movement and button input in one SendInput packet.
     down, up = (8, 16) if right else (2, 4)
     moves = (
-        Mouse(normalized_x, normalized_y, 0, 0xC001, 0, 0),
-        Mouse(0, 0, 0, down, 0, 0),
-        Mouse(0, 0, 0, up, 0, 0),
+        Mouse(normalized_x, normalized_y, 0, 0xC001, 0, OWNED_POINTER_TAG),
+        Mouse(0, 0, 0, down, 0, OWNED_POINTER_TAG),
+        Mouse(0, 0, 0, up, 0, OWNED_POINTER_TAG),
     )
     values = (Input * len(moves))(*(Input(0, InputData(mouse=move)) for move in moves))
     assert user.SendInput(len(values), values, ctypes.sizeof(Input)) == len(values)
