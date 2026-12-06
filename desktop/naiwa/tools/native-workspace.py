@@ -303,8 +303,8 @@ def run_workspace(api, args, hwnd, pid, calls, prepared_key):
         smoke.wait_for(lambda: smoke.point('深色', hwnd, selected=True), 'Dark theme setup did not commit')
         smoke.invoke_named('隐私与安全', hwnd)
         api.wait_text(hwnd, '会话仅留在运行内存中。')
-        smoke.invoke_named('启用会话保存', hwnd)
-        smoke.invoke_named('确认启用', hwnd)
+        owned('启用会话保存')
+        owned('确认启用')
         api.wait_text(hwnd, '会话标题和消息保存在这台电脑。')
 
         pet, handshake = stability.pet_start(hwnd)
