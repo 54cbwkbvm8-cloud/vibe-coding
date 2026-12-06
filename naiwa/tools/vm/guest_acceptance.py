@@ -21,7 +21,11 @@ RUN_ID = re.compile(r'[0-9a-f]{32}')
 RUNNER_MUTEX = r'Local\Naiwa.GuestAcceptance'
 BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925ea60c58'
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
-AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual', 'm3-dom-soak')
+M4_TRAY_RECOVERY = 'm4-tray-recovery'
+M41_TRAY_RECOVERY = 'm41-tray-recovery'
+TRAY_RECOVERY_ROUNDS = {M4_TRAY_RECOVERY: 5, M41_TRAY_RECOVERY: 10}
+AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual',
+             'm3-dom-soak', 'm4-production', 'm41-production', 'm41-picker', 'm41-workspace', 'm41-workspace-soak', *TRAY_RECOVERY_ROUNDS)
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -35,9 +39,9 @@ PROGRESS_EVENTS = {
     'pet_reconnected', 'failed', 'failure_lifecycle', 'failure_capture_error', 'failure_cleanup_error',
     'lifecycle', 'exit_mode', 'diagnostic_chunk_visible', 'run_summary', 'tray_restore_dispatched', 'tray_menu_selection',
     'tray_selection_blocked', 'tray_keyboard_context', 'reply_heading_after_scroll', 'failure_capture',
-    'tray_pet_occlusion', 'tray_pet_hidden_for_quit',
+    'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
-    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified',
+    'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls', 'm41_soak_input', 'm41_seeded', 'm41_soak_navigation', 'm41_soak_setup',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
@@ -111,7 +115,12 @@ def mirror_progress(source, target):
         atomic_json(target / name, record)
     for name in ('m3-welcome.png', 'm3-settings.png', 'm3-gallery.png', 'm3-code.png', 'm3-compact.png', 'm3-wide.png', 'm3-rail.png',
                  'm3-modal.png', 'm3-drawer.png', 'native-passive.png', 'ai-stream-light.png', 'ai-stream-dark.png', 'ai-context.png', 'ai-error.png', 'ai-recover.png',
-                 'failed-01.png', 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png'):
+                 'failed-01.png', 'ai-stop.png', 'ai-stream-motion.gif', 'ai-pet-connected.png', 'ai-production.png', 'ai-failure.png',
+                 'm41-provider-settings.png', 'm41-history-settings.png', 'm41-chat-stream.png', 'm41-stream.gif', 'm41-search.png',
+                 'm41-rename.png', 'm41-edit.png', 'm41-regenerate.png', 'm41-attachment-detail.png',
+                 'm41-attachment-confirm.png', 'm41-attachment-image.png', 'm41-attachment-rejected.png',
+                 'm41-avatar-crop.png', 'm41-dark-settings.png', 'm41-dark-chat.png', 'm41-restored.png',
+                 'm41-pet-status.png', 'm41-compact.png', 'm41-delete-message.png', 'm41-delete-conversation.png'):
         image = source / 'captures' / name
         if image.is_file() and image.stat().st_size <= 8 * 1024 * 1024:
             stash = target / ('.' + name + '.tmp')
@@ -205,14 +214,22 @@ def planned_suite(root, suite, modern, legacy):
     if suite == 'smoke':
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
-        options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak') else []
-        if suite.startswith('m3-'):
+        options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak', 'm41-workspace-soak') else []
+        if suite.startswith(('m3-', 'm4-', 'm41-')):
             options.append('--m3')
+        if suite in TRAY_RECOVERY_ROUNDS:
+            options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS[suite])]
+        if suite == M41_TRAY_RECOVERY:
+            options.append('--recover-every-round')
         if suite == 'm3-visual':
             options.append('--visual')
         if suite == 'm3-dom-soak':
             options.append('--dom-soak')
-        if suite in ('ai-production', 'm3-production'):
+        if suite in ('m41-workspace', 'm41-workspace-soak'):
+            options.append('--workspace')
+        if suite == 'm41-picker':
+            options += ['--production', '--picker-probe', '--pet']
+        if suite in ('ai-production', 'm3-production', 'm4-production', 'm41-production'):
             options += ['--production', '--pet']
         return tools / 'native-ai.py', [modern, root / 'captures', *options]
     args = [modern, root / 'captures', '--group']
@@ -243,6 +260,8 @@ class ProbeLog:
         self.last_summary = None
         self.recent = []
         self.markers = set()
+        self.tray_recovery_rounds = []
+        self.tray_recovered_rounds = []
         self.iterations = set()
         self.combinations = set()
         self.soak_seconds = 0
@@ -300,6 +319,9 @@ class ProbeLog:
         action = data.get('step')
         if name == 'interaction_step' and isinstance(action, str) and action in INTERACTION_ACTIONS:
             evidence['action'] = action
+        scene = data.get('scene')
+        if name == 'm41_step' and isinstance(scene, str) and re.fullmatch(r'[a-z-]{1,32}', scene):
+            evidence['scene'] = scene
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
@@ -309,12 +331,31 @@ class ProbeLog:
             self.markers.add('ai_' + str(data.get('case')))
         elif name in ('ai_ready', 'ai_pet', 'ai_production_boundary', 'm3_shell', 'm3_dom_verified'):
             self.markers.add(name)
+        elif name == 'm41_soak_setup' and data.get('history') is True and data.get('provider') is True:
+            self.markers.add(name)
+        elif name == 'm41_workspace' and all(data.get(key) is True for key in ('context', 'provider_attachment', 'original_unchanged')):
+            self.markers.add(name)
+        elif name == 'm41_restart' and data.get('restored') is True and data.get('clean') is True:
+            self.markers.add(name)
+        elif name == 'm41_history_controls' and data.get('delete_context') is True and data.get('clear_storage') is True:
+            self.markers.add(name)
+        elif name == 'm41_picker' and data.get('parsed') is True:
+            self.markers.add(name)
         elif name == 'ai_exit' and data.get('clean') is True:
             observed = data.get('observed', ())
             if all(item['state'] == 'exited' for item in observed) and {
                 item['component'] for item in observed
             } >= {'tauri', 'webview2', 'python', 'pet'}:
                 self.markers.add(name)
+        elif name == 'tray_recovery_round':
+            window = data.get('window')
+            restored = (isinstance(window, dict) and window.get('visible') is True and window.get('minimized') is False
+                        and window.get('hwnd') and window['hwnd'] == window.get('foreground_hwnd'))
+            iteration = data.get('iteration')
+            branded = data.get('tooltip') == 'brand'
+            self.tray_recovery_rounds.append(iteration if type(iteration) is int and restored and branded else None)
+            if data.get('recovery_before_restore') is True:
+                self.tray_recovered_rounds.append(iteration)
         elif name == 'ai_iteration':
             self.ai_iterations[data.get('iteration')] = data.get('case')
         elif name == 'ai_soak':
@@ -335,8 +376,26 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
-        if suite in ('ai-production', 'm3-production'):
+        if suite in TRAY_RECOVERY_ROUNDS:
+            rounds = TRAY_RECOVERY_ROUNDS[suite]
+            return (self.markers >= {'ai_ready', 'ai_pet', 'ai_recovery', 'ai_exit'}
+                    and self.tray_recovery_rounds == list(range(1, rounds + 1))
+                    and (suite != M41_TRAY_RECOVERY or self.tray_recovered_rounds == list(range(1, rounds + 1))))
+        if suite in ('ai-production', 'm3-production', 'm4-production', 'm41-production'):
             return self.markers >= {'ai_ready', 'ai_pet', 'ai_production_boundary', 'ai_exit'}
+        if suite == 'm41-picker':
+            return self.markers >= {'ai_ready', 'm41_picker', 'ai_pet', 'ai_exit'}
+        if suite in ('m41-workspace', 'm41-workspace-soak'):
+            if self.markers < {'ai_ready', 'ai_pet', 'm41_restart', 'ai_exit'}:
+                return False
+            if suite == 'm41-workspace':
+                return self.markers >= {'m41_workspace', 'm41_history_controls'}
+            if 'm41_soak_setup' not in self.markers:
+                return False
+            outcomes = set(self.ai_iterations.values())
+            count = len(self.ai_iterations)
+            return (self.soak_seconds >= 1800 and count >= 50 and outcomes >= {'answer', 'stop', 'attachment'}
+                    and set(self.ai_iterations) == set(range(1, count + 1)))
         if suite == 'm3-visual':
             return self.markers >= {'ai_ready', 'ai_complete', 'ai_pet', 'm3_shell', 'ai_exit'}
         if suite in ('ai-probe', 'm3-probe'):

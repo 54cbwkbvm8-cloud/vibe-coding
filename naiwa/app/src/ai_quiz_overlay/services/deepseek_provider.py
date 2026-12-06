@@ -112,6 +112,14 @@ class DeepSeekStream:
                 client.close()
                 raise ProviderCancelledError()
 
+            payload = {
+                "model": config.model,
+                "messages": self._request.messages,
+                "stream": True,
+                "thinking": {"type": "disabled"},
+            }
+            if self._request.max_tokens is not None:
+                payload["max_tokens"] = self._request.max_tokens
             with client.stream(
                 "POST",
                 f"{config.base_url.rstrip('/')}/chat/completions",
@@ -120,12 +128,7 @@ class DeepSeekStream:
                     "Content-Type": "application/json",
                     "Accept": "text/event-stream",
                 },
-                json={
-                    "model": config.model,
-                    "messages": self._request.messages,
-                    "stream": True,
-                    "thinking": {"type": "disabled"},
-                },
+                json=payload,
             ) as response:
                 with self._state_lock:
                     self._response = response

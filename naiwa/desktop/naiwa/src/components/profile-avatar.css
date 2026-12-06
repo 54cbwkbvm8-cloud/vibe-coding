@@ -1,0 +1,61 @@
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+
+.profile-avatar .profile-avatar-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--app-muted);
+  text-align: end;
+}
+
+.profile-avatar-crop {
+  position: relative;
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  margin: var(--ui-gap) auto;
+  overflow: hidden;
+  border: 1px solid var(--app-edge);
+  border-radius: var(--radius-modal);
+  background: var(--app-well);
+  cursor: grab;
+  touch-action: none;
+}
+
+.profile-avatar-crop:active { cursor: grabbing; }
+.profile-avatar-crop img { position: absolute; max-width: none; pointer-events: none; }
+.profile-avatar-crop > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 70%);
+  box-shadow: 0 0 0 200px rgb(0 0 0 / 42%);
+  pointer-events: none;
+}
+
+.profile-avatar-range {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) 3em;
+  gap: var(--ui-gap);
+  align-items: center;
+  min-height: 30px;
+}
+
+.profile-avatar-range input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--app-text);
+}
+
+.profile-avatar-range span {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-avatar-dialog .profile-avatar-status {
+  margin-bottom: 0;
+}

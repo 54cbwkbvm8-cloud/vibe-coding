@@ -17,6 +17,11 @@
     "allow-ai-save-key",
     "allow-window-policy",
     "allow-window-options",
-    "allow-pet-demo"
+    "allow-pet-demo",
+    "allow-ai-settings",
+    "allow-chat-history",
+    "allow-appearance-preferences",
+    "allow-profile-avatar",
+    "allow-attachment-manage"
   ]
 }

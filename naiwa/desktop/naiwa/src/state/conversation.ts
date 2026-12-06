@@ -1,6 +1,7 @@
 import type { Chunk, HistoryItem } from '../desktop/api'
 
-export type Message = { id: number; author: 'user' | 'assistant'; body: string; committed?: boolean }
+export type MessageStatus = 'pending' | 'completed' | 'cancelled' | 'failed' | 'interrupted'
+export type Message = { id: number; author: 'user' | 'assistant'; body: string; committed?: boolean; status?: MessageStatus; attachmentPrivate?: boolean }
 export type Exchange = { id: number; session: number; expected: number }
 export type Conversation = { messages: Message[]; exchange: Exchange | null }
 
@@ -39,15 +40,27 @@ export function conversation(current: Conversation, action: Action): Conversatio
 }
 
 export function contextFor(messages: Message[]): HistoryItem[] {
-  const committed = messages.filter(message => message.committed)
   const selected: HistoryItem[] = []
   const utf8 = new TextEncoder()
   let bytes = 0
-  for (let index = committed.length - 2; index >= 0 && selected.length < 32; index -= 2) {
-    const [user, assistant] = committed.slice(index, index + 2)
+  for (let index = messages.length - 1; index > 0 && selected.length < 32; index--) {
+    const assistant = messages[index]
+    const user = messages[index - 1]
+    if (assistant.author !== 'assistant' || user.author !== 'user' || assistant.attachmentPrivate) continue
+    if (!(assistant.status === 'completed' || (assistant.committed && user.committed))) continue
+    if (!user.body.trim() || !assistant.body.trim()) continue
     bytes += utf8.encode(user.body).length + utf8.encode(assistant.body).length
     if (bytes > 48 * 1024) break
     selected.unshift({ role: 'user', content: user.body }, { role: 'assistant', content: assistant.body })
+    index--
   }
   return selected
+}
+
+export function linearTurn(messages: Message[], id: number) {
+  const index = messages.findIndex(message => message.id === id)
+  if (index === -1) return null
+  const start = messages[index].author === 'assistant' ? index - 1 : index
+  if (start < 0 || messages[start].author !== 'user') return null
+  return { prefix: messages.slice(0, start), question: messages[start].body }
 }

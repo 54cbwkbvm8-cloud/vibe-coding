@@ -591,7 +591,7 @@ class SensitiveFileTests(AttachmentTestCase):
             made = subprocess.run(
                 ["cmd", "/c", "mklink", "/J", str(junction),
                  str(self.directory)],
-                capture_output=True, text=True,
+                capture_output=True,
             )
             if made.returncode != 0:
                 self.skipTest("当前环境不支持创建符号链接或目录联接")

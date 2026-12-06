@@ -139,6 +139,77 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"ai_result","case":"recovery"}')
             self.assertTrue(log.verified('ai-probe'))
 
+    def test_tray_recovery_requires_each_branded_restore_and_clean_exit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, options = planned_suite(root, 'm4-tray-recovery', root / 'bundle', None)
+            self.assertEqual(path.name, 'native-ai.py')
+            self.assertEqual(options[-3:], ['--m3', '--tray-recovery-rounds', '5'])
+            for last_tooltip, last_focus, expected in (('brand', True, True), ('historical', True, False),
+                                                       ('brand', False, False)):
+                with self.subTest(last_tooltip=last_tooltip, last_focus=last_focus):
+                    log = ProbeLog(StringIO(), Journal(root, {'id': 'b' * 32}))
+                    for event in ({'event': 'ai_ready'}, {'event': 'ai_pet'}, {'event': 'ai_result', 'case': 'recovery'}):
+                        log.process(json.dumps(event))
+                    for iteration in range(1, 6):
+                        log.process(json.dumps({'event': 'tray_recovery_round', 'iteration': iteration,
+                                                'tooltip': last_tooltip if iteration == 5 else 'brand',
+                                                'window': {'hwnd': 1, 'visible': True, 'minimized': False,
+                                                           'foreground_hwnd': 1 if iteration < 5 or last_focus else 2}}))
+                    self.assertFalse(log.verified('m4-tray-recovery'))
+                    log.process(json.dumps({'event': 'ai_exit', 'clean': True, 'observed': [
+                        {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')
+                    ]}))
+                    self.assertEqual(log.verified('m4-tray-recovery'), expected)
+
+    def test_m41_tray_requires_crash_recovery_in_all_ten_cycles(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, options = planned_suite(root, 'm41-tray-recovery', root / 'bundle', None)
+            self.assertEqual(options[-4:], ['--m3', '--tray-recovery-rounds', '10', '--recover-every-round'])
+            for skipped in (None, 4):
+                log = ProbeLog(StringIO(), Journal(root, {'id': 'a' * 32}))
+                for name in ('ai_ready', 'ai_pet'):
+                    log.process(json.dumps({'event': name}))
+                for step in range(1, 11):
+                    if step != skipped:
+                        log.process(json.dumps({'event': 'ai_result', 'case': 'recovery'}))
+                    log.process(json.dumps({'event': 'tray_recovery_round', 'iteration': step, 'tooltip': 'brand',
+                                            'recovery_before_restore': step != skipped,
+                                            'window': {'hwnd': 1, 'foreground_hwnd': 1, 'visible': True,
+                                                       'minimized': False}}))
+                self.assertFalse(log.verified('m41-tray-recovery'))
+                log.process(json.dumps({'event': 'ai_exit', 'clean': True, 'observed': [
+                    {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')
+                ]}))
+                self.assertEqual(log.verified('m41-tray-recovery'), skipped is None)
+
+    def test_m41_workspace_soak_requires_native_restart_and_fifty_completed_operations(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, options = planned_suite(root, 'm41-workspace-soak', root / 'bundle', None)
+            self.assertEqual(options[-4:], ['--minutes', '30', '--m3', '--workspace'])
+            log = ProbeLog(StringIO(), Journal(root, {'id': 'a' * 32}))
+            for event in ({'event': 'ai_ready'}, {'event': 'ai_pet'},
+                          {'event': 'm41_workspace', 'context': True, 'provider_attachment': True, 'original_unchanged': True},
+                          {'event': 'ai_exit', 'clean': True, 'observed': [
+                              {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')]}):
+                log.process(json.dumps(event))
+            log.process('{"event":"ai_soak","elapsed_seconds":1800}')
+            for index in range(1, 51):
+                log.process(json.dumps({'event': 'ai_iteration', 'iteration': index,
+                                        'case': ('answer', 'stop', 'attachment')[index % 3]}))
+            self.assertFalse(log.verified('m41-workspace-soak'))
+            log.process('{"event":"m41_restart","restored":true,"clean":true}')
+            self.assertFalse(log.verified('m41-workspace-soak'))
+            log.process('{"event":"m41_soak_setup","history":true,"provider":true}')
+            self.assertTrue(log.verified('m41-workspace-soak'))
+            self.assertFalse(log.verified('m41-workspace'))
+            log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":false}')
+            self.assertFalse(log.verified('m41-workspace'))
+            log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":true}')
+            self.assertTrue(log.verified('m41-workspace'))
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

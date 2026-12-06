@@ -96,7 +96,7 @@ h2 { margin: 20px 0 8px; font-size: 16px; font-weight: 640; }
 .muted { color: var(--app-muted); }
 .column { width: min(100%, var(--reading-width)); margin-inline: auto; }
 .ui-button svg { width: var(--ui-icon); height: var(--ui-icon); }
-.ui-soft { background: var(--app-well); border-color: var(--app-edge); }
+.ui-soft { background: var(--app-soft-control, var(--app-well)); border-color: var(--app-edge); }
 .ui-soft:hover:not(:disabled), .ui-ghost:hover:not(:disabled) { background: var(--app-hover); }
 .ui-primary { background: var(--app-primary); color: var(--app-on-primary); }
 .ui-primary:hover:not(:disabled) { background: var(--app-primary-hover); }
@@ -316,3 +316,15 @@ h2 { margin: 20px 0 8px; font-size: 16px; font-weight: 640; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) { background: #1b1a19; color-scheme: dark; }
 }
+
+.sidebar-list-heading { display: flex; min-height: 24px; align-items: center; justify-content: space-between; }
+.sidebar-list-heading .ui-button { font-size: 11px; min-height: 24px; }
+.conversation-nav { flex-shrink: 0; }
+.chat-header-inner h1 { flex: 1; }
+.chat-header-inner > .ui-button { font-size: 11px; min-height: 24px; white-space: nowrap; }
+.ui-dialog > .ui-field { width: 100%; margin-top: var(--ui-gap); }
+
+.attachment-name { border: 0; background: none; color: inherit; font: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-name:hover { text-decoration: underline; }
+.attachment-confirm-list { display: grid; gap: var(--ui-gap); padding-inline-start: 20px; overflow-wrap: anywhere; }
+.attachment-excerpt { padding: 10px; border-radius: var(--radius-control); background: var(--app-well); white-space: pre-wrap; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }

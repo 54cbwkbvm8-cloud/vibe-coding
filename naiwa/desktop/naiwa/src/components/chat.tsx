@@ -8,13 +8,20 @@ import { Icon, type IconName } from './icons'
 const Markdown = lazy(() => import('./markdown'))
 const CopyAction = lazy(() => import('./markdown').then(module => ({ default: module.CopyAction })))
 
-export function MessageActions({ text }: { text: string }) {
-  return <div className="message-actions"><Suspense><CopyAction label="复制消息" text={text} /></Suspense></div>
+type Actions = { edit?: () => void; regenerate?: () => void; remove?: () => void }
+
+export function MessageActions({ text, edit, regenerate, remove }: { text: string } & Actions) {
+  return <div className="message-actions">
+    {text && <Suspense><CopyAction label="复制消息" text={text} /></Suspense>}
+    {edit && <IconButton aria-label="编辑消息" onClick={edit}><Icon name="edit" /></IconButton>}
+    {regenerate && <IconButton aria-label="重新生成或重试" onClick={regenerate}><Icon name="retry" /></IconButton>}
+    {remove && <IconButton aria-label="删除消息" onClick={remove}><Icon name="close" /></IconButton>}
+  </div>
 }
 
-export const UserMessage = memo(function UserMessage({ message }: { message: Message }) {
+export const UserMessage = memo(function UserMessage({ message, actions, avatar }: { message: Message; actions?: Actions; avatar?: string | null }) {
   return <article className="message user" aria-label="你">
-    <div className="user-content"><div className="bubble">{message.body}</div><MessageActions text={message.body} /></div>
+    {avatar && <Avatar user src={avatar} />}<div className="user-content"><div className="bubble">{message.body}</div><MessageActions text={message.body} {...actions} /></div>
   </article>
 })
 
@@ -26,27 +33,34 @@ export function StreamingIndicator() {
   return <span className="streaming-indicator" role="status">正在生成<span aria-hidden="true">…</span></span>
 }
 
-export const AssistantMessage = memo(function AssistantMessage({ message, streaming }: { message: Message; streaming: boolean }) {
+export const AssistantMessage = memo(function AssistantMessage({ message, streaming, actions }: { message: Message; streaming: boolean; actions?: Actions }) {
   return <article className="message assistant" aria-label="奶蛙助手">
     <Avatar /><div className="answer">
       <div className="message-byline"><strong>奶蛙助手</strong>{streaming && message.body && <StreamingIndicator />}</div>
       <div className="bubble">
-        {message.body ? <Suspense fallback={<div className="message-fallback">{message.body}</div>}><Markdown text={message.body} /></Suspense> : <ThinkingIndicator />}
+        {message.body ? <Suspense fallback={<div className="message-fallback">{message.body}</div>}><Markdown text={message.body} /></Suspense> : streaming ? <ThinkingIndicator /> : null}
       </div>
-      {message.body && !streaming && <MessageActions text={message.body} />}
+      {!streaming && message.status && message.status !== 'completed' && <p className="muted">
+        {message.status === 'cancelled' ? '已停止生成' : message.status === 'failed' ? '回答未完成' : '生成中断'}
+      </p>}
+      {!streaming && <MessageActions text={message.body} {...actions} />}
     </div>
   </article>
 })
 
-export const ChatMessage = memo(function ChatMessage({ message, streaming = false }: { message: Message; streaming?: boolean }) {
-  return message.author === 'assistant' ? <AssistantMessage message={message} streaming={streaming} /> : <UserMessage message={message} />
+export const ChatMessage = memo(function ChatMessage({ message, streaming = false, userAvatar, onEdit, onRegenerate, onRemove }: { message: Message; streaming?: boolean; userAvatar?: string | null; onEdit?: (id: number) => void; onRegenerate?: (id: number) => void; onRemove?: (id: number) => void }) {
+  const remove = onRemove && (() => onRemove(message.id))
+  return message.author === 'assistant'
+    ? <AssistantMessage message={message} streaming={streaming} actions={{ remove, regenerate: onRegenerate && (() => onRegenerate(message.id)) }} />
+    : <UserMessage message={message} avatar={userAvatar} actions={{ remove, edit: onEdit && (() => onEdit(message.id)) }} />
 })
 
 export const ChatBubble = ChatMessage
 
-export function AttachmentChip({ name, error, onRemove }: { name: string; error?: boolean; onRemove?: () => void }) {
+export function AttachmentChip({ name, error, onRemove, onDetails, detail }: { name: string; error?: boolean; onRemove?: () => void; onDetails?: () => void; detail?: string }) {
   return <div className="attachment-chip" data-error={error || undefined}><Icon name={error ? 'warning' : 'paperclip'} />
-    <span title={name}>{name}</span>{error && <strong>解析失败</strong>}
+    {onDetails ? <button className="attachment-name" title={name} type="button" onClick={onDetails}>{name}</button> : <span title={name}>{name}</span>}
+    {error ? <strong>{detail ?? '解析失败'}</strong> : detail && <small>{detail}</small>}
     {onRemove && <IconButton aria-label={`移除 ${name}`} onClick={onRemove}><Icon name="close" /></IconButton>}
   </div>
 }
@@ -74,6 +88,8 @@ type ComposerProps = {
   onSend: (event: FormEvent) => void
   onStop: () => void
   onIntent?: () => void
+  onAttachments?: () => void
+  hasAttachments?: boolean
   editor?: Ref<HTMLTextAreaElement>
   children?: ReactNode
   model?: string
@@ -83,7 +99,7 @@ function PendingTool({ label, icon }: { label: string; icon: IconName }) {
   return <Tooltip text={`${label} · 尚未接入`}><span className="composer-tool" tabIndex={0} aria-label={`${label}，尚未接入`} role="button" aria-disabled="true"><Icon name={icon} /></span></Tooltip>
 }
 
-export function Composer({ draft, busy, stopping, invalid, onDraft, onSend, onStop, onIntent, editor, children, model }: ComposerProps) {
+export function Composer({ draft, busy, stopping, invalid, onDraft, onSend, onStop, onIntent, onAttachments, hasAttachments, editor, children, model }: ComposerProps) {
   const form = useRef<HTMLFormElement>(null)
   const composing = useRef(false)
   useLayoutEffect(() => {
@@ -114,15 +130,16 @@ export function Composer({ draft, busy, stopping, invalid, onDraft, onSend, onSt
       onCompositionEnd={() => { composing.current = false }} onKeyDown={event => {
         if (event.key !== 'Enter' || event.shiftKey || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return
         event.preventDefault()
-        if (!busy && !stopping && !invalid && draft.trim()) event.currentTarget.form?.requestSubmit()
+        if (!busy && !stopping && !invalid && (draft.trim() || hasAttachments)) event.currentTarget.form?.requestSubmit()
       }} />
     <div className="composer-toolbar">
       <div className="composer-tools">
-        <PendingTool label="附件" icon="paperclip" /><PendingTool label="截图" icon="capture" /><PendingTool label="语音" icon="mic" />
+        {onAttachments ? <Tooltip text="添加附件"><IconButton type="button" aria-label="添加附件" disabled={busy} onClick={onAttachments}><Icon name="paperclip" /></IconButton></Tooltip>
+          : <PendingTool label="附件" icon="paperclip" />}<PendingTool label="截图" icon="capture" /><PendingTool label="语音" icon="mic" />
         {model && <span className="composer-model" title={model}>{model}</span>}
       </div>
       {busy || stopping ? <StopGeneratingButton stopping={stopping} onStop={onStop} />
-        : <IconButton type="submit" variant="primary" className="send" aria-label="发送" disabled={!draft.trim() || invalid}><Icon name="arrow" /></IconButton>}
+        : <IconButton type="submit" variant="primary" className="send" aria-label="发送" disabled={(!draft.trim() && !hasAttachments) || invalid}><Icon name="arrow" /></IconButton>}
     </div>
   </form>
 }
