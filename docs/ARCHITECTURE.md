@@ -78,3 +78,5 @@ Windows 来宾运行器在本机用户会话启动固定审核场景，保存运
 ## M4 数据与设置
 
 Rust 管理历史数据库、外观偏好及头像。Python 管理 AI 配置与 DPAPI 凭据。Rust 文件选择器和附件确认状态只向 WebView2 返回必要的显示数据。Python 正式服务复用旧版附件解析进程与 Provider；语音、截图和桌宠框架继续沿用阶段边界。见 [本机会话和配置](CHAT_DATA.md)。
+
+M4.1 会话仓库区分暂停写入与显式清除。附件选择与确认受工作区代次约束。原生预检与受信任用户会话边界见 [M4.1 原生验收](baseline/migration/m4.1/NATIVE_ACCEPTANCE.md)。

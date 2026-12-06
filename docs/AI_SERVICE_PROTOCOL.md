@@ -47,3 +47,5 @@ Rust 按需启动一条受 Windows Job 管理的子进程。每次只允许一�
 协议头和 256 KiB 帧限制保持不变。增加 `settings_get`、`settings_update`、`settings_reset`、`delete_key`、`test_connection` 和 `preview_attachment`。设置操作校验官方来源与版本，成功后返回有类型的设置或操作确认。连接测试发送固定的合成问题，限制输出 1 token。窗口只读取密钥是否配置。
 
 `preview_attachment` 只接受 Rust 已持有的系统文件选择结果。它返回解析状态、长度、估算费用、最多 1,000 字符的纯文本预览和内部内容签名。用户确认后，`start` 可携带最多五条路径和内容签名。Rust 侧凭选择编号和确认范围取出路径。Python 在调用 Provider 前重新隔离解析，签名不一致时返回 `attachment_changed` 并阻止网络请求。附件正文通过原有引用边界传给 Provider，路径仅在继承的进程管道内传输。
+
+M4.1 的历史清除是 Rust 既有 `chat_history` 能力内的固定动作。附件重试也在 Rust 选择状态内排队，随后继续使用现有预览协议，Python 帧和终态保持不变。

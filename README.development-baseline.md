@@ -87,3 +87,5 @@ dotnet build pet-src\源码\奶蛙桌宠.csproj -c Release
 ## M4 现代版会话与文件
 
 新版的历史保存默认关闭。可在隐私设置显式启用本机 SQLite 历史，在 AI 模型设置连接官方 DeepSeek，可添加受支持的本地文件并在确认后发送提取内容。详见 [数据规则](docs/CHAT_DATA.md) 与 [M4 验收](docs/baseline/migration/m4/REPORT.md)。
+
+M4.1 关闭会话保存时会保留之前保存的历史。可以在「隐私与安全」单独清除本机历史。图片附件当前发送文件名、格式和大小。见 [M4.1 验收](docs/baseline/migration/m4.1/REPORT.md)。

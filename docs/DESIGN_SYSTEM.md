@@ -193,3 +193,5 @@ Composer 结构，但不复制品牌、图标、文案或品牌色。唯一数�
 - `desktop/naiwa/src/design/theme.ts` 读取原设计令牌，暴露浅色、深色、跟随系统和减少动画。共享 CSS 映射统一表面、控件、焦点、层级与缓动。
 - `src/components/ui` 提供 Button、IconButton、Input、Textarea、Switch、Select、Slider、Dialog、Tooltip、DropdownMenu、Tabs、Avatar、Badge 和 ScrollArea。ChatBubble 与 Composer 位于独立组合组件中。基础组件页覆盖主要状态与弹层键盘路径。
 - Motion 页面淡化为 140ms，减少动画时立即结束。按压缩放仍为 0.98，松开过渡 120ms。现有 Qt 对比度和交互约束继续有效。M1 的浏览器 DPR 与 Windows 原生缩放分开计量。
+
+M4.1 的隐私设置将暂停保存、恢复会话和清除历史分行，清除使用独立确认。附件详情在原令牌和控件中说明图片范围并提供受限重试。
