@@ -506,12 +506,14 @@ while($node -and $node.Current.ProcessId -eq {shell_pid}){{
     return None
 
 
-def keyboard_tray_context(shell, bounds):
+def keyboard_tray_context(shell, bounds, *, verify_only=False):
     shell_pid = hwnd_pid(shell)
     if not shell_pid:
         return False
     left, top, right, bottom = bounds
     labels = ','.join(f"'{name}'" for name in TRAY_LABELS)
+    tooltip = ' '.join(f"if($label -ceq '{name}'){{'{value}|'+[int]$mid_x+'|'+[int]$mid_y; return}}"
+                       for name, value in TRAY_LABELS.items())
     script = f"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $root=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{shell})
@@ -526,7 +528,7 @@ foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name
     if($mid_x -lt {left} -or $mid_x -ge {right} -or $mid_y -lt {top} -or $mid_y -ge {bottom}){{continue}}
     $icon.SetFocus()
     $focused=[Windows.Automation.AutomationElement]::FocusedElement
-    if($focused -eq $icon -and $focused.Current.ProcessId -eq {shell_pid}){{'owned'; return}}
+    if($focused -eq $icon -and $focused.Current.ProcessId -eq {shell_pid}){{{tooltip}}}
 }}
 }}
 """
@@ -537,12 +539,18 @@ foreach($icon in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$name
     except subprocess.TimeoutExpired:
         return False
     foreground = user.GetForegroundWindow()
-    if response.returncode or response.stdout.strip() != b'owned' or hwnd_pid(foreground) != shell_pid:
+    fields = response.stdout.strip().split(b'|')
+    matched = next((value for value in TRAY_LABELS.values() if fields[0] == value.encode('ascii')), None)
+    if (response.returncode or not matched or len(fields) != 3
+            or hwnd_pid(foreground) != shell_pid or not all(value.lstrip(b'-').isdigit() for value in fields[1:])):
         return False
+    point = tuple(map(int, fields[1:]))
+    if verify_only:
+        return matched, point
     keys(0x10, 0x79, foreground=foreground)
     print(json.dumps({'event': 'tray_keyboard_context', 'shell_pid': shell_pid,
                       'shell_hwnd': shell, 'icon_rect': bounds}), flush=True)
-    return True
+    return matched
 
 
 
@@ -585,8 +593,16 @@ def click_tray_icon(pid, *, right, controls=None):
         tooltip = tray_tooltip_at(coords, target)
         # Explorer can report a cached rectangle while its XAML layout moves.
         # Require both the registered ownership and the exact element at the point.
-        if not tooltip or locate() != initial:
+        if locate() != initial:
             return None
+        if not tooltip:
+            # XAML hit testing can return the icon host rather than its accessibility node.
+            match = keyboard_tray_context(target, bounds, verify_only=True)
+            if not match or locate() != initial:
+                return None
+            tooltip, coords = match
+            if root_hit(coords) != target:
+                return None
         click_owned_control(target, coords, right=right)
         return coords, bounds, target, tooltip
 

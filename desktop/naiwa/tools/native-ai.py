@@ -154,7 +154,15 @@ def run(args):
     smoke.user.SetProcessDpiAwarenessContext(smoke.ctypes.c_void_p(-4))
     rng = random.Random(20412)
     args.output.mkdir(parents=True, exist_ok=True)
-    env = smoke.profile_env(args.output / 'profile')
+    profile = args.output / 'profile'
+    env = smoke.profile_env(profile)
+    workspace = None
+    workspace_key = None
+    if args.workspace:
+        spec = importlib.util.spec_from_file_location('native_workspace', Path(__file__).with_name('native-workspace.py'))
+        workspace = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(workspace)
+        env['NAIWA_M4_FIXTURE'] = '1'
     endpoint = nullcontext((None, [], None)) if args.production else synthetic_http(scenario, isolate_profile=False)
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
         if origin:
@@ -169,7 +177,7 @@ def run(args):
         try:
             with perf.ProcessTrace(app.pid) as trace:
                 hwnd = smoke.wait_for(lambda: smoke.find(pid=app.pid), 'WebView2 HWND did not appear')
-                label = 'AI 服务就绪 · 待配置 API Key' if args.production else 'AI 服务就绪'
+                label = 'AI 服务就绪 · 待配置 API Key' if args.production or args.workspace else 'AI 服务就绪'
                 wait_text(hwnd, label)
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
@@ -181,6 +189,8 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
+                elif workspace:
+                    _, workspace_key = workspace.run_workspace(sys.modules[__name__], args, hwnd, app.pid, calls)
                 elif args.dom_soak:
                     dom_sustained(hwnd, app.pid, calls)
                 elif args.minutes:
@@ -223,6 +233,9 @@ def run(args):
             if app.poll() is None:
                 app.terminate()
                 app.wait(8)
+        if workspace:
+            workspace.inspect_after_exit(profile, workspace_key)
+            workspace.restart(sys.modules[__name__], args, env, profile)
 
 
 def primary(args, hwnd, pid, calls):
@@ -321,7 +334,8 @@ def tray_recovery(args, hwnd, pid, calls):
     if not args.recover_every_round:
         crash_and_recover(hwnd, pid, calls, args.output)
 
-    compact_drawer_checks(hwnd)
+    if not args.recover_every_round:
+        compact_drawer_checks(hwnd)
 
     for iteration in range(1, args.tray_recovery_rounds + 1):
         if args.recover_every_round:
@@ -483,6 +497,7 @@ def main():
     parser.add_argument('--minutes', type=int, default=0)
     parser.add_argument('--tray-recovery-rounds', type=int, default=0)
     parser.add_argument('--recover-every-round', action='store_true')
+    parser.add_argument('--workspace', action='store_true')
     run(parser.parse_args())
 
 

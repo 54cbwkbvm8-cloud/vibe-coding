@@ -184,6 +184,25 @@ class GuestAcceptanceTests(unittest.TestCase):
                 ]}))
                 self.assertEqual(log.verified('m41-tray-recovery'), skipped is None)
 
+    def test_m41_workspace_soak_requires_native_restart_and_fifty_completed_operations(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, options = planned_suite(root, 'm41-workspace-soak', root / 'bundle', None)
+            self.assertEqual(options[-4:], ['--minutes', '30', '--m3', '--workspace'])
+            log = ProbeLog(StringIO(), Journal(root, {'id': 'a' * 32}))
+            for event in ({'event': 'ai_ready'}, {'event': 'ai_pet'},
+                          {'event': 'm41_workspace', 'context': True, 'provider_attachment': True, 'original_unchanged': True},
+                          {'event': 'ai_exit', 'clean': True, 'observed': [
+                              {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')]}):
+                log.process(json.dumps(event))
+            log.process('{"event":"ai_soak","elapsed_seconds":1800}')
+            for index in range(1, 51):
+                log.process(json.dumps({'event': 'ai_iteration', 'iteration': index,
+                                        'case': ('answer', 'stop', 'attachment')[index % 3]}))
+            self.assertFalse(log.verified('m41-workspace-soak'))
+            log.process('{"event":"m41_restart","restored":true,"clean":true}')
+            self.assertTrue(log.verified('m41-workspace-soak'))
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
