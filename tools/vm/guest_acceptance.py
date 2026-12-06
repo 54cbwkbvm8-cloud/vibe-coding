@@ -43,7 +43,7 @@ PROGRESS_EVENTS = {
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
     'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls', 'm41_soak_input', 'm41_seeded', 'm41_soak_navigation', 'm41_soak_setup',
-    'm5_nav_action', 'm5_nav_round', 'm5_nav_drift',
+    'm5_nav_action', 'm5_nav_round', 'm5_nav_drift', 'm5_nav_pointer',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 

@@ -79,7 +79,11 @@ def own_window_mouse(smoke, hwnd):
 
 def run(api, workspace, args, hwnd, pid, calls, profile):
     with own_window_mouse(api.smoke, hwnd) as mouse:
-        inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse)
+        try:
+            inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse)
+        finally:
+            api.event('m5_nav_pointer', tagged=sum(row['origin'] == 'tagged_probe' for row in mouse),
+                      recent_pointer=list(mouse), window=api.smoke.window_snapshot(hwnd))
 
 
 def inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse):
@@ -88,8 +92,12 @@ def inspect_navigation(api, workspace, args, hwnd, pid, calls, profile, mouse):
     file = args.output / 'm5-合成附件.txt'
     file.write_text('M5 synthetic fixture for local parsing', encoding='utf-8')
     theme = 'dark'
+    api.event('m5_nav_action', iteration=0, action='start_pet', target='pet_settings', source='uia_pointer',
+              window=smoke.window_snapshot(hwnd), moment=time.monotonic())
     pet, duration = stability.pet_start(hwnd)
     api.event('ai_pet', connected=True, elapsed_seconds=duration)
+    api.event('m5_nav_action', iteration=0, action='hide_pet', target='pet_visibility', source='uia',
+              window=smoke.window_snapshot(hwnd), moment=time.monotonic())
     smoke.invoke_named('切换显隐', hwnd)
     api.wait_text(hwnd, '已验证身份 · 隐藏 · 收到可见性事件')
 
