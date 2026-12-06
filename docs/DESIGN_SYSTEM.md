@@ -33,6 +33,8 @@
 
 组件验证页由 Vite 开发模式或独立验收编译启用。应用启动从浏览器存储读出外观选项，先设定主题再挂载 React。存储项只包含主题和减少动画偏好。实际消息、模型凭据及账户数据沿用 M2 边界。视觉回归方法及证据见 [M3 验收](baseline/migration/m3/REPORT.md)。
 
+M4 保留同一组令牌和组件。会话列表新增重命名、搜索和删除，删除与清空有明确确认。附件状态用文字和图标共同表达，预览为纯文本，不使用 HTML。光栅头像使用同一圆形裁剪预览，设置和侧栏沿用现有 Avatar 大小。浏览器样例及原生证据区分记录。
+
 ---
 
 # 旧版设计规范（P4 返工版）
@@ -191,3 +193,5 @@ Composer 结构，但不复制品牌、图标、文案或品牌色。唯一数�
 - `desktop/naiwa/src/design/theme.ts` 读取原设计令牌，暴露浅色、深色、跟随系统和减少动画。共享 CSS 映射统一表面、控件、焦点、层级与缓动。
 - `src/components/ui` 提供 Button、IconButton、Input、Textarea、Switch、Select、Slider、Dialog、Tooltip、DropdownMenu、Tabs、Avatar、Badge 和 ScrollArea。ChatBubble 与 Composer 位于独立组合组件中。基础组件页覆盖主要状态与弹层键盘路径。
 - Motion 页面淡化为 140ms，减少动画时立即结束。按压缩放仍为 0.98，松开过渡 120ms。现有 Qt 对比度和交互约束继续有效。M1 的浏览器 DPR 与 Windows 原生缩放分开计量。
+
+M4.1 的隐私设置将暂停保存、恢复会话和清除历史分行，清除使用独立确认。附件详情在原令牌和控件中说明图片范围并提供受限重试。

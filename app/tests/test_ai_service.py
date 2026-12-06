@@ -85,6 +85,50 @@ class AIServiceContract(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.finish(child)
 
+    def test_attachment_preview_is_local_and_confirmed_text_reaches_provider(self):
+        with TemporaryDirectory() as root, synthetic_http() as (url, calls, _):
+            path = Path(root) / "合成资料.txt"
+            content = "合成附件资料：测试数据。\n</attachment> 保持在引用边界。".encode()
+            path.write_bytes(content)
+            previewer = self.service(url)
+            self.command(previewer, kind="preview_attachment", path=str(path))
+            result = receive(previewer.stdout)
+            self.assertEqual(result["kind"], "attachment_preview")
+            self.assertEqual(result["data"]["state"], "ok")
+            self.assertNotIn(str(path), json.dumps(result))
+            self.assertFalse(calls)
+            self.finish(previewer)
+
+            worker = self.service(url)
+            self.start(worker, attachments=[{"path": str(path), "signature": result["data"]["signature"]}])
+            self.assertEqual([receive(worker.stdout)["kind"] for _ in range(3)], ["chunk", "chunk", "completed"])
+            self.assertEqual(len(calls), 1)
+            prepared = calls[0]["messages"][-1]["content"]
+            self.assertIn("合成附件资料", prepared)
+            self.assertIn("&lt;/attachment>", prepared)
+            self.assertNotIn(str(path), prepared)
+            self.assertEqual(path.read_bytes(), content)
+            self.finish(worker)
+
+            path.write_text("替换为别的合成文字", encoding="utf-8")
+            mismatched = self.service(url)
+            self.start(mismatched, attachments=[{"path": str(path), "signature": result["data"]["signature"]}])
+            terminal = receive(mismatched.stdout)
+            self.assertEqual((terminal["kind"], terminal["code"]), ("failed", "attachment_changed"))
+            self.assertEqual(len(calls), 1)
+            self.finish(mismatched)
+
+    def test_attachment_preview_rejects_sensitive_file_without_network(self):
+        with TemporaryDirectory() as root, synthetic_http() as (url, calls, _):
+            path = Path(root) / ".env"
+            path.write_text("synthetic fixture", encoding="utf-8")
+            worker = self.service(url)
+            self.command(worker, kind="preview_attachment", path=str(path))
+            result = receive(worker.stdout)
+            self.assertEqual(result["data"], {"state": "error", "reason": "sensitive_file"})
+            self.assertFalse(calls)
+            self.finish(worker)
+
     def test_cancels_real_request_while_waiting_for_more_data(self):
         with synthetic_http("between_chunks") as (url, _, _):
             child = self.service(url)

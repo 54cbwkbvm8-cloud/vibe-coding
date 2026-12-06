@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextFor, conversation, type Conversation } from '../src/state/conversation'
+import { contextFor, conversation, linearTurn, type Conversation } from '../src/state/conversation'
 import { inputFits } from '../src/desktop/api'
 
 const initial: Conversation = { messages: [], exchange: null }
@@ -36,6 +36,20 @@ describe('聊天流式状态', () => {
   it('同一请求编号也拒绝其他会话分片', () => {
     const state = start(initial, 4)
     expect(conversation(state, { type: 'chunk', chunk: { id: 4, session: 3, seq: 0, text: '迟到数据' } })).toBe(state)
+  })
+  it('编辑或删除历史轮次时保留此前可用的上下文', () => {
+    const finished = (current: Conversation, id: number) => conversation(receive(start(current, id), id, 0), { type: 'finish', id, complete: true })
+    const state = finished(finished(finished(initial, 2), 4), 6)
+    const edit = linearTurn(state.messages, 4)
+    expect(edit?.prefix.map(message => message.id)).toEqual([1, 2])
+    expect(contextFor(edit?.prefix ?? [])).toHaveLength(2)
+    expect(linearTurn(state.messages, 999)).toBeNull()
+  })
+  it('关键附件片段只在当次对话，不自动进入后续 Provider 上下文', () => {
+    expect(contextFor([
+      { id: 1, author: 'user', status: 'completed', body: '合成附件分析' },
+      { id: 2, author: 'assistant', status: 'completed', body: '合成文件正文', attachmentPrivate: true },
+    ])).toEqual([])
   })
   it('以 UTF-8 字节为准限制输入', () => {
     expect(inputFits('蛙'.repeat(666))).toBe(true)

@@ -21,7 +21,7 @@ from ai_quiz_overlay.services.deepseek_pricing import (  # noqa: E402
 class PricingTests(unittest.TestCase):
     def test_file_has_source_and_date(self) -> None:
         data = load_pricing()
-        self.assertEqual(data["read_date"], "2026-11-22")
+        self.assertEqual(data["read_date"], "2026-12-05")
         self.assertIn("api-docs.deepseek.com", data["source"])
         self.assertEqual(data["currency"], "CNY")
 

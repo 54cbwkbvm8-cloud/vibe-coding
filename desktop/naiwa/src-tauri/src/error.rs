@@ -13,6 +13,16 @@ pub enum Error {
     Protocol,
     Identity,
     Exited,
+    HistoryBusy,
+    HistoryFull,
+    HistoryCorrupt,
+    HistoryVersion,
+    HistoryStorage,
+    HistoryMissing,
+    HistoryConflict,
+    UiConfiguration,
+    AttachmentConsent,
+    AttachmentLimit,
 }
 
 impl From<std::io::Error> for Error {

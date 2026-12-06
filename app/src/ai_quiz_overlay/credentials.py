@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from .config import get_config_directory
 from .win32.dpapi import DPAPIError, protect_bytes, unprotect_bytes
@@ -26,15 +28,24 @@ def save_api_key(api_key: str, path: Path | None = None) -> None:
         raise CredentialError("API Key 不能为空。")
 
     key_path = path or get_api_key_path()
-    key_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         encrypted = protect_bytes(clean_key.encode("utf-8"))
     except DPAPIError as exc:
         raise CredentialError(str(exc)) from exc
 
-    temporary_path = key_path.with_suffix(".tmp")
-    temporary_path.write_bytes(encrypted)
-    temporary_path.replace(key_path)
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with NamedTemporaryFile(dir=key_path.parent, prefix=".api-key-", suffix=".tmp",
+                                delete=False) as temporary:
+            temporary_path = Path(temporary.name)
+            temporary.write(encrypted)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, key_path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def load_api_key(path: Path | None = None) -> str | None:
@@ -55,5 +66,4 @@ def load_api_key(path: Path | None = None) -> str | None:
 def delete_api_key(path: Path | None = None) -> None:
     """删除本地 API Key 密文文件。"""
     key_path = path or get_api_key_path()
-    if key_path.exists():
-        key_path.unlink()
+    key_path.unlink(missing_ok=True)

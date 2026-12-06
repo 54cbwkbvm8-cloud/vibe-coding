@@ -169,7 +169,7 @@ pub fn setup(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("missing application icon")?;
     TrayIconBuilder::with_id("m1-tray")
         .icon(icon)
-        .tooltip("奶蛙的荣光 M1")
+        .tooltip("奶蛙的荣光")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

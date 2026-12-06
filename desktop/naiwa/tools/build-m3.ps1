@@ -2,6 +2,7 @@
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$Source,
     [ValidateSet('acceptance','production','soak')][string]$Mode='production',
+    [ValidateSet('m3','m4-tray','m4')][string]$StageName='m3',
     [string]$Export,
     [switch]$Checks
 )
@@ -9,7 +10,7 @@ $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $m1=Join-Path $Workspace 'm1'
 $m2=Join-Path $Workspace 'm2-final'
-$m3=Join-Path $Workspace 'm3'
+$m3=Join-Path $Workspace $StageName
 $snapshot=Join-Path $m3 "source-$Mode"
 $project=Join-Path $snapshot 'desktop\naiwa'
 $env:APPDATA=Join-Path $m3 'isolation\Roaming'
@@ -47,17 +48,22 @@ if($LASTEXITCODE -ne 0){throw 'Windows AMD64 build failed'}
 $exe=Join-Path $m1 'target\x86_64-pc-windows-msvc\release\naiwa-modern.exe'
 $runtime=if ($Mode -eq 'soak') {'acceptance'} else {$Mode}
 $receipt=Get-Content -LiteralPath (Join-Path $m2 "$runtime-receipt.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-$stage=Join-Path $m3 "build-$Mode\奶蛙-M3-Windows-x64"
+$productFolder = if ($StageName -eq 'm4') { '奶蛙-M4-Windows-x64' } else { '奶蛙-M3-Windows-x64' }
+$stage=Join-Path $m3 "build-$Mode\$productFolder"
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 & robocopy.exe (Join-Path $receipt.bundle 'sidecars') (Join-Path $stage 'sidecars') /E /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
 if($LASTEXITCODE -ge 8){throw 'Sidecar copy failed'}
-if ($Mode -eq 'soak') {
-    $python=Join-Path $Workspace 'p7-release\build-venv\Scripts\python.exe'
-    & (Join-Path $project 'tools\stage-ai.ps1') -Python $python -Output (Join-Path $m3 'soak-runtime') -Acceptance
-    if ($LASTEXITCODE -ne 0) { throw 'Loopback-only soak fixture failed' }
-    $worker=Join-Path $m3 'soak-runtime\acceptance\naiwa-ai'
-    & robocopy.exe $worker (Join-Path $stage 'sidecars\python') /E /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw 'Loopback-only soak fixture copy failed' }
+if ($StageName -eq 'm4' -or $Mode -eq 'soak') {
+    $python=Join-Path $Workspace 'p7-release/build-venv/Scripts/python.exe'
+    $useFixture=$Mode -ne 'production'
+    $runtimeFolder=if ($useFixture) {'acceptance'} else {'production'}
+    $runtimeOutput=Join-Path $m3 "runtime-$Mode"
+    & (Join-Path $project 'tools/stage-ai.ps1') -Python $python -Output $runtimeOutput -Acceptance:$useFixture -WithAttachments:($StageName -eq 'm4')
+    if ($LASTEXITCODE -ne 0) { throw 'AI worker freeze failed' }
+    $worker=Join-Path $runtimeOutput "$runtimeFolder/naiwa-ai"
+    $stageWorker=Join-Path $stage 'sidecars/python'
+    & robocopy.exe $worker $stageWorker /MIR /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    if($LASTEXITCODE -ge 8){throw 'AI worker runtime copy failed'}
 }
 Copy-Item -LiteralPath $exe -Destination $stage -Force
 $sha=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()

@@ -22,6 +22,9 @@
 | M1.2 / 0.2.2 | 2026-12-04 | 窗口 20/20、退出矩阵、最终长测 31 分 1 秒；核心验收通过，待用户审核。 | `9c138d0e05` | [`e40af2c138`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/e40af2c138f3d3658f23c590f5928c625bed06aa) | [`naiwa-fusion/v0.2.2-m1.2`](https://github.com/54cbwkbvm8-cloud/vibe-coding/tree/refs/tags/naiwa-fusion/v0.2.2-m1.2) |
 | M2 | 2026-12-05 | 新版接通正式 Provider，共用执行器；110 轮隔离长测通过。 | `2c3a7e78d8` | [脱敏归档 `68c28b0c6a`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/68c28b0c6ae90e628f4b9633fe321c9147182779) | [M2 开发预览](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/naiwa-fusion/m2) |
 | M3 | 2026-12-05 | 结构化对话、响应式组件与外观；Windows 200% 窗口 20/20、隔离长测 237 请求。 | `35a22c002e` | [脱敏归档 `255560dcd7`](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/255560dcd7cd3a050d3c4f3b38721f899f29677a) | [M3 开发预览](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/naiwa-fusion/m3) |
+| M4 | 2026-12-06 | 会话服务、附件、官方 DeepSeek 与 DPAPI 基线。 | `fa1045a` | [脱敏归档](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/953b74d9a2c284fc9e3a1626103a2d94b35f027a) | 候选里程碑 |
+| M4.1 | 2026-12-06 | 0.2.4 原生托盘 10/10，77 轮连续交互；主题问题待查。 | `0613dde` | [脱敏归档](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/7df936c71c2771d942d3d292921280b775423cfc) | [开发预览](https://github.com/54cbwkbvm8-cloud/vibe-coding/releases/tag/naiwa-fusion/m4.1) |
+| M5（进行中） | 2026-12-06 | 外观导航问题排查；不是已完成功能。 | `c1d6f94` | [开发历史](https://github.com/54cbwkbvm8-cloud/vibe-coding/commit/ee2b6b3c9927256ac1bbc4ff2127121b62357563) | 未发布 |
 
 
 ## 迁移口径
@@ -31,3 +34,5 @@
 - 测试截图与原始机器日志不在上传副本中，历史验收 Markdown 摘要保留。未跟踪的两份专用 VM 探针包含本机路径，仅保留在备份。
 
 - M3 基于上次公开 M2 增量归档。本地新增 32 个原始提交，公开逐步映射 31 个；1 个仅涉及不公开的证据，保留在本地 Git 备份。共排除 87 个原始证据路径；没有发布原始日志、截图集或 Windows 测试包。
+
+- M4 至 M5 检查点：共 46 个原始提交，45 个生成公开对应提交，1 个仅包含本地证据；128 个原始证据路径未公开。原始对象、作者及历史保留在本机备份，公开重放不冒充原始 SHA。M5 工作记录只在独立历史分支，不进入 M4.1 源码快照。

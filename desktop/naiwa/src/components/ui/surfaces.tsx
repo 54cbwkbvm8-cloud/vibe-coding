@@ -29,9 +29,9 @@ export function ModalScrim() {
   return <RadixDialog.Overlay className="ui-overlay" />
 }
 
-export function Dialog({ title, description, trigger, children, open, onOpenChange, variant }: {
+export function Dialog({ title, description, trigger, children, open, onOpenChange, variant, actions }: {
   title: string; description: string; trigger?: ReactElement; children?: ReactNode
-  open?: boolean; onOpenChange?: (open: boolean) => void; variant?: 'drawer'
+  open?: boolean; onOpenChange?: (open: boolean) => void; variant?: 'drawer'; actions?: ReactNode
 }) {
   return <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
     {trigger && <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>}
@@ -41,7 +41,7 @@ export function Dialog({ title, description, trigger, children, open, onOpenChan
         <RadixDialog.Title>{title}</RadixDialog.Title>
         <RadixDialog.Description>{description}</RadixDialog.Description>
         {children}
-        <footer><RadixDialog.Close asChild><Button>关闭</Button></RadixDialog.Close></footer>
+        <footer>{actions ?? <RadixDialog.Close asChild><Button>关闭</Button></RadixDialog.Close>}</footer>
       </RadixDialog.Content>
     </RadixDialog.Portal>
   </RadixDialog.Root>

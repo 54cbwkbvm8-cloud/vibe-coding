@@ -1,4 +1,4 @@
-export type IconName = 'plus' | 'chat' | 'settings' | 'arrow' | 'stop' | 'minus' | 'close' | 'panel' | 'maximize' | 'gallery' | 'search' | 'more' | 'chevron' | 'down' | 'copy' | 'check' | 'paperclip' | 'mic' | 'capture' | 'compact' | 'restore' | 'sun' | 'model' | 'keyboard' | 'shield' | 'info' | 'user' | 'folder' | 'warning'
+export type IconName = 'plus' | 'chat' | 'settings' | 'arrow' | 'stop' | 'minus' | 'close' | 'panel' | 'maximize' | 'gallery' | 'search' | 'more' | 'chevron' | 'down' | 'copy' | 'check' | 'paperclip' | 'mic' | 'capture' | 'compact' | 'restore' | 'sun' | 'model' | 'keyboard' | 'shield' | 'info' | 'user' | 'folder' | 'warning' | 'edit' | 'retry'
 const paths: Record<IconName, string> = {
   plus: 'M12 5v14M5 12h14', chat: 'M20 11a7 7 0 0 1-7 7H6l2-3a7 7 0 1 1 12-4Z',
   settings: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.5 1.5m9.8 9.8 1.5 1.5m0-12.8-1.5 1.5m-9.8 9.8-1.5 1.5',
@@ -20,6 +20,7 @@ const paths: Record<IconName, string> = {
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 8v5m0-8h.01',
   user: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2',
   folder: 'M3 6h7l2 2h9v11H3z',
+  edit: 'M4 20h4L20 8l-4-4L4 16v4ZM13 7l4 4', retry: 'M5 11a7 7 0 1 1 2 6m-2-6V5m0 6h6',
   warning: 'm12 3 10 17H2zm0 7v4m0 3h.01',
 }
 export function Icon({ name }: { name: IconName }) {

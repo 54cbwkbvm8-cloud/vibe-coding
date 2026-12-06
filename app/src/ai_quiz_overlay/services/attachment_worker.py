@@ -76,6 +76,8 @@ def parse_in_subprocess(
     memory_mb: int = DEFAULT_MEMORY_MB,
     cancel: threading.Event | None = None,
     extra_args: list[str] | tuple[str, ...] = (),
+    *,
+    private_path: bool = False,
 ) -> WorkerResult:
     """在隔离子进程中只读解析一个文件。
 
@@ -86,17 +88,18 @@ def parse_in_subprocess(
     ``--allocate-mb``、``--crash``），正常调用应保持为空。
     """
 
+    path_arg = "--stdin-path" if private_path else str(path)
     if getattr(sys, "frozen", False):
         bundled_worker = Path(sys.executable).with_name(_BUNDLED_WORKER_NAME)
-        command = [str(bundled_worker), str(path)]
+        command = [str(bundled_worker), path_arg]
     else:
-        command = [sys.executable, "-I", str(_CHILD_PATH), str(path)]
+        command = [sys.executable, "-I", str(_CHILD_PATH), path_arg]
         command.extend(str(argument) for argument in extra_args)
 
     try:
         process = subprocess.Popen(
             command,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE if private_path else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             shell=False,
@@ -128,7 +131,7 @@ def parse_in_subprocess(
     stdout = b""
     try:
         try:
-            stdout, _stderr = process.communicate(timeout=timeout_s)
+            stdout, _stderr = process.communicate(input=str(path).encode("utf-8") if private_path else None, timeout=timeout_s)
         except subprocess.TimeoutExpired:
             state.set(RESULT_TIMEOUT)
             _force_kill(process)
