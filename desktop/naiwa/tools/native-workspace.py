@@ -55,11 +55,17 @@ def run_workspace(api, args, hwnd, pid, calls):
         assert smoke.screenshot(hwnd, args.output / f'm41-{name}.png', outer_frame=True), f'Could not capture {name}'
         api.event('m41_step', scene=name)
 
-    def answer(text, *, motion=False):
+    def answer(text, *, motion=False, accessible=False):
         count = len(calls)
-        field('输入你的问题', text)
-        smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text), 'Owned editor did not retain the question')
-        owned('发送')
+        if accessible:
+            if smoke.user.GetForegroundWindow() != hwnd:
+                raise AssertionError('The workspace lost foreground before accessible input')
+            api.submit_accessibly(hwnd, text)
+        else:
+            field('输入你的问题', text)
+            smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text),
+                           'Owned editor did not retain the question')
+            owned('发送')
         if motion:
             smoke.sample_motion(hwnd, args.output, 'm41-stream', 2.3)
         smoke.wait_for(lambda: len(calls) > count, 'The local fixture did not receive the question')
@@ -67,7 +73,9 @@ def run_workspace(api, args, hwnd, pid, calls):
         smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Answer did not finish')
         assert len(calls) == count + 1
         assert calls[-1]['model'] == 'deepseek-v4-pro'
-        return calls[-1]['messages']
+        messages = calls[-1]['messages']
+        assert messages[-1]['content'] == text, 'The Provider did not receive the exact question'
+        return messages
 
     def new_chat():
         smoke.invoke_named('新建对话', hwnd)
@@ -141,6 +149,8 @@ def run_workspace(api, args, hwnd, pid, calls):
     assert calls[-1]['messages'][-1]['content'] == 'answer 合成修订问题'
     smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Edited request remained busy')
     owned('重新生成或重试')
+    api.wait_text(hwnd, '重新生成回答')
+    smoke.wait_for(lambda: smoke.point('确认', hwnd, clickable=True), 'Regeneration dialog did not settle')
     capture('regenerate')
     owned('确认')
     smoke.wait_for(lambda: len(calls) == previous + 2, 'Regenerated question was not received')
@@ -191,6 +201,7 @@ def run_workspace(api, args, hwnd, pid, calls):
     api.wait_text(hwnd, '头像已保存。')
     owned('外观')
     owned('深色')
+    smoke.wait_for(lambda: smoke.point('深色', hwnd, selected=True), 'Dark theme selection was not committed')
     capture('dark-settings')
     pet, handshake = stability.pet_start(hwnd)
     api.event('ai_pet', connected=True, elapsed_seconds=handshake)
@@ -236,7 +247,18 @@ def run_workspace(api, args, hwnd, pid, calls):
                 api.wait_text(hwnd, '已停止生成')
                 cancelled += 1
             else:
-                sent = answer(question)
+                # ValuePattern injects through the owned, rendered WebView2
+                # control. Foreground-only keyboard injection occasionally lost
+                # a draft after a session or common-dialog transition.
+                try:
+                    sent = answer(question, accessible=True)
+                except AssertionError:
+                    api.event('m41_soak_input', iteration=rounds + 1,
+                              window=smoke.window_snapshot(hwnd),
+                              composer_present=bool(api.present(hwnd, '输入你的问题')),
+                              editor_focused=bool(smoke.point('输入你的问题', hwnd, focused=True)),
+                              expected_text_present=bool(smoke.point('输入你的问题', hwnd, value=question)))
+                    raise
                 assert not any('M41-ATTACHMENT-MARKER' in row['content'] for row in sent)
             rounds += 1
             now = time.perf_counter()
