@@ -157,11 +157,11 @@ def run(args):
     profile = args.output / 'profile'
     env = smoke.profile_env(profile)
     workspace = None
-    if args.workspace or args.picker_probe or args.recover_every_round:
+    if args.workspace or args.picker_probe or args.recover_every_round or args.navigation_rounds:
         spec = importlib.util.spec_from_file_location('native_workspace', Path(__file__).with_name('native-workspace.py'))
         workspace = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(workspace)
-        if args.workspace or args.recover_every_round:
+        if args.workspace or args.recover_every_round or args.navigation_rounds:
             env['NAIWA_M4_FIXTURE'] = '1'
     endpoint = nullcontext((None, [], None)) if args.production else synthetic_http(scenario, isolate_profile=False)
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
@@ -171,7 +171,7 @@ def run(args):
             assert origin and not args.production
             env['NAIWA_M3_SOAK_FIXTURE'] = '1'
         prepared_key = None
-        if args.workspace and args.minutes:
+        if (args.workspace and args.minutes) or args.navigation_rounds:
             prepared_key = workspace.seed_provider(args.bundle, env, profile)
             event('m41_seeded', configured=True)
         born = time.perf_counter()
@@ -195,6 +195,12 @@ def run(args):
                     wait_text(hwnd, CREDENTIAL)
                     assert smoke.screenshot(hwnd, args.output / 'ai-production.png')
                     event('ai_production_boundary', credential_missing=True)
+                elif args.navigation_rounds:
+                    spec = importlib.util.spec_from_file_location(
+                        'native_navigation_audit', Path(__file__).with_name('native-navigation-audit.py'))
+                    audit = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(audit)
+                    audit.run(sys.modules[__name__], workspace, args, hwnd, app.pid, calls, profile)
                 elif args.workspace:
                     _, workspace_key, archive_title = workspace.run_workspace(
                         sys.modules[__name__], args, hwnd, app.pid, calls, prepared_key)
@@ -508,6 +514,7 @@ def main():
     parser.add_argument('--recover-every-round', action='store_true')
     parser.add_argument('--workspace', action='store_true')
     parser.add_argument('--picker-probe', action='store_true')
+    parser.add_argument('--navigation-rounds', type=int, choices=(20,), default=0)
     run(parser.parse_args())
 
 

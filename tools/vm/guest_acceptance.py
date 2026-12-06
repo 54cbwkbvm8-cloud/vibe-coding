@@ -23,9 +23,10 @@ BASELINE_EXE_SHA256 = 'c36d780629d748f998547aba64fe78b2927a2a99cceab830f4d471925
 LEGACY_CYCLES = {'legacy': 30, 'legacy-basic': 1}
 M4_TRAY_RECOVERY = 'm4-tray-recovery'
 M41_TRAY_RECOVERY = 'm41-tray-recovery'
+M5_NAV = 'm5-navigation-audit'
 TRAY_RECOVERY_ROUNDS = {M4_TRAY_RECOVERY: 5, M41_TRAY_RECOVERY: 10}
 AI_SUITES = ('ai-probe', 'ai-soak', 'ai-production', 'm3-probe', 'm3-soak', 'm3-production', 'm3-visual',
-             'm3-dom-soak', 'm4-production', 'm41-production', 'm41-picker', 'm41-workspace', 'm41-workspace-soak', *TRAY_RECOVERY_ROUNDS)
+             'm3-dom-soak', 'm4-production', 'm41-production', 'm41-picker', 'm41-workspace', 'm41-workspace-soak', M5_NAV, *TRAY_RECOVERY_ROUNDS)
 EXIT_MATRICES = ('exit-a', 'exit-b', 'exit-c')
 EXCEPTIONAL_EXITS = {'exit-crash': 'crash-host', 'exit-stream': 'during-stream',
                      'exit-stream-held': 'during-stream'}
@@ -42,6 +43,7 @@ PROGRESS_EVENTS = {
     'tray_pet_occlusion', 'tray_pet_hidden_for_quit', 'tray_recovery_round', 'tray_restore_result',
     'ai_ready', 'ai_result', 'ai_pet', 'ai_focus', 'ai_iteration', 'ai_soak', 'ai_exit', 'ai_exit_timeout', 'ai_production_boundary',
     'm3_sidebar_check', 'm3_shell', 'm3_dom_verified', 'm41_step', 'm41_workspace', 'm41_restart', 'm41_picker', 'm41_dialog_edits', 'm41_history_controls', 'm41_soak_input', 'm41_seeded', 'm41_soak_navigation', 'm41_soak_setup',
+    'm5_nav_action', 'm5_nav_round', 'm5_nav_drift',
     'legacy_tray_popup', 'legacy_hotkey_state', 'focus_fixture', 'titlebar_activation', 'window_focus_preview', 'pulse',
 }
 
@@ -215,8 +217,10 @@ def planned_suite(root, suite, modern, legacy):
         return tools / 'native-smoke.py', [modern, root / 'captures']
     if suite in AI_SUITES:
         options = ['--minutes', '30'] if suite in ('ai-soak', 'm3-soak', 'm41-workspace-soak') else []
-        if suite.startswith(('m3-', 'm4-', 'm41-')):
+        if suite.startswith(('m3-', 'm4-', 'm41-', 'm5-')):
             options.append('--m3')
+        if suite == M5_NAV:
+            options += ['--navigation-rounds', '20']
         if suite in TRAY_RECOVERY_ROUNDS:
             options += ['--tray-recovery-rounds', str(TRAY_RECOVERY_ROUNDS[suite])]
         if suite == M41_TRAY_RECOVERY:
@@ -268,6 +272,8 @@ class ProbeLog:
         self.exit_mode = None
         self.exit_clean = False
         self.ai_iterations = {}
+        self.m5_nav_rounds = []
+        self.m5_nav_drift = False
 
     def write_event(self, data):
         with (self.journal.root / 'events.jsonl').open('a', encoding='utf-8') as evidence:
@@ -356,6 +362,11 @@ class ProbeLog:
             self.tray_recovery_rounds.append(iteration if type(iteration) is int and restored and branded else None)
             if data.get('recovery_before_restore') is True:
                 self.tray_recovered_rounds.append(iteration)
+        elif name == 'm5_nav_drift':
+            self.m5_nav_drift = True
+        elif name == 'm5_nav_round':
+            self.m5_nav_rounds.append(data.get('iteration') if data.get('theme_matches') is True
+                                      and data.get('route_matches') is True else None)
         elif name == 'ai_iteration':
             self.ai_iterations[data.get('iteration')] = data.get('case')
         elif name == 'ai_soak':
@@ -376,6 +387,9 @@ class ProbeLog:
         self.journal.update(step=name, recent=self.recent)
 
     def verified(self, suite):
+        if suite == M5_NAV:
+            return (not self.m5_nav_drift and self.m5_nav_rounds == list(range(1, 21))
+                    and self.markers >= {'ai_ready', 'ai_pet', 'ai_exit'})
         if suite in TRAY_RECOVERY_ROUNDS:
             rounds = TRAY_RECOVERY_ROUNDS[suite]
             return (self.markers >= {'ai_ready', 'ai_pet', 'ai_recovery', 'ai_exit'}

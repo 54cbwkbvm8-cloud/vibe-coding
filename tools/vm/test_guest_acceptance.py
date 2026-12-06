@@ -210,6 +210,25 @@ class GuestAcceptanceTests(unittest.TestCase):
             log.process('{"event":"m41_history_controls","delete_context":true,"clear_storage":true}')
             self.assertTrue(log.verified('m41-workspace'))
 
+    def test_m5_navigation_requires_twenty_strict_rounds_and_clean_exit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, options = planned_suite(root, 'm5-navigation-audit', root / 'bundle', None)
+            self.assertEqual(options[-3:], ['--m3', '--navigation-rounds', '20'])
+            for invalid in (None, 'theme', 'route'):
+                log = ProbeLog(StringIO(), Journal(root, {'id': 'a' * 32}))
+                for name in ('ai_ready', 'ai_pet'):
+                    log.process(json.dumps({'event': name}))
+                for index in range(1, 21):
+                    log.process(json.dumps({'event': 'm5_nav_round', 'iteration': index,
+                                            'theme_matches': index != 20 or invalid != 'theme',
+                                            'route_matches': index != 20 or invalid != 'route'}))
+                self.assertFalse(log.verified('m5-navigation-audit'))
+                log.process(json.dumps({'event': 'ai_exit', 'clean': True, 'observed': [
+                    {'state': 'exited', 'component': c} for c in ('tauri', 'webview2', 'python', 'pet')
+                ]}))
+                self.assertEqual(log.verified('m5-navigation-audit'), invalid is None)
+
     def test_live_progress_includes_only_known_interaction_actions(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
