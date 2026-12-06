@@ -1,10 +1,13 @@
 """Operate M4.1 against an isolated, real Windows desktop and loopback Provider."""
 import ctypes
+import base64
 from hashlib import sha256
+import json
 from pathlib import Path
 import random
 import secrets
 import sqlite3
+import subprocess
 import time
 
 from PIL import Image, ImageDraw
@@ -33,11 +36,13 @@ def run_workspace(api, args, hwnd, pid, calls):
         assert smoke.screenshot(hwnd, args.output / f'm41-{name}.png', outer_frame=True), f'Could not capture {name}'
         api.event('m41_step', scene=name)
 
-    def answer(text):
+    def answer(text, *, motion=False):
         count = len(calls)
         field('输入你的问题', text)
         smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text), 'Owned editor did not retain the question')
         owned('发送')
+        if motion:
+            smoke.sample_motion(hwnd, args.output, 'm41-stream', 2.3)
         smoke.wait_for(lambda: len(calls) > count, 'The local fixture did not receive the question')
         api.wait_text(hwnd, api.SUCCESS)
         smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Answer did not finish')
@@ -96,7 +101,7 @@ def run_workspace(api, args, hwnd, pid, calls):
     capture('history-settings')
     chat()
 
-    answer('preview 合成会话甲')
+    answer('preview 合成会话甲', motion=True)
     capture('chat-stream')
     new_chat()
     answer('answer 合成会话乙')
@@ -110,12 +115,14 @@ def run_workspace(api, args, hwnd, pid, calls):
     owned('会话操作 preview 合成会话甲')
     owned('重命名会话')
     field('会话标题', '合成归档会话')
+    smoke.wait_for(lambda: smoke.point('会话标题', hwnd, value='合成归档会话'), 'Rename input did not reflect the new title')
     capture('rename')
     owned('保存标题')
     api.wait_text(hwnd, '合成归档会话')
 
     owned('编辑消息')
     field('修改问题', 'answer 合成修订问题')
+    smoke.wait_for(lambda: smoke.point('修改问题', hwnd, value='answer 合成修订问题'), 'Edit input did not reflect the revised question')
     capture('edit')
     previous = len(calls)
     owned('发送修改')
@@ -203,9 +210,10 @@ def run_workspace(api, args, hwnd, pid, calls):
                 attachment_operations += 1
             if case == 'stop':
                 count = len(calls)
-                api.enter_question(hwnd, f'stop 综合合成 {rounds}', True)
+                _, stop_point = api.enter_question(hwnd, f'stop 综合合成 {rounds}', True)
                 smoke.wait_for(lambda: len(calls) == count + 1, 'Cancellable question did not reach the local HTTP service')
-                owned('停止生成')
+                assert stop_point and smoke.root_hit(stop_point) == hwnd
+                smoke.click_owned_control(hwnd, stop_point)
                 api.wait_text(hwnd, '已停止生成')
                 cancelled += 1
             else:
@@ -226,7 +234,40 @@ def run_workspace(api, args, hwnd, pid, calls):
     return pet, key
 
 
-def choose_file(smoke, owner, title, path):
+def picker_probe(api, args, hwnd, pid):
+    path = args.output / '合成文件选择.txt'
+    path.write_text('隔离测试文件', encoding='utf-8')
+    api.click_owned(hwnd, '添加附件')
+    choose_file(api.smoke, hwnd, '选择要分析的本地文件', path, diagnostics=True)
+    api.smoke.wait_for(lambda: api.smoke.find('选择要分析的本地文件', pid=pid) is None, 'The owned file dialog remained open')
+    api.wait_text(hwnd, '合成文件选择.txt')
+    api.wait_text(hwnd, '已就绪')
+    api.event('m41_picker', parsed=True)
+
+
+def describe_dialog_edits(dialog, pid):
+    script = f'''
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$root=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{dialog})
+$selector=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit)
+$walker=[Windows.Automation.TreeWalker]::ControlViewWalker
+$items=@(foreach($child in $root.FindAll([Windows.Automation.TreeScope]::Descendants,$selector)){{
+    if($child.Current.ProcessId -ne {pid}){{continue}}
+    $parent=$walker.GetParent($child)
+    @{{id=$child.Current.AutomationId; class=$child.Current.ClassName; hwnd=$child.Current.NativeWindowHandle; visible=!$child.Current.IsOffscreen; enabled=$child.Current.IsEnabled; focus=$child.Current.HasKeyboardFocus; parent_id=$parent.Current.AutomationId; parent_class=$parent.Current.ClassName}}
+}})
+ConvertTo-Json -InputObject $items -Compress
+'''
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+                            capture_output=True, check=True, encoding='utf-8', timeout=8,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    items = json.loads(result.stdout)
+    print(json.dumps({'event': 'm41_dialog_edits', 'items': items}), flush=True)
+
+
+def choose_file(smoke, owner, title, path, *, diagnostics=False):
     user, w = smoke.user, smoke.w
     pid = smoke.hwnd_pid(owner)
     user.GetWindow.argtypes = (w.HWND, w.UINT)
@@ -234,6 +275,14 @@ def choose_file(smoke, owner, title, path):
     user.GetDlgItem.argtypes = (w.HWND, ctypes.c_int)
     user.GetDlgItem.restype = w.HWND
     user.GetClassNameW.argtypes = (w.HWND, w.LPWSTR, ctypes.c_int)
+    user.IsChild.argtypes = (w.HWND, w.HWND)
+    user.PostMessageW.argtypes = (w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+
+    def usable_edit(child):
+        if not child or smoke.hwnd_pid(child) != pid or not user.IsWindowVisible(child) or not user.IsWindowEnabled(child):
+            return False
+        buf = ctypes.create_unicode_buffer(64)
+        return bool(user.GetClassNameW(child, buf, len(buf))) and buf.value == 'Edit'
 
     def target():
         found = smoke.find(title, pid=pid)
@@ -242,9 +291,15 @@ def choose_file(smoke, owner, title, path):
         return None
 
     dialog = smoke.wait_for(target, 'Cannot verify the native file dialog belongs to this app')
-    edit = user.GetDlgItem(dialog, 0x480)
-    combo = user.GetDlgItem(dialog, 0x47C)
-    if not edit and combo:
+    if diagnostics:
+        describe_dialog_edits(dialog, pid)
+    def find_editor():
+        edit = user.GetDlgItem(dialog, 0x480)
+        if usable_edit(edit):
+            return edit
+        combo = user.GetDlgItem(dialog, 0x47C)
+        if not combo:
+            return None
         hits = []
         visit_t = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
         enum = user.EnumChildWindows
@@ -252,27 +307,37 @@ def choose_file(smoke, owner, title, path):
 
         @visit_t
         def visit(child, _):
-            buf = ctypes.create_unicode_buffer(64)
-            user.GetClassNameW(child, buf, len(buf))
-            if buf.value == 'Edit' and user.IsWindowVisible(child) and user.IsWindowEnabled(child):
+            if usable_edit(child):
                 hits.append(child)
             return True
 
         enum(combo, visit, 0)
-        if len(hits) == 1:
-            edit = hits[0]
-    if not edit:
-        for label in ('文件名(N):', '文件名(N)：', '文件名:', 'File name:'):
-            if smoke.point(label, dialog, focus_target=True):
-                break
-        else:
-            raise AssertionError('File name editor was not uniquely identified in the owned dialog')
+        return hits[0] if len(hits) == 1 else None
+
+    # The modal may become foreground before the shell has created its controls.
+    try:
+        edit = smoke.wait_for(find_editor, 'Native file-name control not ready', timeout=6)
+    except AssertionError:
+        edit = None
+    filename = str(Path(path).resolve())
+    if usable_edit(edit) and user.IsChild(dialog, edit):
+        # The modal's standard file-name control is addressed by its validated HWND.
+        send = user.SendMessageTimeoutW
+        send.argtypes = (w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t))
+        send.restype = w.LPARAM
+        text = ctypes.create_unicode_buffer(filename)
+        result = ctypes.c_size_t()
+        assert target() == dialog and send(edit, 0x000C, 0, ctypes.addressof(text), 2, 3000, ctypes.byref(result))
+        echoed = ctypes.create_unicode_buffer(len(filename) + 1)
+        assert result.value and send(edit, 0x000D, len(echoed), ctypes.addressof(echoed), 2, 3000, ctypes.byref(result))
+        assert echoed.value == filename, 'The owned file-name editor did not accept the fixture'
     else:
-        left, top, right, bottom = smoke.rect(edit)
-        smoke.click_owned_control(dialog, ((left + right) // 2, (top + bottom) // 2))
-    smoke.keys(0x11, 0x41, foreground=dialog)
-    smoke.unicode_input(str(Path(path).resolve()), dialog)
-    smoke.keys(0x0D, foreground=dialog)
+        labels = ('文件名(N):', '文件名(N)：', '文件名:', 'File name:')
+        assert any(smoke.point(label, dialog, set_value=filename) for label in labels), 'Owned file name editor not found'
+    ok = user.GetDlgItem(dialog, 1)
+    assert (target() == dialog and ok and user.IsChild(dialog, ok) and smoke.hwnd_pid(ok) == pid
+            and user.IsWindowEnabled(ok))
+    assert user.PostMessageW(dialog, 0x0111, 1, ok)
 
 
 def inspect_after_exit(profile, key):
@@ -305,8 +370,6 @@ def has_any_marker(path, markers):
 
 
 def restart(api, args, env, profile):
-    import subprocess
-
     smoke, perf = api.smoke, api.perf
     app = subprocess.Popen([str(args.bundle / 'naiwa-modern.exe')], env=env,
                            cwd=args.bundle, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -316,7 +379,6 @@ def restart(api, args, env, profile):
             api.wait_text(hwnd, '合成归档会话')
             api.wait_text(hwnd, 'answer 合成附件追问')
             appearance = profile / 'Local' / 'NaiwaModern' / 'appearance-v1.json'
-            import json
             assert json.loads(appearance.read_text(encoding='utf-8'))['theme'] == 'dark'
             assert smoke.screenshot(hwnd, args.output / 'm41-restored.png')
             api.click_owned(hwnd, '设置')

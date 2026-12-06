@@ -158,11 +158,12 @@ def run(args):
     env = smoke.profile_env(profile)
     workspace = None
     workspace_key = None
-    if args.workspace:
+    if args.workspace or args.picker_probe:
         spec = importlib.util.spec_from_file_location('native_workspace', Path(__file__).with_name('native-workspace.py'))
         workspace = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(workspace)
-        env['NAIWA_M4_FIXTURE'] = '1'
+        if args.workspace:
+            env['NAIWA_M4_FIXTURE'] = '1'
     endpoint = nullcontext((None, [], None)) if args.production else synthetic_http(scenario, isolate_profile=False)
     with smoke.exclusive_native_desktop(), endpoint as (origin, calls, _):
         if origin:
@@ -181,7 +182,9 @@ def run(args):
                 wait_text(hwnd, label)
                 event('ai_ready', elapsed_seconds=round(time.perf_counter() - born, 3),
                       dpi=smoke.user.GetDpiForWindow(hwnd))
-                if args.production:
+                if args.picker_probe:
+                    workspace.picker_probe(sys.modules[__name__], args, hwnd, app.pid)
+                elif args.production:
                     if args.m3:
                         enter_question(hwnd, '合成验收，无凭据', False, pointer=True)
                     else:
@@ -226,14 +229,14 @@ def run(args):
                 assert not trace.errors, 'Process instrumentation failed'
                 assert not remaining, 'An owned process remained active'
         except Exception:
-            if hwnd:
+            if hwnd and not args.picker_probe and smoke.user.GetForegroundWindow() == hwnd:
                 smoke.screenshot(hwnd, args.output / 'ai-failure.png')
             raise
         finally:
             if app.poll() is None:
                 app.terminate()
                 app.wait(8)
-        if workspace:
+        if args.workspace:
             workspace.inspect_after_exit(profile, workspace_key)
             workspace.restart(sys.modules[__name__], args, env, profile)
 
@@ -498,6 +501,7 @@ def main():
     parser.add_argument('--tray-recovery-rounds', type=int, default=0)
     parser.add_argument('--recover-every-round', action='store_true')
     parser.add_argument('--workspace', action='store_true')
+    parser.add_argument('--picker-probe', action='store_true')
     run(parser.parse_args())
 
 
