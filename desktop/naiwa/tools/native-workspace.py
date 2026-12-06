@@ -32,13 +32,22 @@ def configure_provider(api, hwnd):
     api.wait_text(hwnd, '设置分类')
     api.click_owned(hwnd, '浅色')
     api.click_owned(hwnd, 'AI 模型')
-    fill_field(api.smoke, hwnd, '模型名称', 'deepseek-v4-pro')
+    model = 'deepseek-v4-pro'
+    smoke = api.smoke
+    smoke.wait_for(lambda: smoke.user.GetForegroundWindow() == hwnd
+                   and smoke.point('模型名称', hwnd, set_value=model),
+                   'The owned settings field did not accept the synthetic model')
+    smoke.wait_for(lambda: smoke.point('模型名称', hwnd, value=model),
+                   'The settings field did not retain the requested model before save')
     api.click_owned(hwnd, '保存 AI 设置')
     api.wait_text(hwnd, 'AI 设置已保存。')
+    smoke.wait_for(lambda: smoke.point('模型名称', hwnd, value=model),
+                   'Saved settings did not return the requested model')
     key = secrets.token_hex(24)
     fill_field(api.smoke, hwnd, 'DeepSeek API Key', key)
     api.click_owned(hwnd, '保存 Key')
     api.wait_text(hwnd, 'API Key 已加密保存。')
+    assert smoke.point('模型名称', hwnd, value=model), 'Credential update did not preserve the selected model'
     return key
 
 
@@ -72,7 +81,7 @@ def run_workspace(api, args, hwnd, pid, calls):
         api.wait_text(hwnd, api.SUCCESS)
         smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Answer did not finish')
         assert len(calls) == count + 1
-        assert calls[-1]['model'] == 'deepseek-v4-pro'
+        assert calls[-1]['model'] == 'deepseek-v4-pro', 'The request did not use the saved model'
         messages = calls[-1]['messages']
         assert messages[-1]['content'] == text, 'The Provider did not receive the exact question'
         return messages
