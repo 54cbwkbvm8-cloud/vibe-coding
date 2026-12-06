@@ -35,12 +35,20 @@ def run_workspace(api, args, hwnd, pid, calls):
 
     def answer(text):
         count = len(calls)
-        api.enter_question(hwnd, text, False)
+        field('输入你的问题', text)
+        smoke.wait_for(lambda: smoke.point('输入你的问题', hwnd, value=text), 'Owned editor did not retain the question')
+        owned('发送')
         smoke.wait_for(lambda: len(calls) > count, 'The local fixture did not receive the question')
         api.wait_text(hwnd, api.SUCCESS)
         smoke.wait_for(lambda: not api.present(hwnd, '停止生成'), 'Answer did not finish')
         assert len(calls) == count + 1
+        assert calls[-1]['model'] == 'deepseek-v4-pro'
         return calls[-1]['messages']
+
+    def new_chat():
+        smoke.invoke_named('新建对话', hwnd)
+        smoke.wait_for(lambda: stability.chat_active(hwnd) and api.present(hwnd, '会话操作 新对话')
+                       and not api.present(hwnd, api.SUCCESS), 'New persisted session did not become active')
 
     def chat():
         stability.navigate(hwnd, '当前对话', lambda: stability.chat_active(hwnd), 'Chat could not be reopened')
@@ -66,6 +74,9 @@ def run_workspace(api, args, hwnd, pid, calls):
     api.wait_text(hwnd, '设置分类')
     owned('浅色')
     owned('AI 模型')
+    field('模型名称', 'deepseek-v4-pro')
+    owned('保存 AI 设置')
+    api.wait_text(hwnd, 'AI 设置已保存。')
     key = secrets.token_hex(24)
     field('DeepSeek API Key', key)
     owned('保存 Key')
@@ -85,13 +96,13 @@ def run_workspace(api, args, hwnd, pid, calls):
     capture('history-settings')
     chat()
 
-    api.new_chat(hwnd, semantic=True)
     answer('preview 合成会话甲')
     capture('chat-stream')
-    api.new_chat(hwnd, semantic=True)
+    new_chat()
     answer('answer 合成会话乙')
     field('搜索会话', '合成会话甲')
     api.wait_text(hwnd, 'preview 合成会话甲')
+    smoke.wait_for(lambda: not api.present(hwnd, '会话操作 answer 合成会话乙'), 'Search did not filter the other conversation')
     capture('search')
     field('搜索会话', '')
     owned('preview 合成会话甲')
@@ -181,7 +192,7 @@ def run_workspace(api, args, hwnd, pid, calls):
         attachment_operations = 0
         cancelled = 0
         while time.perf_counter() - started < args.minutes * 60:
-            api.new_chat(hwnd, semantic=True)
+            new_chat()
             case = rng.choice(('answer', 'answer', 'stop', 'attachment'))
             question = f'answer 综合合成 {rounds}'
             if case == 'attachment':
@@ -271,14 +282,26 @@ def inspect_after_exit(profile, key):
     with sqlite3.connect(db.as_uri() + '?mode=ro', uri=True) as conn:
         assert conn.execute("SELECT title FROM conversations WHERE custom_title=1").fetchone() == ('合成归档会话',)
         assert not conn.execute("SELECT count(*) FROM messages WHERE status='pending'").fetchone()[0]
+    markers = [key.encode('utf-8'), key.encode('utf-16-le')]
     for path in profile.rglob('*'):
-        if not path.is_file():
-            continue
-        if path == db or path.name.startswith(db.name + '-'):
-            data = path.read_bytes()
-            for token in ('M41-ATTACHMENT-MARKER', 'M41-VOLATILE-ONLY', '合成会话甲', key):
-                assert token.encode() not in data, 'Unexpected content in saved history'
+        if path.is_file():
+            assert not has_any_marker(path, markers), 'Unexpected plaintext credential in the isolated profile'
+        if path.is_file() and (path == db or path.name.startswith(db.name + '-')):
+            saved = ['M41-ATTACHMENT-MARKER', 'M41-VOLATILE-ONLY', '合成会话甲']
+            assert not has_any_marker(path, [value.encode() for value in saved]), 'Unexpected content in saved history'
     assert (root / 'personalization' / 'user-avatar.png').is_file()
+
+
+def has_any_marker(path, markers):
+    overlap = max(map(len, markers)) - 1
+    suffix = b''
+    with path.open('rb') as source:
+        while piece := source.read(1024 * 1024):
+            segment = suffix + piece
+            if any(marker in segment for marker in markers):
+                return True
+            suffix = segment[-overlap:]
+    return False
 
 
 def restart(api, args, env, profile):
@@ -296,6 +319,9 @@ def restart(api, args, env, profile):
             import json
             assert json.loads(appearance.read_text(encoding='utf-8'))['theme'] == 'dark'
             assert smoke.screenshot(hwnd, args.output / 'm41-restored.png')
+            api.click_owned(hwnd, '设置')
+            api.click_owned(hwnd, '个性化')
+            api.wait_text(hwnd, '当前用户头像')
             smoke.tray_exit(app.pid, before_selection=trace.mark_exit, controls=smoke.tray_controls())
             assert app.wait(12) == 0
             evidence = trace.finish()

@@ -316,6 +316,9 @@ class ProbeLog:
         action = data.get('step')
         if name == 'interaction_step' and isinstance(action, str) and action in INTERACTION_ACTIONS:
             evidence['action'] = action
+        scene = data.get('scene')
+        if name == 'm41_step' and isinstance(scene, str) and re.fullmatch(r'[a-z-]{1,32}', scene):
+            evidence['scene'] = scene
         self.recent = [*self.recent[-7:], evidence]
         if name == 'run_summary':
             self.last_summary = data
